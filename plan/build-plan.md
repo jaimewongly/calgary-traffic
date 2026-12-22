@@ -18,8 +18,12 @@ About 5.5 km and 52 signals in the box (the City's list). It passes Chinook Cent
 Each step ends with something you can see.
 
 1. **Data and map (done, first draft).** Fetch the City data. The map shows real counted volumes, the time slider, the signals and the "coming soon" cells.
-2. **Road network (done, first draft).** OpenStreetMap to a SUMO network for the corridor. 46 of the 52 City signals match. Six are missing (Chinook Centre entrances, 50 Av & 5 St, Horton Rd) and get added by hand. Smoke test: 1,500 random cars, no gridlock.
-3. **Fix the network.** Check lane counts and turn bays at every signal against satellite imagery. Add the missing signals. Put LRT crossings and bus stops in later.
+2. **Road network (done).** OpenStreetMap to a SUMO network for the corridor, cropped to the study area. The main service roads are included, so the Chinook Centre entrances and the parkade tunnel exist. Smoke test: 1,500 random cars, no gridlock.
+3. **Fix the network (done, first pass).** `scripts/build_network.py` now:
+   - **Signals:** matches the City's list. It adds a signal wherever the City has one and OpenStreetMap doesn't (10 added), and removes OpenStreetMap signals the City doesn't have (1, a pedestrian flasher). Result: **51 of 51** corridor signals match, with no extras. Report: `sim/macleod/signal_check.json`.
+   - **Speeds:** uses the City's posted limits where published, then Calgary's defaults: 40 km/h residential, 30 service roads, 50 unposted arterials, 60 ramps. Macleod is 60, and 70 south of Southland.
+   - **Lanes:** `scripts/check_approaches.py` lists every approach at every corridor signal (lanes, turns, own or shared left lane) in `sim/macleod/approaches.csv`. It flags 6 to verify against aerial photos: 42 Ave SE shows 1 lane each way at five signals, probably missing lane tags in OpenStreetMap, and 58 Ave & 1A St eastbound has no left turn.
+   - Still to do: fix those 6, then add LRT crossings and bus stops (later).
 4. **Demand.** Turn counts into cars:
    - Daily counts × the 2019 15-minute shape gives flows by time of day on each counted road.
    - SUMO's `routeSampler` picks routes so road flows match the counts.

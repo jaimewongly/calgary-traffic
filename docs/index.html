@@ -232,7 +232,8 @@
   });
 
   // ---------- signals (zoomed in) ----------
-  const corridorSignals = signals.features.filter((f) => f.properties.corridor && /signal/i.test(f.properties.type) && !/flasher/i.test(f.properties.type));
+  const FULL = ["Traffic signal", "Traffic signal T intersection", "1/2 signal", "1/4 signal"];
+  const corridorSignals = signals.features.filter((f) => f.properties.corridor && FULL.includes(f.properties.type));
   $("t-sig").textContent = corridorSignals.length;
   const sigLayer = L.geoJSON(signals, {
     filter: (f) => /signal/i.test(f.properties.type) && !/flasher|fire/i.test(f.properties.type),

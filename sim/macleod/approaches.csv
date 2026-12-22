@@ -1,0 +1,194 @@
+signal,approach,road,lanes,turns,left_lane,speed_kmh,edge
+42 Avenue & 1 Street,EB,42 Avenue SE,1,TR,none,50,127619018#0
+42 Avenue & 1 Street,NB,1 Street SE,1,LR,own,40,-4860537#2
+42 Avenue & 1 Street,WB,42 Avenue SE,1,LT,shared,50,-127619018#4
+42 Avenue & 39 Avenue,EB,42 Avenue SE,1,LTR,shared,50,127619018#7
+42 Avenue & 39 Avenue,NB,,1,LTR,shared,30,-1253924493#1
+42 Avenue & 39 Avenue,SB,39 Avenue SE,1,LTR,shared,50,254096346#11
+42 Avenue & 39 Avenue,WB,42 Avenue SE,2,LTR,own,50,-198384136#2
+42 Avenue & Cleveland Cr/Manhattan Rd,EB,42 Avenue SE,1,LTR,shared,50,183084829#1
+42 Avenue & Cleveland Cr/Manhattan Rd,NB,Manhattan Road SE,2,LTR,own,50,-4868479#1
+42 Avenue & Cleveland Cr/Manhattan Rd,SB,Cleveland Crescent SE,1,LTR,shared,40,-4712552#1
+42 Avenue & Cleveland Cr/Manhattan Rd,WB,42 Avenue SE,2,LTR,own,50,198384137#4
+42 Avenue & Macleod Trail,EB,42 Avenue SW,1,LTRU,shared,50,460895709#0
+42 Avenue & Macleod Trail,NB,Macleod Trail SW,4,LT,own,60,464665343#2
+42 Avenue & Macleod Trail,SB,Macleod Trail S,4,LT,own,60,464665349#9
+42 Avenue & Macleod Trail,WB,42 Avenue SW,1,LTRU,shared,50,198384138#0
+45 Avenue & Macleod Trail,EB,45 Avenue SW,1,LR,own,50,222211957#3
+45 Avenue & Macleod Trail,NB,Macleod Trail SW,4,LT,own,60,464855636#1
+45 Avenue & Macleod Trail,SB,Macleod Trail SW,3,TRU,none,60,463645029#2
+46 Avenue & Macleod Trail,EB,46 Avenue SW,1,LTR,shared,50,464855643#1
+46 Avenue & Macleod Trail,NB,Macleod Trail SW,4,LT,own,60,464855632#0
+46 Avenue & Macleod Trail,SB,Macleod Trail SW,4,LT,own,60,464855628#1
+46 Avenue & Macleod Trail,WB,46 Avenue SW,1,LTR,shared,50,32107201#2
+50 Avenue & 1A Street,EB,50 Avenue SE,1,TR,none,50,236469159#1
+50 Avenue & 1A Street,NB,1A Street SE,1,LR,own,40,-4860538#2
+50 Avenue & 1A Street,WB,50 Avenue SE,1,LT,shared,50,-236469159#6
+50 Avenue & 5 Street,EB,50 Avenue SW,1,LTR,shared,50,-201498653#4
+50 Avenue & 5 Street,NB,5 Street SW,1,LTR,shared,40,464574218#1
+50 Avenue & 5 Street,SB,5 Street SW,1,LTR,shared,40,-464574218#2
+50 Avenue & 5 Street,WB,50 Avenue SW,2,LTR,shared,50,201498653#1
+50 Avenue & Macleod Trail,EB,50 Avenue SW,3,LT,own,50,-464256400#2
+50 Avenue & Macleod Trail,NB,Macleod Trail SW,4,LT,own,60,464855642#1
+50 Avenue & Macleod Trail,SB,Macleod Trail SW,4,LT,own,60,464855640#1
+50 Avenue & Macleod Trail,WB,50 Avenue SW,3,LTR,own,50,-32886547#1
+53 Avenue & Macleod Trail,EB,53 Avenue SW,1,LTR,shared,50,-4860560#10
+53 Avenue & Macleod Trail,NB,Macleod Trail SW,4,LTR,shared,60,464855635#1
+53 Avenue & Macleod Trail,SB,Macleod Trail SW,4,LT,own,60,464855638#1
+53 Avenue & Macleod Trail,WB,53 Avenue SW,1,LTR,shared,50,4860560#4
+58 Avenue & 1A Street,EB,58 Avenue SW,2,TR,none,50,1451440584#0
+58 Avenue & 1A Street,EB,58 Avenue SW,2,LTR,shared,50,55324178#0
+58 Avenue & 1A Street,NB,,1,LTR,shared,30,1318540792#0
+58 Avenue & 1A Street,NB,1A Street SW,1,LR,own,40,201157565#5
+58 Avenue & 1A Street,SB,1A Street SW,1,LTR,shared,40,-201157564#2
+58 Avenue & 1A Street,WB,58 Avenue SW,2,LT,shared,50,-55324178#3
+58 Avenue & 1A Street,WB,58 Avenue SW,2,LTR,shared,50,-55324178#5
+58 Avenue & 2 Street,EB,58 Avenue SE,2,LTR,shared,50,4629095#8
+58 Avenue & 2 Street,NB,,1,LTR,shared,40,-953104099#1
+58 Avenue & 2 Street,SB,2 Street SE,1,LTR,shared,40,4860539#6
+58 Avenue & 2 Street,WB,58 Avenue SE,2,LTR,shared,50,-4629095#11
+58 Avenue & 3 Street,EB,58 Avenue SE,2,LTR,shared,50,4629095#16
+58 Avenue & 3 Street,NB,3 Street SE,1,LTR,shared,40,-201498654#0
+58 Avenue & 3 Street,SB,3 Street SE,1,LTR,shared,40,4450422#11
+58 Avenue & 3 Street,WB,58 Avenue SE,2,LTR,shared,50,-201498655#0
+58 Avenue & 4 Street,EB,58 Avenue SE,2,LTR,shared,50,201498655#4
+58 Avenue & 4 Street,NB,4 Street SE,1,LTR,shared,40,4814001#6
+58 Avenue & 4 Street,SB,4 Street SE,1,LTR,shared,40,-4814001#9
+58 Avenue & 4 Street,WB,58 Avenue SE,2,LTR,shared,50,-201498655#7
+58 Avenue & 5 Street,EB,58 Avenue SW,2,LTR,shared,50,904561942#0
+58 Avenue & 5 Street,NB,5 Street SW,2,LTR,shared,50,1334848639#0
+58 Avenue & 5 Street,SB,5 Street SW,1,LTR,shared,40,-52808756#2
+58 Avenue & 5 Street,WB,58 Avenue SW,1,LTR,shared,50,-904561942#5
+58 Avenue & Centre Street,EB,58 Avenue SW,2,LTR,shared,50,55324178#8
+58 Avenue & Centre Street,NB,Centre Street S,2,LTR,own,50,196550941#13
+58 Avenue & Centre Street,SB,,1,LTR,shared,30,-1244036726#1
+58 Avenue & Centre Street,WB,58 Avenue SE,2,LTR,shared,50,-4629095#2
+58 Avenue & Macleod Trail,EB,58 Avenue SW,3,LTR,own,50,55324171#1
+58 Avenue & Macleod Trail,NB,Macleod Trail SW,4,LTR,own,60,464649287#1
+58 Avenue & Macleod Trail,SB,Macleod Trail SW,5,LTR,own,60,201498658#1
+58 Avenue & Macleod Trail,WB,58 Avenue SW,3,LT,own,50,1451440581#0
+61 Avenue & 1A Street,EB,61 Avenue SW,3,LT,own,50,1590887770#0
+61 Avenue & 1A Street,NB,1A Street SW,1,LTR,shared,40,-542430381
+61 Avenue & 1A Street,SB,1A Street SW,1,LTR,shared,40,-201157565#1
+61 Avenue & 1A Street,WB,61 Avenue SW,3,LT,own,50,1271955342#1
+61 Avenue & 3 Street,EB,61 Avenue SW,2,LTR,shared,50,200345625#2
+61 Avenue & 3 Street,NB,,1,LTR,shared,30,47472277#2
+61 Avenue & 3 Street,SB,3 Street SW,1,LTR,shared,40,4860557#8
+61 Avenue & 3 Street,WB,61 Avenue SW,3,LT,own,50,1271948657#0
+61 Avenue & Centre Street,EB,61 Avenue SW,2,TR,none,50,4483122#0
+61 Avenue & Centre Street,NB,Centre Street S,2,LTR,shared,50,198245755#7
+61 Avenue & Centre Street,SB,Centre Street S,2,LTR,shared,50,-196550941#2
+61 Avenue & Centre Street,WB,61 Avenue SE,1,LTR,shared,50,-196550943#2
+61 Avenue & Macleod Trail,EB,,1,LTRU,shared,30,463680489#0
+61 Avenue & Macleod Trail,NB,Macleod Trail SW,5,LT,own,60,464649292#1
+61 Avenue & Macleod Trail,SB,Macleod Trail SW,5,LTR,own,60,464649290#0
+61 Avenue & Macleod Trail,WB,61 Avenue SW,3,LTR,own,50,198492045#0
+71 Avenue & Blackfoot Trail,NB,Blackfoot Trail SE,3,TR,none,50,253744928#1
+71 Avenue & Blackfoot Trail,SB,Blackfoot Trail SE,4,LT,own,50,495775866
+71 Avenue & Blackfoot Trail,WB,71 Avenue SE,1,LR,own,50,-202727239
+71 Avenue & Macleod Trail,EB,71 Avenue SW,1,LTR,shared,40,460544437#0
+71 Avenue & Macleod Trail,NB,,1,LR,own,60,235371190
+71 Avenue & Macleod Trail,NB,Macleod Trail S,2,LTR,shared,60,460544443#0
+71 Avenue & Macleod Trail,SB,Macleod Trail S,3,LTR,shared,60,460544439#0
+71 Avenue & Macleod Trail,WB,71 Avenue SE,2,LT,own,40,-460544440
+75 Avenue & Macleod Trail,EB,75 Avenue SW,1,LR,own,40,172500720#6
+75 Avenue & Macleod Trail,NB,Macleod Trail S,3,LTR,shared,60,1560907160#1
+75 Avenue & Macleod Trail,SB,Macleod Trail S,3,LTR,shared,60,460544438#3
+86 Avenue & Bonaventure Drive,EB,86 Avenue SE,1,LTR,shared,50,-196951102#2
+86 Avenue & Bonaventure Drive,NB,Bonaventure Drive SE,2,LTR,shared,50,-16680411#2
+86 Avenue & Bonaventure Drive,SB,Bonaventure Drive SE,2,LTR,shared,50,-172504677#2
+86 Avenue & Bonaventure Drive,WB,86 Avenue SE,1,LTR,shared,50,-172504693#2
+86 Avenue/Hull Avenue & Macleod Trail,EB,Hull Avenue SW,2,TR,none,40,-480642293#2
+86 Avenue/Hull Avenue & Macleod Trail,NB,Macleod Trail S,3,LTR,shared,60,494694095#24
+86 Avenue/Hull Avenue & Macleod Trail,SB,Macleod Trail S,3,LTR,shared,60,32218141#2
+86 Avenue/Hull Avenue & Macleod Trail,WB,86 Avenue SE,1,LTR,shared,50,196951102#6
+90 Avenue & Bonaventure Drive,EB,90 Avenue SE,1,LTR,shared,50,-202588234#1
+90 Avenue & Bonaventure Drive,NB,Bonaventure Drive SE,2,LTR,shared,50,-202588222#1
+90 Avenue & Bonaventure Drive,SB,Bonaventure Drive SE,2,LTR,shared,50,16680411#6
+90 Avenue & Bonaventure Drive,WB,90 Avenue SE,2,LTR,own,50,172504678#10
+90 Avenue & Macleod Trail,EB,,1,LTRU,shared,30,-481814715#2
+90 Avenue & Macleod Trail,NB,Macleod Trail S,3,LTR,shared,60,494694095#12
+90 Avenue & Macleod Trail,SB,Macleod Trail S,3,LTR,shared,60,32218141#13
+90 Avenue & Macleod Trail,WB,90 Avenue SE,1,LTR,shared,50,202588234#5
+90 Avenue/Acadia Drive & Fairmount Drive,EB,90 Avenue SE,2,LTR,own,50,-172504678#1
+90 Avenue/Acadia Drive & Fairmount Drive,NB,Fairmount Drive SE,1,LTR,shared,50,202588215#9
+90 Avenue/Acadia Drive & Fairmount Drive,SB,Fairmount Drive SE,1,LTR,shared,50,-202588215#12
+90 Avenue/Acadia Drive & Fairmount Drive,WB,Acadia Drive SE,1,LTR,shared,50,199122212#5
+94 Avenue & Bonaventure Drive,EB,94 Avenue SE,1,LTR,shared,50,16680421#5
+94 Avenue & Bonaventure Drive,NB,Bonaventure Drive SE,2,LTR,shared,50,-202588222#13
+94 Avenue & Bonaventure Drive,SB,Bonaventure Drive SE,2,LTR,shared,50,202588222#10
+94 Avenue & Bonaventure Drive,WB,94 Avenue SE,1,LTR,shared,50,-1557527882#1
+94 Avenue & Macleod Trail,EB,94 Avenue SW,1,LTR,shared,50,-1443998918#1
+94 Avenue & Macleod Trail,NB,Macleod Trail S,3,LTR,shared,60,494694095#1
+94 Avenue & Macleod Trail,SB,Macleod Trail S,3,LTR,shared,60,1443991191#1
+94 Avenue & Macleod Trail,WB,94 Avenue SE,1,LTR,shared,50,-16680421#3
+Bonaventure Drive & Southland Drive,EB,Southland Drive SE,3,LT,own,60,459807828#1
+Bonaventure Drive & Southland Drive,NB,Bonaventure Drive SE,2,LTR,shared,50,-202588204#2
+Bonaventure Drive & Southland Drive,SB,Bonaventure Drive SE,2,LTR,shared,50,202588222#18
+Bonaventure Drive & Southland Drive,WB,Southland Drive SE,4,LT,own,60,1551216213#0
+Centre Street & Glenmore Trail Wb Ramp,NB,Centre Street S,2,T,none,50,4483123#0
+Centre Street & Glenmore Trail Wb Ramp,SB,Centre Street S,2,T,none,50,-198245755#0
+Centre Street & Glenmore Trail Wb Ramp,WB,,2,LR,own,80,1487860184#0
+Chinook Centre & 5 Street,EB,Manor Road SW,1,LR,own,40,-4868753
+Chinook Centre & 5 Street,NB,5 Street SW,2,TR,none,50,1287520811#0
+Chinook Centre & 5 Street,NB,5 Street SW,2,TR,none,50,1334848640#0
+Chinook Centre & 5 Street,NB,Meadowview Road SW,1,LT,shared,40,260539336
+Chinook Centre & 5 Street,SB,5 Street SW,2,LT,shared,50,-1334848640#3
+Chinook Centre & 5 Street,SB,5 Street SW,2,LT,shared,50,-1552745938#2
+Chinook Centre & 5 Street,SB,Meadowview Road SW,1,TR,none,40,1381874674
+Chinook Centre & 5 Street,WB,,2,LR,own,30,-19714033#2
+Chinook Centre & 5 Street,WB,,2,LR,own,30,1334848630#0
+Chinook Tunnel Entrance & Macleod Trail,NB,Macleod Trail SW,4,LT,own,60,464649289
+Fairmount Drive & Farrell Road,EB,,1,LTR,shared,30,-1480410678#2
+Fairmount Drive & Farrell Road,NB,Fairmount Drive SE,2,LTR,shared,50,1337665022#2
+Fairmount Drive & Farrell Road,SB,Fairmount Drive SE,2,LTR,shared,50,-1337665022#6
+Fairmount Drive & Farrell Road,WB,Farrell Road SE,1,LTR,shared,50,-23224129#2
+Fairmount Drive & Flint Road,EB,Flint Road SE,1,LTRU,shared,50,1557527880#1
+Fairmount Drive & Flint Road,NB,Fairmount Drive SE,1,LTR,shared,50,172500735#16
+Fairmount Drive & Flint Road,SB,Fairmount Drive SE,2,TR,none,50,-1272463978#2
+Fairmount Drive & Flint Road,WB,,1,LTRU,shared,30,-1521209639
+Fairmount Drive & Glenmore Trail Eb Ramp,NB,Fairmount Drive SE,2,TR,none,50,463645027#0
+Fairmount Drive & Glenmore Trail Eb Ramp,SB,Fairmount Drive SE,2,LT,shared,50,-198245749#1
+Glenmore Trail & 5 Street,EB,,3,LT,own,50,1271429957
+Glenmore Trail & 5 Street,NB,5 Street SW,2,LT,shared,50,912995524
+Glenmore Trail & 5 Street,SB,5 Street SW,2,TR,none,50,-200345600#1
+Glenmore Trail & 5 Street,SB,5 Street SW,2,L,own,50,-912995526
+Glenmore Trail & 5 Street,WB,,2,LTR,shared,50,463617355#0
+Glenmore Trail & Blackfoot Trail,EB,,1,LR,own,80,202727237
+Glenmore Trail & Blackfoot Trail,NB,Blackfoot Trail SE,3,T,none,50,202727230#1
+Glenmore Trail & Blackfoot Trail,SB,Blackfoot Trail SE,3,TU,none,50,463617349
+Glenmore Trail & Macleod Trail,EB,,2,LT,shared,60,217179248
+Glenmore Trail & Macleod Trail,EB,,2,L,own,60,464635541#0
+Glenmore Trail & Macleod Trail,NB,Macleod Trail S,4,LT,own,60,460544434#0
+Glenmore Trail & Macleod Trail,SB,Macleod Trail SW,4,LT,own,60,200345607#0
+Glenmore Trail & Macleod Trail,WB,,2,L,own,60,458089290#0
+Glenmore Trail & Macleod Trail,WB,,2,LT,shared,60,464635539
+Heritage Drive & Bonaventure Dr/Flint Rd,EB,Heritage Drive SE,3,LT,own,60,201502708#1
+Heritage Drive & Bonaventure Dr/Flint Rd,NB,Bonaventure Drive SE,2,LTR,own,50,172504677#7
+Heritage Drive & Bonaventure Dr/Flint Rd,SB,Flint Road SE,1,LTR,shared,50,-172504676#1
+Heritage Drive & Bonaventure Dr/Flint Rd,WB,Heritage Drive SE,3,LT,own,60,-468618128#1
+Heritage Drive & Fairmount Drive,EB,Heritage Drive SE,3,LT,own,60,468622647#2
+Heritage Drive & Fairmount Drive,NB,Fairmount Drive SE,1,LTR,shared,50,202588215#25
+Heritage Drive & Fairmount Drive,SB,Fairmount Drive SE,1,LTR,shared,50,-172500735#2
+Heritage Drive & Fairmount Drive,WB,Heritage Drive SE,3,LT,own,60,468622636#0
+Heritage Drive & Haddon Road,EB,Heritage Drive SW,2,TR,none,60,199112780#0
+Heritage Drive & Haddon Road,NB,Haddon Road SW,1,LR,own,40,-16680241#1
+Heritage Drive & Haddon Road,WB,Heritage Drive SW,3,LT,own,60,199112778#1
+Heritage Drive & Macleod Trail,EB,Heritage Drive SW,3,LT,own,60,201502693#0
+Heritage Drive & Macleod Trail,NB,Macleod Trail S,4,LT,own,60,459807832#0
+Heritage Drive & Macleod Trail,SB,Macleod Trail S,4,LT,own,60,32219831#0
+Heritage Drive & Macleod Trail,WB,Heritage Drive SE,3,LT,own,60,459807836#0
+Macleod Trail & Southland Drive,EB,Southland Drive SW,5,LT,own,60,459807827#0
+Macleod Trail & Southland Drive,NB,Macleod Trail S,4,LTR,shared,70,459807829#0
+Macleod Trail & Southland Drive,SB,Macleod Trail S,3,LTR,shared,60,1425971197#0
+Macleod Trail & Southland Drive,WB,Southland Drive SE,4,LT,own,60,202588225#0
+Southland Drive & Fairmount Drive,EB,Southland Drive SE,4,LTRU,own,60,1551216220#2
+Southland Drive & Fairmount Drive,EB,,1,LTRU,shared,30,486718811
+Southland Drive & Fairmount Drive,NB,Fairmount Drive SE,1,LTR,shared,50,1557527886#7
+Southland Drive & Fairmount Drive,SB,Fairmount Drive SE,1,LTR,shared,50,-202588215#0
+Southland Drive & Fairmount Drive,WB,,1,LTRU,shared,30,1466128948
+Southland Drive & Fairmount Drive,WB,Southland Drive SE,4,LTRU,shared,60,1551216249#0
+Southland Drive & Horton Road/Southport Rd,EB,Southland Drive SW,3,LT,own,60,251360068#0
+Southland Drive & Horton Road/Southport Rd,NB,Southport Road SW,1,LTR,shared,50,-459807816#2
+Southland Drive & Horton Road/Southport Rd,SB,Horton Road SW,3,LTR,shared,50,251360620#1
+Southland Drive & Horton Road/Southport Rd,WB,Southland Drive SW,3,LT,own,60,459807818#0

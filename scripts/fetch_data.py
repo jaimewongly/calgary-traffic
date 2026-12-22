@@ -30,6 +30,7 @@ VOLUME_YEARS = {                # Traffic Volumes for <year> (ADWT by road secti
     2024: ("cauu-7hnw", "section_name"),
 }
 STATIONS = "sqwx-tjsy"         # Permanent count station locations
+SPEEDS = "2bwu-t32v"           # Speed Limits (posted, by street segment)
 COUNTS_15MIN = "vuyp-sbjp"     # Traffic Counts at Permanent stations (15-min)
 
 # First corridor: Macleod Trail, 42 Av S to Southland Dr (see plan/build-plan.md)
@@ -131,6 +132,17 @@ def fetch_stations() -> None:
     save(RAW / "stations.json", rows)
 
 
+def fetch_speeds() -> None:
+    """Posted speed limits around the corridor (used by build_network.py)."""
+    print("Speed limits near the corridor...")
+    w, s, e, n = CORRIDOR_BBOX
+    pad = 0.01
+    gj = soql(SPEEDS, {"$where": f"within_box(multiline, {n + pad}, {w - pad}, {s - pad}, {e + pad})",
+                       "$limit": 50000}, fmt="geojson")
+    save(RAW / "speeds.geojson", gj)
+    print(f"  {len(gj['features'])} segments")
+
+
 def fetch_profiles() -> None:
     """Average-weekday 15-minute profile, per station and direction.
 
@@ -171,5 +183,6 @@ if __name__ == "__main__":
     fetch_signals()
     fetch_volumes()
     fetch_stations()
+    fetch_speeds()
     fetch_profiles()
     print("Done.")

@@ -1,13 +1,7 @@
 {
-  "city_signals_in_box": 52,
-  "sumo_signals": 64,
-  "matched": 46,
-  "missing_in_sumo": [
-    "50 Avenue & 5 Street",
-    "9840 & Horton Road",
-    "Chinook Centre & 5 Street",
-    "Chinook Centre & 5 Street",
-    "Chinook Centre & 5 Street",
-    "Chinook Tunnel Entrance & Macleod Trail"
-  ]
+  "city_signals_in_corridor": 51,
+  "matched_in_corridor": 51,
+  "missing_in_corridor": [],
+  "sumo_signals_total": 74,
+  "sumo_signals_not_in_city_list": []
 }

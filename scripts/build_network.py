@@ -1,10 +1,11 @@
 """Build the SUMO road network for the first corridor from OpenStreetMap.
 
 1. Download OSM roads in the corridor box (Overpass API).
-2. Convert to a SUMO network with netconvert. Signals come from OSM's
-   traffic_signals tags, and netconvert writes a default fixed-time plan.
-3. Check the network's signals against the City's signal list, so we know
-   which OSM signals are missing or extra.
+2. Convert to a SUMO network with netconvert, cropped to the study area.
+3. Make the signals match the City's list: add a signal wherever the City
+   has one and OSM doesn't, and remove OSM signals the City doesn't have
+   (usually pedestrian flashers tagged as signals). Writes a report to
+   sim/macleod/signal_check.json.
 
 Run:  .venv/Scripts/python scripts/build_network.py
 """
@@ -14,6 +15,7 @@ import json
 import math
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import requests
@@ -39,6 +41,9 @@ def download_osm() -> None:
 [out:xml][timeout:120];
 (
   way["highway"~"^({ROAD_TYPES})$"]({box});
+  // Mall ring roads and signalized entrances (e.g. Chinook Centre), but not
+  // parking aisles or driveways.
+  way["highway"="service"]["service"!~"^(parking_aisle|driveway|drive-through|alley|emergency_access)$"]["access"!~"^(private|no)$"]({box});
   node["highway"="traffic_signals"]({box});
 );
 (._;>;);
@@ -48,91 +53,216 @@ out body;
     mirrors = ["https://overpass-api.de/api/interpreter",
                "https://overpass.kumi.systems/api/interpreter",
                "https://overpass.private.coffee/api/interpreter"]
-    for url in mirrors:
-        try:
-            r = requests.post(url, data={"data": query}, timeout=180,
-                              headers={"User-Agent": "calgary-traffic-sim (open source research)"})
-            r.raise_for_status()
-            if b"<osm" not in r.content[:2000]:
-                raise requests.RequestException("reply was not OSM XML")
-            break
-        except requests.RequestException as err:
-            print(f"  {url} failed ({err}); trying next mirror")
-    else:
-        # Fallback: the main OSM API serves small boxes (it returns every map
-        # feature, but netconvert keeps only the roads).
-        url = f"https://api.openstreetmap.org/api/0.6/map?bbox={w - PAD},{s - PAD},{e + PAD},{n + PAD}"
-        print("  Overpass unavailable; using the OSM map API")
-        r = requests.get(url, timeout=300, headers={"User-Agent": "calgary-traffic-sim (open source research)"})
-        r.raise_for_status()
+    ua = {"User-Agent": "calgary-traffic-sim (open source research)"}
     OSM.parent.mkdir(parents=True, exist_ok=True)
-    OSM.write_bytes(r.content)
-    print(f"  {OSM.relative_to(ROOT)}: {len(r.content) // 1024} KB")
+    for old in OSM.parent.glob("macleod.tile*.osm.xml"):
+        old.unlink()
+    for attempt, wait in enumerate([0, 20, 60]):
+        time.sleep(wait)
+        for url in mirrors:
+            try:
+                r = requests.post(url, data={"data": query}, timeout=180, headers=ua)
+                r.raise_for_status()
+                if b"<osm" not in r.content[:2000]:
+                    raise requests.RequestException("reply was not OSM XML")
+                OSM.write_bytes(r.content)
+                print(f"  {OSM.relative_to(ROOT)}: {len(r.content) // 1024} KB from {url}")
+                return
+            except requests.RequestException as err:
+                print(f"  {url} failed ({str(err)[:60]})")
+    # Fallback: the main OSM map API, in tiles small enough for its node limit.
+    # It returns every map feature; netconvert keeps only the roads.
+    print("  Overpass unavailable; using the OSM map API in tiles")
+    OSM.unlink(missing_ok=True)
+    nx, ny = 2, 3
+    x0, y0, x1, y1 = w - PAD, s - PAD, e + PAD, n + PAD
+    for i in range(nx):
+        for j in range(ny):
+            bb = (x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny,
+                  x0 + (x1 - x0) * (i + 1) / nx, y0 + (y1 - y0) * (j + 1) / ny)
+            r = requests.get("https://api.openstreetmap.org/api/0.6/map?bbox=" + ",".join(f"{v:.5f}" for v in bb),
+                             timeout=300, headers=ua)
+            r.raise_for_status()
+            tile = OSM.parent / f"macleod.tile{i}{j}.osm.xml"
+            tile.write_bytes(r.content)
+            print(f"  {tile.name}: {len(r.content) // 1024} KB")
 
 
-def netconvert() -> None:
+def osm_files() -> list[Path]:
+    return [OSM] if OSM.exists() else sorted(OSM.parent.glob("macleod.tile*.osm.xml"))
+
+
+FULL_SIGNAL_TYPES = {"Traffic signal", "Traffic signal T intersection", "1/2 signal", "1/4 signal"}
+MATCH_M = 50     # a City signal and a SUMO signal this close are the same one
+SNAP_M = 45      # how far from a City signal we look for the junction to signalize
+
+
+def netconvert(src: list[str], extra: list[str] | None = None) -> None:
     exe = Path(sumo.SUMO_HOME) / "bin" / "netconvert"
+    w, s, e, n = CORRIDOR_BBOX
     args = [
-        str(exe),
-        "--osm-files", str(OSM),
+        str(exe), *src,
         "--output-file", str(NET),
         "--geometry.remove", "--roundabouts.guess", "--ramps.guess",
         "--junctions.join", "--tls.guess-signals", "--tls.discard-simple", "--tls.join",
         "--tls.default-type", "static",
-        "--tls.cycle.time", "120",          # placeholder until timings are known
+        "--tls.cycle.time", "120",          # placeholder until timings are estimated
         "--edges.join", "--remove-edges.isolated", "--keep-edges.components", "1",
+        "--keep-edges.in-geo-boundary", f"{w - PAD},{s - PAD},{e + PAD},{n + PAD}",
         "--osm.turn-lanes", "true",
         "--default.junctions.radius", "8",
         "--no-turnarounds.except-deadend",
         "--output.street-names", "true",
         "--verbose", "false", "--no-warnings",
+        *(extra or []),
     ]
-    print("Running netconvert...")
     subprocess.run(args, check=True)
 
 
-def compare_signals() -> None:
-    net = sumolib.net.readNet(str(NET))
-    sim_tls = []
+def metres(a, b) -> float:
+    dx = (a[0] - b[0]) * 111_320 * math.cos(math.radians(a[1]))
+    dy = (a[1] - b[1]) * 110_540
+    return math.hypot(dx, dy)
+
+
+def city_signals(net) -> list[dict]:
+    """Every City signal (any type) inside the network's area."""
+    (x0, y0, x1, y1) = net.getBoundary()
+    lo, hi = net.convertXY2LonLat(x0, y0), net.convertXY2LonLat(x1, y1)
+    feats = json.loads((ROOT / "docs" / "data" / "signals.geojson").read_text(encoding="utf-8"))["features"]
+    out = []
+    for f in feats:
+        lon, lat = f["geometry"]["coordinates"]
+        if lo[0] <= lon <= hi[0] and lo[1] <= lat <= hi[1]:
+            out.append({"name": f["properties"]["name"], "type": f["properties"]["type"],
+                        "corridor": f["properties"]["corridor"], "ll": (lon, lat)})
+    return out
+
+
+def sumo_signals(net) -> list[tuple[str, tuple[float, float]]]:
+    out = []
     for tls in net.getTrafficLights():
         nodes = {c[0].getEdge().getToNode() for c in tls.getConnections()}
-        if not nodes:
+        if nodes:
+            xs, ys = zip(*[n.getCoord() for n in nodes])
+            out.append((tls.getID(), net.convertXY2LonLat(sum(xs) / len(xs), sum(ys) / len(ys))))
+    return out
+
+
+def fixes(net) -> tuple[list[str], list[str], list[str]]:
+    """Junctions to signalize, signals to remove, and City signals we couldn't place."""
+    city = city_signals(net)
+    sim = sumo_signals(net)
+    to_set, unplaced = [], []
+    for c in city:
+        if c["type"] not in FULL_SIGNAL_TYPES:
             continue
-        xs, ys = zip(*[n.getCoord() for n in nodes])
-        lon, lat = net.convertXY2LonLat(sum(xs) / len(xs), sum(ys) / len(ys))
-        sim_tls.append((tls.getID(), lon, lat))
+        if any(metres(c["ll"], ll) < MATCH_M for _, ll in sim):
+            continue
+        x, y = net.convertLonLat2XY(*c["ll"])
+        cands = [nd for nd in net.getNodes()
+                 if len(nd.getIncoming()) + len(nd.getOutgoing()) >= 3
+                 and math.dist(nd.getCoord(), (x, y)) < SNAP_M]
+        if cands:
+            to_set.append(min(cands, key=lambda nd: math.dist(nd.getCoord(), (x, y))).getID())
+        elif c["corridor"]:
+            unplaced.append(c["name"])
+    # Remove SUMO signals with no City signal of any kind nearby. Flashers and
+    # RRFBs become plain priority crossings here; pedestrians come later.
+    to_unset = [tid for tid, ll in sim
+                if not any(metres(ll, c["ll"]) < MATCH_M and c["type"] in FULL_SIGNAL_TYPES for c in city)]
+    return sorted(set(to_set)), to_unset, unplaced
 
-    city = json.loads((ROOT / "docs" / "data" / "signals.geojson").read_text(encoding="utf-8"))
-    city_pts = [(f["properties"]["name"], *f["geometry"]["coordinates"]) for f in city["features"]
-                if f["properties"]["corridor"] and "signal" in f["properties"]["type"].lower()
-                and "flasher" not in f["properties"]["type"].lower()]
 
-    def metres(a, b):
-        dx = (a[0] - b[0]) * 111_320 * math.cos(math.radians(a[1]))
-        dy = (a[1] - b[1]) * 110_540
-        return math.hypot(dx, dy)
+def speed_patch(net) -> Path | None:
+    """Posted limits from the City; Calgary's 40 km/h default on residential streets."""
+    src = ROOT / "data" / "raw" / "speeds.geojson"
+    if not src.exists():
+        print("  (no data/raw/speeds.geojson; run fetch_data.py to apply City speed limits)")
+        return None
+    segs = []
+    for f in json.loads(src.read_text(encoding="utf-8"))["features"]:
+        kmh = float(f["properties"]["speed"])
+        first = f["properties"]["street_name"].split()[0].lower()
+        for line in f["geometry"]["coordinates"]:
+            segs.append((first, kmh, [net.convertLonLat2XY(x, y) for x, y in line]))
 
-    matched, missing = [], []
-    for name, lon, lat in city_pts:
-        near = min(sim_tls, key=lambda t: metres((lon, lat), t[1:]), default=None)
-        if near and metres((lon, lat), near[1:]) < 60:
-            matched.append((name, near[0]))
+    def dist_to_line(p, pts):
+        best = 1e9
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+            dx, dy = x2 - x1, y2 - y1
+            t = max(0, min(1, ((p[0] - x1) * dx + (p[1] - y1) * dy) / (dx * dx + dy * dy or 1)))
+            best = min(best, math.dist(p, (x1 + t * dx, y1 + t * dy)))
+        return best
+
+    out, posted, default40 = [], 0, 0
+    for e in net.getEdges():
+        if e.getFunction() == "internal":
+            continue
+        shape = e.getShape()
+        mid = shape[len(shape) // 2]
+        name = (e.getName() or "").split()
+        hits = [(dist_to_line(mid, pts), kmh) for first, kmh, pts in segs
+                if name and first == name[0].lower()]
+        hits = [h for h in hits if h[0] < 35]  # divided roads sit ~15-30 m off the City centreline
+        if hits:
+            kmh = min(hits)[1]
+            posted += 1
+        elif e.getType() in ("highway.residential", "highway.unclassified", "highway.service"):
+            kmh = 40.0 if e.getType() != "highway.service" else 30.0
+            default40 += 1
+        elif "motorway" in e.getType() or e.getSpeed() * 3.6 < 75:  # keep tagged limits; replace 80/100 type guesses
+            continue
         else:
-            missing.append(name)
-    report = {
-        "city_signals_in_box": len(city_pts),
-        "sumo_signals": len(sim_tls),
-        "matched": len(matched),
-        "missing_in_sumo": sorted(missing),
-    }
-    (OUT / "signal_check.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(f"Signals: City {len(city_pts)}, SUMO {len(sim_tls)}, matched {len(matched)}")
+            # Unposted arterials: Calgary's urban default is 50 km/h; ramps 60.
+            kmh = 60.0 if e.getType().endswith("_link") else 50.0
+            default40 += 1
+        out.append(f'    <edge id="{e.getID()}" speed="{kmh / 3.6:.2f}"/>')
+    patch = OUT / "speeds.edg.xml"
+    patch.write_text("<edges>\n" + "\n".join(out) + "\n</edges>\n", encoding="utf-8")
+    print(f"  speed limits: {posted} edges from City data, {default40} City defaults (40 residential, 30 service, 50 other)")
+    return patch
+
+
+def report(net) -> None:
+    city = [c for c in city_signals(net) if c["type"] in FULL_SIGNAL_TYPES]
+    sim = sumo_signals(net)
+    in_box = [c for c in city if c["corridor"]]
+    matched = [c for c in in_box if any(metres(c["ll"], ll) < MATCH_M for _, ll in sim)]
+    missing = sorted(c["name"] for c in in_box if c not in matched)
+    extra = [tid for tid, ll in sim if not any(metres(ll, c["ll"]) < MATCH_M for c in city)]
+    rep = {"city_signals_in_corridor": len(in_box), "matched_in_corridor": len(matched),
+           "missing_in_corridor": missing, "sumo_signals_total": len(sim),
+           "sumo_signals_not_in_city_list": extra}
+    (OUT / "signal_check.json").write_text(json.dumps(rep, indent=2), encoding="utf-8")
+    print(f"Corridor signals: City {len(in_box)}, matched {len(matched)}; SUMO total {len(sim)}, extra {len(extra)}")
     for m in missing:
-        print(f"  missing in SUMO: {m}")
+        print(f"  still missing: {m}")
 
 
 if __name__ == "__main__":
-    if not OSM.exists() or "--refresh" in sys.argv:
+    if not osm_files() or "--refresh" in sys.argv:
         download_osm()
-    netconvert()
-    compare_signals()
+    print("Pass 1: OpenStreetMap -> SUMO...")
+    netconvert(["--osm-files", ",".join(str(f) for f in osm_files())])
+    net = sumolib.net.readNet(str(NET))
+    to_set, to_unset, unplaced = fixes(net)
+    print(f"Pass 2: add {len(to_set)} signals the City has, remove {len(to_unset)} it doesn't")
+    for u in unplaced:
+        print(f"  no junction found for: {u}")
+    extra = []
+    patch = speed_patch(net)
+    if patch:
+        extra += ["--edge-files", str(patch)]
+    if to_set:
+        extra += ["--tls.set", ",".join(to_set)]
+    if to_unset:
+        extra += ["--tls.unset", ",".join(to_unset)]
+    if extra:
+        tmp = NET.with_suffix(".pass1.xml")
+        NET.replace(tmp)
+        subprocess.run([str(Path(sumo.SUMO_HOME) / "bin" / "netconvert"), "--sumo-net-file", str(tmp),
+                        "--output-file", str(NET), "--tls.default-type", "static", "--tls.cycle.time", "120",
+                        "--output.street-names", "true", "--no-warnings", *extra], check=True)
+        tmp.unlink()
+    report(sumolib.net.readNet(str(NET)))
