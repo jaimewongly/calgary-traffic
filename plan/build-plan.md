@@ -34,6 +34,19 @@ Each step ends with something you can see.
 10. **"Optimize for me".** Search over cycle, splits and offsets for the corridor, minimising total delay subject to the fairness limits, averaged over seeds. Start with coordinate search, then try CMA-ES. Later: an adaptive controller that retunes as traffic builds, which is a feedback loop in control-systems terms.
 11. **Grow.** 16 Ave N next, then more corridors. Cells change from "coming soon" to live as each one calibrates.
 
+Safety (collision hotspots and safety what-ifs) has its own plan: [safety.md](safety.md).
+
+## Later corridors
+
+| Corridor | Type | What matters there | Data we have |
+|---|---|---|---|
+| **16 Ave N** (Trans-Canada) | Signalized arterial | A long series of signals with through traffic. Classic green-wave territory. | 47 signals, 2 live travel-time segments |
+| **Crowchild Trail** | Mixed: freeway sections plus signalized stretches in the NW (e.g. near Northland, Nose Hill) | Both kinds of problem: merges and weaves on the freeway parts, signal timing on the rest | 9 live travel-time segments, 2 operational permanent count stations (south of Memorial Dr, west of 69 St NW) |
+| **Deerfoot Trail** | Freeway | No signals on the mainline. Delay comes from **merges, weaves and short interchange spacing**, so the levers are **ramp metering** (a signal on the on-ramp letting cars in one at a time, a classic feedback control problem, e.g. ALINEA) and lane or merge design. It's also the City's busiest road for incidents. | 25 live travel-time segments, a permanent station (offline), lots of incident data |
+| **Stoney Trail** | Ring-road freeway (provincial) | Same as Deerfoot: interchanges and ramp metering. Lighter traffic, so it's useful as a "does the model generalise" test. Counts come from Alberta Transportation, not the City. | 22 live travel-time segments, provincial volumes in the flow map |
+
+For the freeways, the What-if panel gains a **ramp metering** mode. SUMO supports ramp meters as traffic lights on the ramp, and calibration uses speeds and travel times as well as counts.
+
 ## How it fits together
 
 - `scripts/` holds the Python that fetches data, builds networks and runs SUMO. It runs on the PC.

@@ -6,7 +6,8 @@ Find Calgary's traffic hotspots, then test traffic-light timing changes to see i
 
 - **Map:** `docs/index.html` (GitHub Pages). Zoomed out, hex cells; zoomed in, roads coloured by cars per hour; closest, the signals. A time slider walks through an average weekday. The rest of Calgary is greyed out as "coming soon".
 - **What the City publishes, and whether signal timings exist:** [plan/data-sources.md](plan/data-sources.md). Short answer: volumes and signal locations yes, timings no.
-- **Build plan:** [plan/build-plan.md](plan/build-plan.md)
+- **Build plan:** [plan/build-plan.md](plan/build-plan.md), including later corridors (16 Ave N, Crowchild, Deerfoot, Stoney)
+- **Safety:** [plan/safety.md](plan/safety.md): collision data, an incident-hotspot layer and safety what-ifs
 
 ## Run it on the PC
 
