@@ -69,14 +69,24 @@ def movement_flows(hour: int) -> dict[tuple[str, str], float]:
 def main() -> None:
     global C_MIN
     ap = argparse.ArgumentParser()
-    ap.add_argument("--hour", type=int, default=17, help="design hour (17 = 5-6 pm)")
+    ap.add_argument("--hour", type=int, default=17,
+                    help="design hour (17 = 5-6 pm); 0 = each movement at its own busiest hour (tested: worse)")
     ap.add_argument("--min-cycle", type=float, default=C_MIN)
     ap.add_argument("--out", default=str(SIM / "timings_estimated.add.xml"))
     a = ap.parse_args()
     C_MIN = a.min_cycle
 
     net = sumolib.net.readNet(str(SIM / "macleod.net.xml"), withPrograms=True)
-    flows = movement_flows(a.hour)
+    if a.hour:
+        flows = movement_flows(a.hour)
+    else:
+        # Each movement at its own busiest hour of the PM peak: Macleod
+        # southbound peaks at 4-5 pm, other movements at 5-6 pm, and a plan
+        # designed for one hour starves whatever peaks in another.
+        flows = defaultdict(float)
+        for h in range(15, 19):
+            for mv, n in movement_flows(h).items():
+                flows[mv] = max(flows[mv], n)
     out = ['<additional>']
     rows = []
     for tls in net.getTrafficLights():
@@ -137,7 +147,7 @@ def main() -> None:
         w.writerows(rows)
     over = sum(r["oversaturated"] for r in rows)
     cycles = sorted(r["cycle_s"] for r in rows)
-    print(f"Estimated plans for {len(rows)} signals (design hour {a.hour}:00): "
+    print(f"Estimated plans for {len(rows)} signals (design: {f'{a.hour}:00' if a.hour else 'each movement at its peak hour'}): "
           f"cycles {cycles[0]}-{cycles[-1]} s, median {cycles[len(cycles) // 2]} s; {over} over capacity (Y >= 0.95)")
 
 

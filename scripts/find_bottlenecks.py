@@ -41,8 +41,8 @@ def main() -> None:
             continue
         k, ed = int(m.group(2)), m.group(3).split()
         for x, y in zip(ed, ed[1:] + [None]):
-            dem[x] += k
-            if y:
+            if y:  # only cars that want to carry on past the edge (not trips ending on it)
+                dem[x] += k
                 nxt[x][y] += k
 
     def occ(e):

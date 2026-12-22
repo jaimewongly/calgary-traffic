@@ -173,8 +173,13 @@ def write_targets(sites: list[dict]) -> Path:
 # Chinook Centre, offices). Weights per edge, by road type.
 FRINGE_W = {"motorway": 60, "trunk": 40, "primary": 25, "secondary": 12, "tertiary": 2.5,
             "unclassified": 0.8, "residential": 0.4, "service": 0.1}
-INTERIOR_W = {"primary": 0.05, "secondary": 0.05, "tertiary": 0.05, "unclassified": 0.04,
-              "residential": 0.03, "service": 0.06}
+# Inside the area, trips start and end on local streets and driveways (service
+# roads: malls, offices, parkades), not mid-block on an arterial. With weight on
+# arterials, routeSampler learned to end trips just before a busy stretch to
+# match the counts upstream without loading the road ahead (1,500 cars an hour
+# "vanished" in one 120 m block of Macleod).
+INTERIOR_W = {"motorway": 0.0, "trunk": 0.0, "primary": 0.0, "secondary": 0.0, "tertiary": 0.02,
+              "unclassified": 0.04, "residential": 0.03, "service": 0.06}
 
 
 def write_weights(net) -> str:
@@ -220,9 +225,10 @@ def write_weights(net) -> str:
 # Practical hourly capacity per lane by road type, for the guards. Lower than
 # the 1,800/h saturation flow because these roads are interrupted by signals,
 # yields and stop signs (a one-lane collector with a junction every block
-# carries a few hundred cars an hour, not 1,800).
-LANE_CAP = {"motorway": 2000, "motorway_link": 1500, "trunk": 1800, "primary": 1000,
-            "primary_link": 800, "secondary": 850, "secondary_link": 700, "tertiary": 600,
+# carries a few hundred cars an hour, not 1,800). Arterials must allow at least
+# what the counts show they carry: Macleod moves about 1,000 per lane per hour.
+LANE_CAP = {"motorway": 2000, "motorway_link": 1500, "trunk": 1800, "primary": 1300,
+            "primary_link": 800, "secondary": 1000, "secondary_link": 700, "tertiary": 600,
             "tertiary_link": 500, "unclassified": 400, "residential": 350, "service": 200}
 
 
@@ -298,11 +304,10 @@ def main(seed: int = 42, tt_from: str | None = None) -> None:
     def write_filtered() -> int:
         kept = []
         for b_, r, u in zip(blocks, cand_routes, draw):
-            p_ = 1.0
-            for e_ in r:
-                p_ *= keep_e.get(e_, 1.0)
-            for mv in zip(r, r[1:]):
-                p_ *= keep_t.get(mv, 1.0)
+            # A route survives with the chance of its tightest road or turn. (A
+            # product over every thinned road wiped out long arterial routes:
+            # 20 pieces at 0.8 each leaves about 1%.)
+            p_ = min([keep_e.get(e_, 1.0) for e_ in r] + [keep_t.get(mv, 1.0) for mv in zip(r, r[1:])])
             if u < p_:
                 kept.append(b_)
         filtered.write_text(head + "".join(kept) + "</routes>\n", encoding="utf-8")
