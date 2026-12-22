@@ -1,0 +1,42 @@
+# Build plan
+
+## First corridor: Macleod Trail, 42 Av S to Southland Dr
+
+About 5.5 km and 52 signals in the box (the City's list). It passes Chinook Centre and Heritage Dr. Why this corridor and not 16 Ave N:
+
+| | Macleod Trail | 16 Ave N |
+|---|---|---|
+| 15-minute counts | Two stations inside the stretch (53 Av, Heritage Dr), 2015–2020 | One station at Deerfoot, now offline |
+| Live travel times | 5 City segments | 2 |
+| Daily volume | 50–95k on the stretch | 30–50k |
+| Problem type | Dense signals, a mall, LRT alongside, heavy left turns | Trans-Canada through traffic plus a long signal series |
+
+16 Ave N comes next, reusing the same tools.
+
+## Steps
+
+Each step ends with something you can see.
+
+1. **Data and map (done, first draft).** Fetch the City data. The map shows real counted volumes, the time slider, the signals and the "coming soon" cells.
+2. **Road network (done, first draft).** OpenStreetMap to a SUMO network for the corridor. 46 of the 52 City signals match. Six are missing (Chinook Centre entrances, 50 Av & 5 St, Horton Rd) and get added by hand. Smoke test: 1,500 random cars, no gridlock.
+3. **Fix the network.** Check lane counts and turn bays at every signal against satellite imagery. Add the missing signals. Put LRT crossings and bus stops in later.
+4. **Demand.** Turn counts into cars:
+   - Daily counts × the 2019 15-minute shape gives flows by time of day on each counted road.
+   - SUMO's `routeSampler` picks routes so road flows match the counts.
+   - Turning shares at each signal: start from typical splits, then let the calibration adjust them.
+5. **Signal timings (estimates).** Webster cycle per signal per period, splits by critical flow ratio, pedestrian minimums, and a green-wave offset guess along Macleod. Label them all "estimated".
+6. **Calibration.** Run 10 or more seeds for the PM peak and compare hourly flows with the counts using GEH:
+   `GEH = sqrt(2 (M − C)² / (M + C))`, where M is modelled flow and C is counted flow in cars per hour.
+   Target: GEH < 5 on at least 85% of counted roads. Then check simulated travel times against the City's live travel times. Tune demand and turn shares, never the counts.
+7. **Hotspot map, for real.** Delay per car on each road and an A–F grade at each signal, using the Highway Capacity Manual delay bands: A ≤ 10 s, B ≤ 20, C ≤ 35, D ≤ 55, E ≤ 80, F > 80. These go in the hexes, roads and intersection cards.
+8. **"What if" panel.** Change cycle length, splits, offsets (green wave), actuated control and left-turn arrows. Results run on the PC and come back as Today vs Your change: total delay, travel time end to end, stops, queue spillback and grade. Same cars and same seeds on both sides.
+9. **Fairness and robustness.** Report side-street and pedestrian waits (max and 95th percentile). Re-run every change off-peak, in snow (lower speeds and saturation flow), and with one lane blocked. A change only "wins" if it holds up in all of these.
+10. **"Optimize for me".** Search over cycle, splits and offsets for the corridor, minimising total delay subject to the fairness limits, averaged over seeds. Start with coordinate search, then try CMA-ES. Later: an adaptive controller that retunes as traffic builds, which is a feedback loop in control-systems terms.
+11. **Grow.** 16 Ave N next, then more corridors. Cells change from "coming soon" to live as each one calibrates.
+
+## How it fits together
+
+- `scripts/` holds the Python that fetches data, builds networks and runs SUMO. It runs on the PC.
+- `sim/<corridor>/` holds the SUMO files. The big files are rebuilt, not committed.
+- `docs/` holds the web map, served by GitHub Pages. It reads small JSON results that the PC writes into `docs/data/`.
+- Later, a small local server lets the "What if" panel ask the PC to run a scenario.

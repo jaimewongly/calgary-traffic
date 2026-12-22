@@ -1,0 +1,5 @@
+eclipse-sumo>=1.29
+sumolib
+traci
+pyproj
+requests

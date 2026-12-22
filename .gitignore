@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+data/raw/
+sim/**/*.osm.xml
+sim/**/*.net.xml
+sim/**/smoke.*

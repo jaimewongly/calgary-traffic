@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Calgary Signals · traffic simulator</title>
+<meta name="description" content="A traffic simulator for Calgary: find hotspots and test traffic-light timing changes.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  :root {
+    --bg: #eef0f3; --sheet: #ffffff; --ink: #1d2330; --muted: #687182; --line: #e3e6eb;
+    --chip: #ffffff; --tile: #f2f4f7; --soon: rgba(150,158,172,.30); --soon-edge: #ffffff;
+    --accent: #1d2330; --live: #1f9d55; --badge-bg: #e8f1fb; --badge-ink: #1f5b99;
+    --s0: #2f9e5a; --s1: #e9c43b; --s2: #ef7a2e; --s3: #b3261e;
+    --shadow: 0 2px 12px rgba(20,24,36,.12);
+  }
+  [data-theme="dark"] {
+    --bg: #1b1d22; --sheet: #22252c; --ink: #eef0f4; --muted: #9aa1ad; --line: #343843;
+    --chip: #2a2e36; --tile: #2a2e36; --soon: rgba(120,126,140,.22); --soon-edge: #1b1d22;
+    --accent: #8ab4f8; --live: #4ade80; --badge-bg: #1f2c3d; --badge-ink: #8ab4f8;
+    --s0: #3fbf6f; --s1: #f2d04a; --s2: #f5893a; --s3: #e5483d;
+    --shadow: 0 2px 12px rgba(0,0,0,.4);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font: 15px/1.4 Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  #map { position: fixed; inset: 0; background: var(--bg); }
+  .leaflet-container { background: var(--bg); font: inherit; }
+  .leaflet-control-attribution { font-size: 10px; }
+  .leaflet-top.leaflet-right { top: calc(max(14px, env(safe-area-inset-top)) + 58px); }
+  .leaflet-bar { border: 0 !important; box-shadow: var(--shadow) !important; border-radius: 14px !important; overflow: hidden; }
+  .leaflet-bar a { background: var(--chip) !important; color: var(--ink) !important; width: 40px !important; height: 40px !important; line-height: 40px !important; border-color: var(--line) !important; }
+  [data-theme="dark"] .leaflet-control-attribution { background: rgba(34,37,44,.8); color: #9aa1ad; }
+  [data-theme="dark"] .leaflet-control-attribution a { color: #c8cdd6; }
+
+  .top { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 14px; right: 14px; z-index: 1000;
+    display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .card { background: var(--chip); border-radius: 16px; box-shadow: var(--shadow); pointer-events: auto; }
+  .title { flex: 1; padding: 12px 16px; display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+  .title b { font-size: 17px; white-space: nowrap; }
+  .title span { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .iconbtn { width: 48px; height: 48px; border: 0; color: var(--ink); font-size: 20px; cursor: pointer; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { padding: 7px 14px; border-radius: 999px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  .chip .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--live); }
+  .chip.off { color: var(--muted); }
+
+  .sheet { position: fixed; z-index: 1000; left: 0; right: 0; bottom: 0; max-height: 46vh !important; background: var(--sheet);
+    border-radius: 22px 22px 0 0; box-shadow: 0 -4px 20px rgba(0,0,0,.12);
+    padding: 10px 20px calc(16px + env(safe-area-inset-bottom)); max-height: 56vh; overflow-y: auto; }
+  .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 10px; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .head h2 { margin: 0; font-size: 20px; }
+  .head .clock { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sub { color: var(--muted); margin: 2px 0 10px; }
+  .spark { width: 100%; height: 44px; display: block; }
+  .spark path.area { fill: var(--tile); stroke: var(--muted); stroke-width: 1.2; }
+  input[type=range] { width: 100%; margin: 2px 0 0; accent-color: var(--accent); }
+  .ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+  .legend { margin-top: 12px; }
+  .legend .bar { height: 10px; border-radius: 5px; margin: 6px 0 4px;
+    background: linear-gradient(90deg, var(--s0), var(--s1), var(--s2), var(--s3)); }
+  .legend .lbl { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+  .legend .row2 { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+  .tile { background: var(--tile); border-radius: 14px; padding: 10px 12px; }
+  .tile b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: 13px; }
+  .tile.later b { color: var(--muted); }
+  .badge { display: inline-block; background: var(--badge-bg); color: var(--badge-ink); font-weight: 600;
+    font-size: 11px; letter-spacing: .04em; padding: 3px 8px; border-radius: 6px; text-transform: uppercase; }
+  .note { color: var(--muted); font-size: 12.5px; margin-top: 12px; }
+  .note a { color: inherit; }
+
+  .soon-label { background: var(--chip); color: var(--muted); padding: 6px 12px; border-radius: 10px;
+    box-shadow: var(--shadow); white-space: nowrap; font-size: 14px; }
+  .leaflet-tooltip { background: var(--chip); color: var(--ink); border: 0; box-shadow: var(--shadow); border-radius: 10px; }
+  .leaflet-tooltip-top:before { border-top-color: var(--chip); }
+
+  @media (min-width: 900px) {
+    .sheet { left: 16px; right: auto; bottom: 16px; width: 400px; border-radius: 20px; max-height: calc(100vh - 140px); }
+    .top { right: auto; width: 400px; }
+  }
+</style>
+</head>
+<body>
+<div id="map" aria-label="Map of Calgary"></div>
+
+<div class="top">
+  <div class="row">
+    <div class="card title"><span>Calgary</span><span>›</span><b>Macleod Trail</b><span>· first draft</span></div>
+    <button class="card iconbtn" id="theme" title="Light or dark" aria-label="Switch light or dark">◐</button>
+  </div>
+  <div class="chips">
+    <div class="card chip"><span class="dot"></span>Macleod Trail · building</div>
+    <div class="card chip off">16 Ave N · next</div>
+  </div>
+</div>
+
+<section class="sheet" aria-label="Time of day and corridor numbers">
+  <div class="grab"></div>
+  <div class="head"><h2>Weekday traffic</h2><div class="clock" id="clock">5:00 pm</div></div>
+  <div class="sub" id="sub">Counted cars per hour on each road</div>
+  <svg class="spark" id="spark" viewBox="0 0 96 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <input type="range" id="slider" min="0" max="95" value="68" aria-label="Time of day">
+  <div class="ticks"><span>12 am</span><span>6 am</span><span>12 pm</span><span>6 pm</span><span>12 am</span></div>
+  <div class="legend">
+    <div class="row2"><span>Cars per hour (both ways)</span><span id="zoomhint">zoom in for roads</span></div>
+    <div class="bar"></div>
+    <div class="lbl"><span>0</span><span>2,000</span><span>4,000</span><span>6,000+</span></div>
+  </div>
+  <div class="tiles">
+    <div class="tile"><b id="t-flow">–</b><span>cars/h, busiest Macleod section</span></div>
+    <div class="tile"><b id="t-sig">–</b><span>signals on the corridor</span></div>
+    <div class="tile later"><b>–</b><span>grade, after calibration</span></div>
+  </div>
+  <p class="note"><span class="badge">Real counts</span> Volumes are the City's newest average weekday counts (2019–2024; each road shows its year), spread across
+    the day using the 2019 15-minute counts on Macleod Trail. Delay and A–F grades come once the SUMO model passes its
+    GEH check. Data: <a href="https://data.calgary.ca" target="_blank" rel="noopener">City of Calgary Open Data</a>.</p>
+</section>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(async function () {
+  const $ = (id) => document.getElementById(id);
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+  // ---------- theme ----------
+  const saved = localStorage.getItem("cts-theme");
+  const prefersDark = matchMedia("(prefers-color-scheme: dark)").matches;
+  let theme = saved || (prefersDark ? "dark" : "light");
+  document.documentElement.dataset.theme = theme;
+
+  // ---------- map ----------
+  const map = L.map("map", { zoomControl: false, attributionControl: true, minZoom: 10, maxZoom: 18 })
+    .setView([51.03, -114.06], 11);
+  L.control.zoom({ position: "topright" }).addTo(map);
+  const tiles = {
+    light: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    dark: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    lightLabels: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+    darkLabels: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+  };
+  const attrib = 'Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · City of Calgary';
+  map.createPane("labels"); map.getPane("labels").style.zIndex = 450; map.getPane("labels").style.pointerEvents = "none";
+  let base = L.tileLayer(tiles[theme], { attribution: attrib, maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
+  let labels = L.tileLayer(tiles[theme + "Labels"], { pane: "labels", maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
+
+  // ---------- data ----------
+  const [signals, volumes, profiles] = await Promise.all(
+    ["data/signals.geojson", "data/volumes.geojson", "data/profiles.json"].map((u) => fetch(u).then((r) => r.json())));
+
+  // Shape of an average weekday: share of the daily total in each 15-minute bin.
+  const shape = new Array(96).fill(0);
+  let shapeCount = 0;
+  for (const st of Object.values(profiles)) for (const d of Object.values(st.directions)) {
+    const total = d.per_15min.reduce((a, b) => a + b, 0);
+    d.per_15min.forEach((v, i) => (shape[i] += v / total));
+    shapeCount++;
+  }
+  for (let i = 0; i < 96; i++) shape[i] /= shapeCount;
+  const perHour = (adwt, i) => adwt * shape[i] * 4;   // 15-min share × 4 = hourly rate
+
+  // Corridor box (keep in step with scripts/fetch_data.py)
+  const BOX = { w: -114.0790, s: 50.9630, e: -114.0520, n: 51.0160 };
+  const inBox = ([lon, lat]) => lon >= BOX.w && lon <= BOX.e && lat >= BOX.s && lat <= BOX.n;
+
+  // ---------- colour scale (colour-blind friendly, purple → orange) ----------
+  function lerp(a, b, t) {
+    const pa = a.match(/\w\w/g).map((h) => parseInt(h, 16)), pb = b.match(/\w\w/g).map((h) => parseInt(h, 16));
+    return "#" + pa.map((v, k) => Math.round(v + (pb[k] - v) * t).toString(16).padStart(2, "0")).join("");
+  }
+  function colour(vph) {
+    const stops = [css("--s0"), css("--s1"), css("--s2"), css("--s3")];
+    const t = Math.max(0, Math.min(1, vph / 6000)) * 3;
+    const k = Math.min(2, Math.floor(t));
+    return lerp(stops[k].slice(1), stops[k + 1].slice(1), t - k);
+  }
+
+  // ---------- roads (volume lines) ----------
+  const roadLayer = L.geoJSON(volumes, {
+    style: () => ({ weight: 4, opacity: 0.9, lineCap: "round" }),
+    onEachFeature: (f, layer) => layer.bindTooltip("", { sticky: true }),
+  });
+
+  // ---------- hex grid (zoomed out) ----------
+  // Pointy-top hexes about 1.2 km across, laid out in local metres.
+  const R = 700, lat0 = 51.04, mPerDegLat = 110540, mPerDegLon = 111320 * Math.cos(lat0 * Math.PI / 180);
+  const toXY = ([lon, lat]) => [(lon + 114.06) * mPerDegLon, (lat - lat0) * mPerDegLat];
+  const toLL = ([x, y]) => [lat0 + y / mPerDegLat, -114.06 + x / mPerDegLon];
+  function hexKey([x, y]) {
+    const q = (Math.sqrt(3) / 3 * x - y / 3) / R, r = (2 / 3 * y) / R;
+    let rx = Math.round(q), rz = Math.round(r), ry = Math.round(-q - r);
+    const dx = Math.abs(rx - q), dz = Math.abs(rz - r), dy = Math.abs(ry + q + r);
+    if (dx > dy && dx > dz) rx = -ry - rz; else if (dy <= dz) rz = -rx - ry;
+    return rx + "," + rz;
+  }
+  function hexPoly(key) {
+    const [q, r] = key.split(",").map(Number);
+    const cx = R * Math.sqrt(3) * (q + r / 2), cy = R * 1.5 * r;
+    return Array.from({ length: 6 }, (_, i) => {
+      const a = Math.PI / 180 * (60 * i - 30);
+      return toLL([cx + R * Math.cos(a), cy + R * Math.sin(a)]);
+    });
+  }
+  // City footprint = every hex that holds a signal or a counted road.
+  const hexes = new Map(); // key -> {live, segs: [{adwt}]}
+  const touch = (k) => hexes.get(k) || hexes.set(k, { live: false, segs: new Set() }).get(k);
+  for (const f of signals.features) touch(hexKey(toXY(f.geometry.coordinates)));
+  volumes.features.forEach((f, idx) => {
+    for (const line of f.geometry.coordinates) for (const p of line) {
+      const h = touch(hexKey(toXY(p)));
+      h.segs.add(idx);
+      if (inBox(p)) h.live = true;
+    }
+  });
+  const hexLayer = L.layerGroup();
+  const hexShapes = [];
+  for (const [key, h] of hexes) {
+    const poly = L.polygon(hexPoly(key), { weight: 1.2, fillOpacity: 1 });
+    poly.hex = h;
+    hexShapes.push(poly);
+    hexLayer.addLayer(poly);
+    if (h.live) poly.bindTooltip("", { sticky: true });
+  }
+  const soonMarker = L.marker([51.14, -114.09], {
+    icon: L.divIcon({ className: "", html: '<div class="soon-label" style="transform:translate(-50%,-50%)">Rest of Calgary · coming soon</div>', iconSize: [0, 0] }),
+    interactive: false,
+  });
+
+  // ---------- signals (zoomed in) ----------
+  const corridorSignals = signals.features.filter((f) => f.properties.corridor && /signal/i.test(f.properties.type) && !/flasher/i.test(f.properties.type));
+  $("t-sig").textContent = corridorSignals.length;
+  const sigLayer = L.geoJSON(signals, {
+    filter: (f) => /signal/i.test(f.properties.type) && !/flasher|fire/i.test(f.properties.type),
+    pointToLayer: (f, ll) => L.circleMarker(ll, { radius: f.properties.corridor ? 6 : 3.5 }),
+    onEachFeature: (f, layer) => layer.bindTooltip(
+      `<b>${f.properties.name}</b><br>${f.properties.type}` +
+      (f.properties.corridor ? "<br>Grade: after calibration" : "<br>Coming soon")),
+  });
+
+  // ---------- redraw ----------
+  const fmt = (n) => Math.round(n).toLocaleString("en-CA");
+  function timeLabel(i) {
+    const h = Math.floor(i / 4), m = (i % 4) * 15, ap = h < 12 ? "am" : "pm", hh = ((h + 11) % 12) + 1;
+    return `${hh}:${String(m).padStart(2, "0")} ${ap}`;
+  }
+  function draw() {
+    const i = +$("slider").value;
+    $("clock").textContent = timeLabel(i);
+    const soon = css("--soon"), edge = css("--soon-edge");
+
+    roadLayer.eachLayer((l) => {
+      const p = l.feature.properties, live = l.feature.geometry.coordinates.some((ln) => ln.some(inBox));
+      const v = perHour(p.adwt, i);
+      l.setStyle(live ? { color: colour(v), weight: 5, opacity: 1 } : { color: css("--muted"), weight: 2, opacity: 0.35 });
+      l.setTooltipContent(live
+        ? `<b>${p.name}</b><br>${fmt(v)} cars/h now · ${fmt(p.adwt)} a day<br><span style="opacity:.7">counted ${p.year}</span>`
+        : `<b>${p.name}</b><br>Coming soon`);
+    });
+    for (const poly of hexShapes) {
+      const h = poly.hex;
+      if (!h.live) { poly.setStyle({ color: edge, fillColor: soon }); continue; }
+      // Busiest counted road in the cell
+      let adwt = 0;
+      for (const idx of h.segs) adwt = Math.max(adwt, volumes.features[idx].properties.adwt);
+      const v = perHour(adwt, i);
+      poly.setStyle({ color: edge, fillColor: colour(v) });
+      poly.setTooltipContent(`Busiest counted road: ${fmt(v)} cars/h`);
+    }
+    sigLayer.eachLayer((l) => l.setStyle(l.feature.properties.corridor
+      ? { color: css("--sheet"), weight: 2, fillColor: css("--ink"), fillOpacity: 1 }
+      : { color: css("--muted"), weight: 1, fillColor: css("--muted"), fillOpacity: 0.4 }));
+
+    const heritage = volumes.features.filter((f) => f.geometry.coordinates.some((ln) => ln.some(inBox)) && /MACLEOD/.test(f.properties.name));
+    const peak = Math.max(...heritage.map((f) => f.properties.adwt));
+    $("t-flow").textContent = fmt(perHour(peak, i));
+  }
+
+  function setZoomLayers() {
+    const z = map.getZoom();
+    const showHex = z < 13;
+    if (showHex) { hexLayer.addTo(map); soonMarker.addTo(map); roadLayer.remove(); sigLayer.remove(); }
+    else { hexLayer.remove(); soonMarker.remove(); roadLayer.addTo(map); if (z >= 14) sigLayer.addTo(map); else sigLayer.remove(); }
+    $("zoomhint").textContent = showHex ? "tap the coloured cells, or zoom in" : z >= 14 ? "dots are signals" : "zoom in for signals";
+  }
+  map.on("zoomend", setZoomLayers);
+    // Zoom to a cell, centred in the part of the map the sheet doesn't cover.
+  function flyAbove(latlng, z) {
+    const sheet = document.querySelector(".sheet").getBoundingClientRect();
+    const wide = innerWidth >= 900;
+    const pt = map.project(latlng, z).add(wide ? [-(sheet.right) / 2, 0] : [0, (innerHeight - sheet.top) / 2]);
+    map.flyTo(map.unproject(pt, z), z);
+  }
+  hexLayer.eachLayer((p) => p.on("click", () => p.hex.live && flyAbove(p.getBounds().getCenter(), 14)));
+
+  // ---------- day-shape sparkline ----------
+  const max = Math.max(...shape);
+  const pts = shape.map((v, i) => `${i},${40 - (v / max) * 36}`).join(" L");
+  $("spark").innerHTML = `<path class="area" d="M0,40 L${pts} L95,40 Z"/>`;
+
+  // ---------- wire up ----------
+  $("slider").addEventListener("input", draw);
+  $("theme").addEventListener("click", () => {
+    theme = theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("cts-theme", theme);
+    base.setUrl(tiles[theme]); labels.setUrl(tiles[theme + "Labels"]);
+    draw();
+  });
+  // Open on the whole city, framed in the space the sheet leaves free.
+  function frameCity() {
+    const sheet = document.querySelector(".sheet").getBoundingClientRect();
+    const wide = innerWidth >= 900;
+    map.fitBounds([[50.86, -114.30], [51.19, -113.90]], {
+      paddingTopLeft: [wide ? sheet.right + 16 : 10, 120],
+      paddingBottomRight: [10, wide ? 16 : innerHeight - sheet.top + 10],
+    });
+  }
+  frameCity();
+  setZoomLayers();
+  draw();
+})();
+</script>
+</body>
+</html>
