@@ -16,3 +16,13 @@ GEH < 5 is the share of the 70 counted road-directions within GEH 5. The target 
 | 4 | *(reverted)* Signal plans designed for each movement's own busiest hour instead of 5–6 pm | Macleod & 50 Ave | 36% | 54% | 349 | Clean A/B (same demand): **worse** than fix 3 (39% / 64%). Every phase gets longer at once, so cycles hit the 150 s cap. Back to 5–6 pm design. Also found: my bottleneck ranker counted trips that *end* on a road as "lost"; fixed. |
 | 5 | *(superseded)* No trips starting or ending mid-block on arterials (about 15% did) | Trips "vanishing" just before busy stretches | 27% | 47% | 107 | Worse. It exposed two thinning flaws: arterial lane capacity (1,000/h) was below what Macleod's counts show it carries, and route survival was a product over every thinned road, which wiped out long Macleod trips (MACLEOD16 S planned 0 vs count 2,780). |
 | 6 | Arterial lane capacity 1,300/h (secondary 1,000); a route survives thinning with the chance of its tightest road, not the product | Demand side | 16% | 30% | 2,874 | The **planned demand now matches 84% of counts on paper** (was 69%), so the demand is finally honest. But the simulated network can't carry it and gridlocks: about 10,000 cars never got in. Earlier, better scores partly came from demand that went easy on the busy roads. From here the problem is **network capacity**: a chain of southbound Macleod signals passes only 930–1,590 of 2,500–2,800 cars/h. |
+| 7 | *(reverted)* Signal plans designed for 4–5 pm (southbound Macleod's peak) | Southbound Macleod signals | 14% | — | 2,585 | Clean A/B on round 6 demand: no better (16% → 14%). Timing splits aren't the lever. |
+
+**Where this stands (Dec 22):**
+- **Best simulated result so far is round 3:** 39% within GEH 5, 64% within GEH 10, about 0.5% of cars stuck.
+- **Demand:** since round 6 it matches 84% of counts on paper.
+- **The gap is network capacity.** The simulated roads carry less than the real ones on southbound Macleod and Glenmore westbound.
+- **Next:**
+  - Measure saturation flow at a Macleod signal in SUMO against the 1,800 cars/h/lane textbook value (the "known-answer" test).
+  - Check lane counts against reality (aerial imagery or City data).
+  - Look at the Glenmore ↔ Blackfoot merges.
