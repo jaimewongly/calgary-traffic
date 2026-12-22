@@ -45,6 +45,10 @@ Each step ends with something you can see.
         - A car stuck in a junction box stops blocking crossing traffic after 20 s.
         - Half the drivers reroute around jams every 2 min.
         - Bisection on 3:00–3:30 pm: cars waiting to enter fell from 1,768 to 835, and cars removed as stuck from 167 to 22.
+   - **Score after the fixes (1 seed, 3–7 pm):**
+     - GEH < 5 on **29%** of counts at 4–5 pm and **26%** at 5–6 pm, up from 1%. About half are within GEH 10.
+     - Still mostly too few cars: about 4,970 cars removed as stuck (4.7% of trips), and 9% still waiting to enter at the end.
+     - Health sheet: 1/6 pass.
    - **Health checks.** `health_check.py` prints pass/fail for the rules GEH can't see:
      - Where trips start.
      - Planned load vs capacity.
