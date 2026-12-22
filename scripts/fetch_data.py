@@ -10,6 +10,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 import statistics
 from collections import defaultdict
 from pathlib import Path
@@ -30,6 +31,7 @@ VOLUME_YEARS = {                # Traffic Volumes for <year> (ADWT by road secti
     2024: ("cauu-7hnw", "section_name"),
 }
 STATIONS = "sqwx-tjsy"         # Permanent count station locations
+INCIDENTS = "35ra-9556"        # Traffic Incidents (City traffic-report feed, 2016-now)
 SPEEDS = "2bwu-t32v"           # Speed Limits (posted, by street segment)
 COUNTS_15MIN = "vuyp-sbjp"     # Traffic Counts at Permanent stations (15-min)
 
@@ -132,6 +134,88 @@ def fetch_stations() -> None:
     save(RAW / "stations.json", rows)
 
 
+CRASH_RE = re.compile(r"vehicle incident|vehicle collision|collision|pedestrian|cyclist|motorcycl|rollover|roll-over", re.I)
+NOT_CRASH_RE = re.compile(r"stall|signal|flashing|debris|water main|closure|closed|construction|animal|power|stuck|disabled|fire", re.I)
+# Freeway mainlines: a crash "on Deerfoot at 16 Av" is on the freeway, not at the ramp signal.
+FREEWAY_RE = re.compile(r"^\s*(?:(?:north|south|east|west)bound\s+)?(deerfoot|stoney|crowchild|glenmore|sarcee|trans.?canada|bow bottom)", re.I)
+FREEWAY_AT_SIGNAL_OK = re.compile(r"^\s*(?:(?:north|south|east|west)bound\s+)?(crowchild|glenmore|sarcee)", re.I)
+VULNERABLE_RE = re.compile(r"pedestrian|cyclist|bicycl|scooter", re.I)
+FULL_SIGNAL_TYPES = {"Traffic signal", "Traffic signal T intersection", "1/2 signal", "1/4 signal"}
+
+
+def fetch_incidents(years: int = 5) -> None:
+    """Crash-like incidents from the City's traffic-report feed, last `years` years.
+
+    Output docs/data/incidents.json, compact for the web map:
+      points: flat list, 6 ints per incident:
+        lon*1e4 - LON0, lat*1e4 - LAT0, local hour, month, kind, signal index
+      kind: 1 = crash, 2 = crash with a pedestrian/cyclist, 0 = unspecified
+            "traffic incident" (often a crash, not always)
+      signal: index into signals.geojson of the full signal within 40 m, or -1
+    """
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+
+    print(f"Traffic incidents (last {years} years)...")
+    tz = ZoneInfo("America/Edmonton")
+    end = dt.datetime.now(dt.timezone.utc)
+    start = end.replace(year=end.year - years)
+    rows = soql(INCIDENTS, {
+        "$select": "description,incident_info,start_dt_utc,longitude,latitude",
+        "$where": f"start_dt_utc >= '{start:%Y-%m-%dT%H:%M:%S}'",
+        "$limit": 500000,
+    })
+    save(RAW / "incidents.json", rows)
+
+    signals = json.loads((WEB / "signals.geojson").read_text(encoding="utf-8"))["features"]
+    sig_pts = [(i, *f["geometry"]["coordinates"]) for i, f in enumerate(signals)
+               if f["properties"]["type"] in FULL_SIGNAL_TYPES]
+    # Grid index for the nearest-signal lookup
+    grid: dict[tuple[int, int], list] = defaultdict(list)
+    for i, lon, lat in sig_pts:
+        grid[(int(lon * 500), int(lat * 500))].append((i, lon, lat))
+
+    def nearest_signal(lon: float, lat: float) -> int:
+        best, best_d = -1, 40.0
+        gx, gy = int(lon * 500), int(lat * 500)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for i, x, y in grid.get((gx + dx, gy + dy), []):
+                    d = ((x - lon) * 111_320 * 0.629) ** 2 + ((y - lat) * 110_540) ** 2
+                    if d < best_d ** 2:
+                        best, best_d = i, d ** 0.5
+        return best
+
+    LON0, LAT0 = -1145000, 507000
+    pts, counts = [], defaultdict(int)
+    for r in rows:
+        desc = r.get("description") or ""
+        if not r.get("longitude") or NOT_CRASH_RE.search(desc) and not CRASH_RE.search(desc):
+            counts["skipped"] += 1
+            continue
+        if CRASH_RE.search(desc):
+            kind = 2 if VULNERABLE_RE.search(desc) else 1
+        elif re.match(r"\s*traffic incident", desc, re.I):
+            kind = 0
+        else:
+            counts["skipped"] += 1
+            continue
+        lon, lat = float(r["longitude"]), float(r["latitude"])
+        t = dt.datetime.fromisoformat(r["start_dt_utc"][:19]).replace(tzinfo=dt.timezone.utc).astimezone(tz)
+        info = r.get("incident_info") or ""
+        # Deerfoot and Stoney are freeways end to end; Crowchild, Glenmore and
+        # Sarcee have signalized stretches, so those still snap.
+        on_freeway = FREEWAY_RE.match(info) and not FREEWAY_AT_SIGNAL_OK.match(info)
+        sig = -1 if on_freeway else nearest_signal(lon, lat)
+        counts["freeway_mainline"] += bool(on_freeway)
+        pts += [round(lon * 1e4) - LON0, round(lat * 1e4) - LAT0, t.hour, t.month, kind, sig]
+        counts[["unspecified", "crash", "crash_ped_cyclist"][kind]] += 1
+    out = {"from": start.date().isoformat(), "to": end.date().isoformat(), "lon0": LON0, "lat0": LAT0,
+           "fields": ["lon", "lat", "hour", "month", "kind", "signal"], "points": pts}
+    save(WEB / "incidents.json", out)
+    print("  " + ", ".join(f"{k}: {v}" for k, v in counts.items()))
+
+
 def fetch_speeds() -> None:
     """Posted speed limits around the corridor (used by build_network.py)."""
     print("Speed limits near the corridor...")
@@ -184,5 +268,6 @@ if __name__ == "__main__":
     fetch_volumes()
     fetch_stations()
     fetch_speeds()
+    fetch_incidents()
     fetch_profiles()
     print("Done.")

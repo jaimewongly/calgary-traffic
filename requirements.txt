@@ -3,3 +3,4 @@ sumolib
 traci
 pyproj
 requests
+tzdata

@@ -73,6 +73,20 @@
     font-size: 11px; letter-spacing: .04em; padding: 3px 8px; border-radius: 6px; text-transform: uppercase; }
   .note { color: var(--muted); font-size: 12.5px; margin-top: 12px; }
   .note a { color: inherit; }
+  .seg { display: flex; background: var(--tile); border-radius: 12px; padding: 3px; margin-bottom: 12px; }
+  .seg button { flex: 1; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600;
+    padding: 8px 0; border-radius: 9px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--sheet); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 2px; }
+  .pill { border: 1px solid var(--line); background: var(--sheet); color: var(--ink); font: inherit; font-size: 13px;
+    padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+  .pill[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+  .top5 { list-style: none; margin: 12px 0 0; padding: 0; }
+  .top5 li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--line);
+    cursor: pointer; font-size: 14px; }
+  .top5 li span:last-child { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .top5 h3 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 14px 0 4px; }
+  [hidden] { display: none !important; }
 
   .soon-label { background: var(--chip); color: var(--muted); padding: 6px 12px; border-radius: 10px;
     box-shadow: var(--shadow); white-space: nowrap; font-size: 14px; }
@@ -99,26 +113,49 @@
   </div>
 </div>
 
-<section class="sheet" aria-label="Time of day and corridor numbers">
+<section class="sheet" aria-label="Time of day and numbers">
   <div class="grab"></div>
-  <div class="head"><h2>Weekday traffic</h2><div class="clock" id="clock">5:00 pm</div></div>
+  <div class="seg" role="group" aria-label="What to show">
+    <button id="m-traffic" aria-pressed="true">Traffic</button>
+    <button id="m-crash" aria-pressed="false">Crashes</button>
+  </div>
+  <div class="head"><h2 id="title">Weekday traffic</h2><div class="clock" id="clock">5:00 pm</div></div>
   <div class="sub" id="sub">Counted cars per hour on each road</div>
   <svg class="spark" id="spark" viewBox="0 0 96 40" preserveAspectRatio="none" aria-hidden="true"></svg>
   <input type="range" id="slider" min="0" max="95" value="68" aria-label="Time of day">
   <div class="ticks"><span>12 am</span><span>6 am</span><span>12 pm</span><span>6 pm</span><span>12 am</span></div>
-  <div class="legend">
-    <div class="row2"><span>Cars per hour (both ways)</span><span id="zoomhint">zoom in for roads</span></div>
-    <div class="bar"></div>
-    <div class="lbl"><span>0</span><span>2,000</span><span>4,000</span><span>6,000+</span></div>
+
+  <div id="crash-filters" class="filters" hidden>
+    <button class="pill" id="f-allday" aria-pressed="true">All day</button>
+    <button class="pill" id="f-vuln" aria-pressed="false">Pedestrians &amp; cyclists</button>
+    <button class="pill" id="f-unspec" aria-pressed="false">+ unspecified incidents</button>
   </div>
-  <div class="tiles">
+
+  <div class="legend">
+    <div class="row2"><span id="legend-title">Cars per hour (both ways)</span><span id="zoomhint">zoom in for roads</span></div>
+    <div class="bar"></div>
+    <div class="lbl" id="legend-lbl"><span>0</span><span>2,000</span><span>4,000</span><span>6,000+</span></div>
+  </div>
+
+  <div class="tiles" id="traffic-tiles">
     <div class="tile"><b id="t-flow">–</b><span>cars/h, busiest Macleod section</span></div>
     <div class="tile"><b id="t-sig">–</b><span>signals on the corridor</span></div>
     <div class="tile later"><b>–</b><span>grade, after calibration</span></div>
   </div>
-  <p class="note"><span class="badge">Real counts</span> Volumes are the City's newest average weekday counts (2019–2024; each road shows its year), spread across
+  <div class="tiles" id="crash-tiles" hidden>
+    <div class="tile"><b id="c-total">–</b><span>a year, citywide</span></div>
+    <div class="tile"><b id="c-sig">–</b><span>at signals</span></div>
+    <div class="tile"><b id="c-vuln">–</b><span>with a pedestrian or cyclist</span></div>
+  </div>
+  <div id="crash-top" class="top5" hidden><h3>Signals with the most crashes</h3><ul class="top5" id="top-list"></ul></div>
+
+  <p class="note" id="traffic-note"><span class="badge">Real counts</span> Volumes are the City's newest average weekday counts (2019–2024; each road shows its year), spread across
     the day using the 2019 15-minute counts on Macleod Trail. Delay and A–F grades come once the SUMO model passes its
     GEH check. Data: <a href="https://data.calgary.ca" target="_blank" rel="noopener">City of Calgary Open Data</a>.</p>
+  <p class="note" id="crash-note" hidden><span class="badge">Reported incidents</span> From the City's traffic-report feed
+    (<a href="https://data.calgary.ca/d/35ra-9556" target="_blank" rel="noopener">Traffic Incidents</a>), last 5 years:
+    what cameras and operators reported, mostly on major roads. Not police collision records, so not every crash, and no severity.
+    “Per million cars” uses the counted volumes of the roads meeting there (approximate).</p>
 </section>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
@@ -135,7 +172,7 @@
   document.documentElement.dataset.theme = theme;
 
   // ---------- map ----------
-  const map = L.map("map", { zoomControl: false, attributionControl: true, minZoom: 10, maxZoom: 18 })
+  const map = L.map("map", { preferCanvas: true, zoomControl: false, attributionControl: true, minZoom: 10, maxZoom: 18 })
     .setView([51.03, -114.06], 11);
   L.control.zoom({ position: "topright" }).addTo(map);
   const tiles = {
@@ -152,6 +189,7 @@
   // ---------- data ----------
   const [signals, volumes, profiles] = await Promise.all(
     ["data/signals.geojson", "data/volumes.geojson", "data/profiles.json"].map((u) => fetch(u).then((r) => r.json())));
+  let incidents = null; // loaded the first time Crashes is opened
 
   // Shape of an average weekday: share of the daily total in each 15-minute bin.
   const shape = new Array(96).fill(0);
@@ -168,17 +206,18 @@
   const BOX = { w: -114.0790, s: 50.9630, e: -114.0520, n: 51.0160 };
   const inBox = ([lon, lat]) => lon >= BOX.w && lon <= BOX.e && lat >= BOX.s && lat <= BOX.n;
 
-  // ---------- colour scale (colour-blind friendly, purple → orange) ----------
+  // ---------- colour scale (green → yellow → orange → deep red; lightness also steps) ----------
   function lerp(a, b, t) {
     const pa = a.match(/\w\w/g).map((h) => parseInt(h, 16)), pb = b.match(/\w\w/g).map((h) => parseInt(h, 16));
     return "#" + pa.map((v, k) => Math.round(v + (pb[k] - v) * t).toString(16).padStart(2, "0")).join("");
   }
-  function colour(vph) {
+  function ramp(frac) {
     const stops = [css("--s0"), css("--s1"), css("--s2"), css("--s3")];
-    const t = Math.max(0, Math.min(1, vph / 6000)) * 3;
+    const t = Math.max(0, Math.min(1, frac)) * 3;
     const k = Math.min(2, Math.floor(t));
     return lerp(stops[k].slice(1), stops[k + 1].slice(1), t - k);
   }
+  const colour = (vph) => ramp(vph / 6000);
 
   // ---------- roads (volume lines) ----------
   const roadLayer = L.geoJSON(volumes, {
@@ -191,6 +230,7 @@
   const R = 700, lat0 = 51.04, mPerDegLat = 110540, mPerDegLon = 111320 * Math.cos(lat0 * Math.PI / 180);
   const toXY = ([lon, lat]) => [(lon + 114.06) * mPerDegLon, (lat - lat0) * mPerDegLat];
   const toLL = ([x, y]) => [lat0 + y / mPerDegLat, -114.06 + x / mPerDegLon];
+  const metres = (a, b) => Math.hypot((a[0] - b[0]) * mPerDegLon, (a[1] - b[1]) * mPerDegLat);
   function hexKey([x, y]) {
     const q = (Math.sqrt(3) / 3 * x - y / 3) / R, r = (2 / 3 * y) / R;
     let rx = Math.round(q), rz = Math.round(r), ry = Math.round(-q - r);
@@ -207,8 +247,8 @@
     });
   }
   // City footprint = every hex that holds a signal or a counted road.
-  const hexes = new Map(); // key -> {live, segs: [{adwt}]}
-  const touch = (k) => hexes.get(k) || hexes.set(k, { live: false, segs: new Set() }).get(k);
+  const hexes = new Map(); // key -> {key, live, segs, crashes}
+  const touch = (k) => hexes.get(k) || hexes.set(k, { key: k, live: false, segs: new Set(), crashes: 0 }).get(k);
   for (const f of signals.features) touch(hexKey(toXY(f.geometry.coordinates)));
   volumes.features.forEach((f, idx) => {
     for (const line of f.geometry.coordinates) for (const p of line) {
@@ -222,9 +262,9 @@
   for (const [key, h] of hexes) {
     const poly = L.polygon(hexPoly(key), { weight: 1.2, fillOpacity: 1 });
     poly.hex = h;
+    poly.bindTooltip("", { sticky: true });
     hexShapes.push(poly);
     hexLayer.addLayer(poly);
-    if (h.live) poly.bindTooltip("", { sticky: true });
   }
   const soonMarker = L.marker([51.14, -114.09], {
     icon: L.divIcon({ className: "", html: '<div class="soon-label" style="transform:translate(-50%,-50%)">Rest of Calgary · coming soon</div>', iconSize: [0, 0] }),
@@ -236,24 +276,54 @@
   const corridorSignals = signals.features.filter((f) => f.properties.corridor && FULL.includes(f.properties.type));
   $("t-sig").textContent = corridorSignals.length;
   const sigLayer = L.geoJSON(signals, {
-    filter: (f) => /signal/i.test(f.properties.type) && !/flasher|fire/i.test(f.properties.type),
+    filter: (f) => FULL.includes(f.properties.type),
     pointToLayer: (f, ll) => L.circleMarker(ll, { radius: f.properties.corridor ? 6 : 3.5 }),
     onEachFeature: (f, layer) => layer.bindTooltip(
       `<b>${f.properties.name}</b><br>${f.properties.type}` +
       (f.properties.corridor ? "<br>Grade: after calibration" : "<br>Coming soon")),
   });
 
-  // ---------- redraw ----------
+  // ---------- crash layers ----------
+  const crashSigLayer = L.layerGroup();   // signals sized by crashes
+  const crashDotLayer = L.layerGroup();   // individual crashes away from signals (close zoom)
+  let crashBySignal = new Map();          // signal index -> {n, vuln, hours[24]}
+
+  // Cars entering an intersection a day ≈ sum of the counted two-way volumes of the roads that meet there.
+  function enteringVolume(f) {
+    const c = f.geometry.coordinates, byRoad = new Map();
+    for (const v of volumes.features) {
+      if (!v.properties.adwt) continue;
+      const near = v.geometry.coordinates.some((ln) => ln.some((p) => metres(p, c) < 60));
+      if (!near) continue;
+      const road = v.properties.name.replace(/[0-9_]+[A-Z]?$/, "");
+      byRoad.set(road, Math.max(byRoad.get(road) || 0, v.properties.adwt));
+    }
+    return byRoad.size ? [...byRoad.values()].reduce((a, b) => a + b, 0) : 0;
+  }
+
+  // ---------- state ----------
+  let mode = "traffic";
+  const filt = { allDay: true, vuln: false, unspec: false };
   const fmt = (n) => Math.round(n).toLocaleString("en-CA");
+  const fmt1 = (n) => (n >= 10 ? fmt(n) : n.toFixed(1));
   function timeLabel(i) {
     const h = Math.floor(i / 4), m = (i % 4) * 15, ap = h < 12 ? "am" : "pm", hh = ((h + 11) % 12) + 1;
     return `${hh}:${String(m).padStart(2, "0")} ${ap}`;
   }
-  function draw() {
+  const hourLabel = (h) => `${((h + 11) % 12) + 1} ${h % 24 < 12 ? "am" : "pm"}`;
+
+  // Which incident kinds to show, and whether an hour is inside the ±1 h window.
+  const kindOk = () => { const want = filt.vuln ? [2] : filt.unspec ? [0, 1, 2] : [1, 2]; return (k) => want.includes(k); };
+  function crashFilter() {
+    const hour = Math.floor(+$("slider").value / 4), kOk = kindOk();
+    return (k, h) => kOk(k) && (filt.allDay || Math.abs(((h - hour + 36) % 24) - 12) <= 1);
+  }
+
+  // ---------- redraw ----------
+  function drawTraffic() {
     const i = +$("slider").value;
     $("clock").textContent = timeLabel(i);
     const soon = css("--soon"), edge = css("--soon-edge");
-
     roadLayer.eachLayer((l) => {
       const p = l.feature.properties, live = l.feature.geometry.coordinates.some((ln) => ln.some(inBox));
       const v = perHour(p.adwt, i);
@@ -264,8 +334,7 @@
     });
     for (const poly of hexShapes) {
       const h = poly.hex;
-      if (!h.live) { poly.setStyle({ color: edge, fillColor: soon }); continue; }
-      // Busiest counted road in the cell
+      if (!h.live) { poly.setStyle({ color: edge, fillColor: soon }); poly.setTooltipContent("Coming soon"); continue; }
       let adwt = 0;
       for (const idx of h.segs) adwt = Math.max(adwt, volumes.features[idx].properties.adwt);
       const v = perHour(adwt, i);
@@ -275,36 +344,149 @@
     sigLayer.eachLayer((l) => l.setStyle(l.feature.properties.corridor
       ? { color: css("--sheet"), weight: 2, fillColor: css("--ink"), fillOpacity: 1 }
       : { color: css("--muted"), weight: 1, fillColor: css("--muted"), fillOpacity: 0.4 }));
-
-    const heritage = volumes.features.filter((f) => f.geometry.coordinates.some((ln) => ln.some(inBox)) && /MACLEOD/.test(f.properties.name));
-    const peak = Math.max(...heritage.map((f) => f.properties.adwt));
-    $("t-flow").textContent = fmt(perHour(peak, i));
+    const mac = volumes.features.filter((f) => f.geometry.coordinates.some((ln) => ln.some(inBox)) && /MACLEOD/.test(f.properties.name));
+    $("t-flow").textContent = fmt(perHour(Math.max(...mac.map((f) => f.properties.adwt)), i));
   }
+
+  function drawCrashes() {
+    const i = +$("slider").value, hour = Math.floor(i / 4);
+    $("clock").textContent = filt.allDay ? "All day" : `${hourLabel(hour - 1 + 24)}–${hourLabel(hour + 2)}`;
+    const years = incidents.years, P = incidents.points, ok = crashFilter();
+    for (const h of hexes.values()) h.crashes = 0;
+    crashBySignal = new Map();
+    let total = 0, atSig = 0, vuln = 0;
+    const dots = [];
+    for (let k = 0; k < P.length; k += 6) {
+      const kind = P[k + 4], hr = P[k + 2];
+      if (!ok(kind, hr)) continue;
+      const ll = [(P[k] + incidents.lon0) / 1e4, (P[k + 1] + incidents.lat0) / 1e4];
+      total++; if (kind === 2) vuln++;
+      touch(hexKey(toXY(ll))).crashes++;
+      const s = P[k + 5];
+      if (s >= 0) {
+        atSig++;
+        const c = crashBySignal.get(s) || crashBySignal.set(s, { n: 0, vuln: 0, hours: new Array(24).fill(0) }).get(s);
+        c.n++; if (kind === 2) c.vuln++; c.hours[hr]++;
+      } else dots.push([ll[1], ll[0], kind]);
+    }
+    // Hexes: crashes per year in the cell
+    const edge = css("--soon-edge");
+    for (const poly of hexShapes) {
+      const n = poly.hex.crashes / years;
+      poly.setStyle({ color: edge, fillColor: n > 0 ? ramp(n / 20) : css("--soon") });
+      poly.setTooltipContent(`${fmt1(n)} reported crashes a year in this cell`);
+    }
+    // Signals: circles sized and coloured by crashes per year
+    crashSigLayer.clearLayers();
+    const ranked = [...crashBySignal.entries()].sort((a, b) => b[1].n - a[1].n);
+    for (const [idx, c] of ranked) {
+      const f = signals.features[idx], perYr = c.n / years;
+      const ll = [f.geometry.coordinates[1], f.geometry.coordinates[0]];
+      const m = L.circleMarker(ll, { radius: 4 + Math.min(10, Math.sqrt(perYr) * 3), color: css("--sheet"), weight: 1.5,
+        fillColor: ramp(perYr / 8), fillOpacity: 0.95 });
+      m.bindTooltip(() => signalTip(idx, c), { direction: "top", offset: [0, -6] });
+      m.on("click", () => flyAbove(ll, 17));
+      crashSigLayer.addLayer(m);
+    }
+    crashDotLayer.clearLayers();
+    for (const [lat, lon, kind] of dots) crashDotLayer.addLayer(L.circleMarker([lat, lon],
+      { radius: 2.5, weight: 0, fillColor: kind === 2 ? css("--s3") : css("--muted"), fillOpacity: 0.7, interactive: false }));
+    $("c-total").textContent = fmt(total / years);
+    $("c-sig").textContent = total ? Math.round(100 * atSig / total) + "%" : "–";
+    $("c-vuln").textContent = fmt(vuln / years);
+    $("top-list").innerHTML = ranked.slice(0, 6).map(([idx, c]) =>
+      `<li data-i="${idx}"><span>${signals.features[idx].properties.name}</span><span>${fmt1(c.n / years)} / yr</span></li>`).join("");
+    for (const li of $("top-list").children) li.onclick = () => {
+      const f = signals.features[+li.dataset.i];
+      flyAbove([f.geometry.coordinates[1], f.geometry.coordinates[0]], 16);
+    };
+  }
+
+  function signalTip(idx, c) {
+    const f = signals.features[idx], years = incidents.years, perYr = c.n / years;
+    const enter = enteringVolume(f);
+    const rate = enter ? perYr / (enter * 365 / 1e6) : null;
+    const peak = c.hours.indexOf(Math.max(...c.hours));
+    return `<b>${f.properties.name}</b><br>${fmt1(perYr)} reported crashes a year` +
+      (c.vuln ? `<br>${fmt1(c.vuln / years)} a year with a pedestrian or cyclist` : "") +
+      (rate ? `<br>≈ ${rate.toFixed(2)} per million cars entering` : "") +
+      `<br><span style="opacity:.7">busiest hour: ${hourLabel(peak)}</span>`;
+  }
+
+  function draw() { mode === "traffic" ? drawTraffic() : drawCrashes(); }
 
   function setZoomLayers() {
-    const z = map.getZoom();
-    const showHex = z < 13;
-    if (showHex) { hexLayer.addTo(map); soonMarker.addTo(map); roadLayer.remove(); sigLayer.remove(); }
-    else { hexLayer.remove(); soonMarker.remove(); roadLayer.addTo(map); if (z >= 14) sigLayer.addTo(map); else sigLayer.remove(); }
-    $("zoomhint").textContent = showHex ? "tap the coloured cells, or zoom in" : z >= 14 ? "dots are signals" : "zoom in for signals";
+    const z = map.getZoom(), showHex = z < 13;
+    for (const l of [hexLayer, soonMarker, roadLayer, sigLayer, crashSigLayer, crashDotLayer]) l.remove();
+    if (showHex) { hexLayer.addTo(map); if (mode === "traffic") soonMarker.addTo(map); }
+    else if (mode === "traffic") { roadLayer.addTo(map); if (z >= 14) sigLayer.addTo(map); }
+    else { if (z >= 15) crashDotLayer.addTo(map); crashSigLayer.addTo(map); }
+    $("zoomhint").textContent = mode === "traffic"
+      ? (showHex ? "tap the coloured cells, or zoom in" : z >= 14 ? "dots are signals" : "zoom in for signals")
+      : (showHex ? "zoom in for intersections" : z >= 15 ? "small dots: crashes away from signals" : "circles are signals");
   }
   map.on("zoomend", setZoomLayers);
-    // Zoom to a cell, centred in the part of the map the sheet doesn't cover.
+
+  // Zoom to a point, centred in the part of the map the sheet doesn't cover.
   function flyAbove(latlng, z) {
     const sheet = document.querySelector(".sheet").getBoundingClientRect();
     const wide = innerWidth >= 900;
     const pt = map.project(latlng, z).add(wide ? [-(sheet.right) / 2, 0] : [0, (innerHeight - sheet.top) / 2]);
     map.flyTo(map.unproject(pt, z), z);
   }
-  hexLayer.eachLayer((p) => p.on("click", () => p.hex.live && flyAbove(p.getBounds().getCenter(), 14)));
+  hexLayer.eachLayer((p) => p.on("click", () => (mode === "crash" || p.hex.live) && flyAbove(p.getBounds().getCenter(), 14)));
 
-  // ---------- day-shape sparkline ----------
-  const max = Math.max(...shape);
-  const pts = shape.map((v, i) => `${i},${40 - (v / max) * 36}`).join(" L");
-  $("spark").innerHTML = `<path class="area" d="M0,40 L${pts} L95,40 Z"/>`;
+  // ---------- sparkline: traffic shape, or crashes by hour ----------
+  function drawSpark() {
+    let series;
+    if (mode === "traffic") series = shape;
+    else {
+      const byHour = new Array(24).fill(0), P = incidents.points, ok = kindOk();
+      for (let k = 0; k < P.length; k += 6) if (ok(P[k + 4])) byHour[P[k + 2]]++;
+      series = Array.from({ length: 96 }, (_, i) => byHour[Math.floor(i / 4)]);
+    }
+    const max = Math.max(...series) || 1;
+    const pts = series.map((v, i) => `${i},${40 - (v / max) * 36}`).join(" L");
+    $("spark").innerHTML = `<path class="area" d="M0,40 L${pts} L95,40 Z"/>`;
+  }
+
+  // ---------- modes ----------
+  async function setMode(m) {
+    if (m === "crash" && !incidents) {
+      $("title").textContent = "Loading crashes…";
+      incidents = await fetch("data/incidents.json").then((r) => r.json());
+      incidents.years = (new Date(incidents.to) - new Date(incidents.from)) / 3.156e10;
+    }
+    mode = m;
+    $("m-traffic").setAttribute("aria-pressed", m === "traffic");
+    $("m-crash").setAttribute("aria-pressed", m === "crash");
+    const crash = m === "crash";
+    for (const id of ["crash-filters", "crash-tiles", "crash-top", "crash-note"]) $(id).hidden = !crash;
+    for (const id of ["traffic-tiles", "traffic-note"]) $(id).hidden = crash;
+    $("title").textContent = crash ? "Reported crashes" : "Weekday traffic";
+    $("sub").textContent = crash ? "Last 5 years, by time of day" : "Counted cars per hour on each road";
+    $("legend-title").textContent = crash ? "Crashes a year (cells; circles per signal)" : "Cars per hour (both ways)";
+    $("legend-lbl").innerHTML = crash ? "<span>0</span><span>7</span><span>14</span><span>20+</span>"
+                                      : "<span>0</span><span>2,000</span><span>4,000</span><span>6,000+</span>";
+    setZoomLayers(); drawSpark(); draw();
+  }
+  $("m-traffic").onclick = () => setMode("traffic");
+  $("m-crash").onclick = () => setMode("crash");
+  for (const [id, key] of [["f-allday", "allDay"], ["f-vuln", "vuln"], ["f-unspec", "unspec"]]) {
+    $(id).onclick = () => {
+      filt[key] = !filt[key];
+      if (key === "vuln" && filt.vuln) filt.unspec = false;
+      if (key === "unspec" && filt.unspec) filt.vuln = false;
+      for (const [i2, k2] of [["f-allday", "allDay"], ["f-vuln", "vuln"], ["f-unspec", "unspec"]]) $(i2).setAttribute("aria-pressed", filt[k2]);
+      drawSpark(); draw();
+    };
+  }
 
   // ---------- wire up ----------
-  $("slider").addEventListener("input", draw);
+  $("slider").addEventListener("input", () => {
+    if (mode === "crash" && filt.allDay) { filt.allDay = false; $("f-allday").setAttribute("aria-pressed", false); }
+    draw();
+  });
   $("theme").addEventListener("click", () => {
     theme = theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = theme;
@@ -323,6 +505,7 @@
   }
   frameCity();
   setZoomLayers();
+  drawSpark();
   draw();
 })();
 </script>

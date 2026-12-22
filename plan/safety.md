@@ -40,7 +40,11 @@ Pedestrians: SUMO can simulate them in crosswalks, so an LPI's effect on car–p
 
 ## Plan
 
-- **S1:** Fetch the incidents, filter to collision-like descriptions, and snap them to the nearest signal or road section. Add the Incidents toggle and a per-vehicle rate. Small, and doable right after calibration, or before.
+- **S1 (done):** The map has a **Crashes** mode, covering the whole city.
+  - **Data:** the last 5 years of the City feed, filtered to explicit crashes (single, two and multi-vehicle, pedestrian, cyclist): about 2,200 a year. "Unspecified traffic incidents" are an optional add-on.
+  - **Map:** hexes show crashes a year per cell. Zoomed in, signals are sized and coloured by crashes a year, with an approximate rate per million cars entering. A crash snaps to a signal if it is within 40 m, except Deerfoot and Stoney mainline crashes, which stay on the freeway.
+  - **Filters and list:** time of day (±1 h), pedestrians and cyclists only, and a top-signals list.
+  - About a third of explicit crashes are at signals.
 - **S2:** Turn on SUMO's SSM device in the Macleod runs and show conflicts per intersection alongside delay.
 - **S3:** Add protected-left, all-red, LPI and no-right-on-red to the What-if panel, with conflicts in the Today vs Your change table.
 - **S4 (later):** Request the police collision data (Alberta Transportation or City FOIP) for real crash rates and severity.
