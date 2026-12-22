@@ -5,3 +5,8 @@ sim/**/*.osm.xml
 sim/**/*.net.xml
 sim/**/smoke.*
 sim/**/*.pass1.xml
+sim/**/runs/
+sim/**/candidates.*
+sim/**/demand.rou.xml
+sim/**/weights.*.xml
+sim/**/sampler_mismatch.xml

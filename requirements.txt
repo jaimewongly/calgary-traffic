@@ -4,3 +4,4 @@ traci
 pyproj
 requests
 tzdata
+scipy

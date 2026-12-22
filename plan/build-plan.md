@@ -24,14 +24,22 @@ Each step ends with something you can see.
    - **Speeds:** uses the City's posted limits where published, then Calgary's defaults: 40 km/h residential, 30 service roads, 50 unposted arterials, 60 ramps. Macleod is 60, and 70 south of Southland.
    - **Lanes:** `scripts/check_approaches.py` lists every approach at every corridor signal (lanes, turns, own or shared left lane) in `sim/macleod/approaches.csv`. It flags 6 to verify against aerial photos: 42 Ave SE shows 1 lane each way at five signals, probably missing lane tags in OpenStreetMap, and 58 Ave & 1A St eastbound has no left turn.
    - Still to do: fix those 6, then add LRT crossings and bus stops (later).
-4. **Demand.** Turn counts into cars:
-   - Daily counts × the 2019 15-minute shape gives flows by time of day on each counted road.
-   - SUMO's `routeSampler` picks routes so road flows match the counts.
-   - Turning shares at each signal: start from typical splits, then let the calibration adjust them.
-5. **Signal timings (estimates).** Webster cycle per signal per period, splits by critical flow ratio, pedestrian minimums, and a green-wave offset guess along Macleod. Label them all "estimated".
-6. **Calibration.** Run 10 or more seeds for the PM peak and compare hourly flows with the counts using GEH:
-   `GEH = sqrt(2 (M − C)² / (M + C))`, where M is modelled flow and C is counted flow in cars per hour.
-   Target: GEH < 5 on at least 85% of counted roads. Then check simulated travel times against the City's live travel times. Tune demand and turn shares, never the counts.
+4. **Demand (built; not yet calibrated).** `scripts/build_demand.py`, PM peak 3–7 pm:
+   - **Targets:** 37 counted sections → 70 road-directions. Daily counts become hourly targets. Macleod uses its measured northbound/southbound 2019 profile. Other roads assume a 50/50 split and the average weekday shape; that's flagged as an assumption.
+   - **Candidates:** random trips whose ends are weighted toward the big roads at the network edge, with a smaller share starting inside (Chinook, homes). Routing prefers major roads.
+   - **Sampling:** SUMO's `routeSampler` picks routes to match the counts. It favours routes that hit many counts at once, and it has no limit on uncounted roads or turns. So after each round, any uncounted road over 85% of capacity, or any turn over 600 cars/h per lane, gets a **capacity guard**: a ceiling, not data. 29 road and 40 turn guards in the current sample (`sim/macleod/capacity_guards.json`).
+   - **Bugs fixed along the way:** a Glenmore frontage road matched as the freeway count, which caused a residential rat run of 3,000+ cars/h; and short random trips gave an unrealistic 51,000 cars/h.
+   - **Result:** about 33,000–37,000 cars an hour enter the area (Glenmore dominates), and the sampled routes hit about 95% of counts within GEH 5 on paper.
+5. **Signal timings (first estimate).** `scripts/estimate_timings.py` applies Webster's method to every signal: turning flows from the demand, 1,800 cars/h/lane saturation (1,400 permissive), 4 s lost per phase, a 60–150 s cycle, 7 s minimum green plus 7 s for pedestrians. Five signals are still over capacity. Offsets (green waves) are not done yet. Everything is labelled *estimated*.
+6. **Calibration (in progress, not passing yet).** `scripts/calibrate.py` runs N seeds in parallel and computes GEH per counted road-direction for 4–5 and 5–6 pm:
+   `GEH = sqrt(2 (M − C)² / (M + C))`, where M is modelled flow (seed average) and C is counted flow in cars per hour.
+   - **Target:** GEH < 5 on at least 85% of counted roads. Then check simulated travel times against the City's live travel times. Tune the network, demand and turn shares, never the counts.
+   - **First runs (1 seed): the network gridlocks.** Only 4% of counts are within GEH 5 at 3–4 pm, and every miss is *too few* cars. Southbound Macleod jams from Heritage Dr to Southport Rd within the first hour. At Macleod & Southland only about 350 cars/h get through southbound, with the road beyond empty, so it isn't a capacity or timing limit. More cooperative lane-changing and junction-blocker relief helped only a little (9% within GEH 10).
+   - **Next:**
+     - Step through the run with TraCI to find where the first jams start, and why. Suspects: lane-change deadlocks on Macleod's many short pieces where lanes go 3 → 4 → 5, cars blocking junction boxes, and insertion backlog at the edges.
+     - Simplify the network: join short edges, check turn-lane connections.
+     - Add green-wave offsets.
+     - Then iterate demand.
 7. **Hotspot map, for real.** Delay per car on each road and an A–F grade at each signal, using the Highway Capacity Manual delay bands: A ≤ 10 s, B ≤ 20, C ≤ 35, D ≤ 55, E ≤ 80, F > 80. These go in the hexes, roads and intersection cards.
 8. **"What if" panel.** Change cycle length, splits, offsets (green wave), actuated control and left-turn arrows. Results run on the PC and come back as Today vs Your change: total delay, travel time end to end, stops, queue spillback and grade. Same cars and same seeds on both sides.
 9. **Fairness and robustness.** Report side-street and pedestrian waits (max and 95th percentile). Re-run every change off-peak, in snow (lower speeds and saturation flow), and with one lane blocked. A change only "wins" if it holds up in all of these.
