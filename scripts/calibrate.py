@@ -43,6 +43,12 @@ def run(seed: int, tag: str, extra: list[str], end_h: int = END_H) -> subprocess
     args = [str(BIN / "sumo"), "-n", str(SIM / "macleod.net.xml"), "-r", str(SIM / "demand.rou.xml"),
             "-a", ",".join(str(x) for x in [add, *([TIMINGS] if TIMINGS.exists() and "--no-timings" not in extra else [])]), "-b", str(BEGIN_H * 3600), "-e", str(end_h * 3600),
             "--seed", str(seed), "--time-to-teleport", "300", "--ignore-route-errors",
+            # A car stuck in a junction box for 20 s stops blocking crossing traffic,
+            # and half the drivers re-check their route every 2 minutes using recent
+            # travel times, the way real drivers avoid a jam they can see.
+            "--ignore-junction-blocker", "20",
+            "--device.rerouting.probability", "0.5", "--device.rerouting.period", "120",
+            "--device.rerouting.adaptation-steps", "18",
             "--no-step-log", "--no-warnings", "--duration-log.statistics",
             "--statistic-output", str(out / "stats.xml"),
             "--tripinfo-output", str(out / "tripinfo.xml"), *[x for x in extra if x != "--no-timings"]]

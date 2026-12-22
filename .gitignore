@@ -10,3 +10,7 @@ sim/**/candidates.*
 sim/**/demand.rou.xml
 sim/**/weights.*.xml
 sim/**/sampler_mismatch.xml
+sim/**/candidates.kept.rou.xml
+sim/**/calibration_probe*.json
+sim/**/calibration_exp*.json
+sim/**/jam_report.json

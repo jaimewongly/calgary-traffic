@@ -70,35 +70,6 @@
     <edge id="460544438#3" entered="2708"/>
     <edge id="205116244-AddedOnRampEdge" entered="1107"/>
     <edge id="251360615-AddedOffRampEdge" entered="1107"/>
-    <edge id="1551626252" entered="1080"/>
-    <edge id="-904561942#7" entered="1080"/>
-    <edge id="-904561942#6" entered="1080"/>
-    <edge id="-904561942#5" entered="1080"/>
-    <edge id="-904561942#2" entered="1080"/>
-    <edge id="-1425971168" entered="1080"/>
-    <edge id="-1321738382" entered="1080"/>
-    <edge id="-478840881" entered="1080"/>
-    <edge id="-460544445" entered="1080"/>
-    <edge id="202727239" entered="1080"/>
-    <edge id="1321738382" entered="1080"/>
-    <edge id="1425971167" entered="1080"/>
-    <edge id="4813998" entered="1200"/>
-    <edge id="4813998-AddedOffRampEdge" entered="2400"/>
-    <edge id="202727237" entered="1200"/>
-    <edge id="202727230#2" entered="3240"/>
-    <edge id="45409647" entered="1200"/>
-    <edge id="40253559" entered="1200"/>
-    <edge id="460544426#0" entered="1080"/>
-    <edge id="4483124" entered="1200"/>
-    <edge id="172441168#6" entered="1080"/>
-    <edge id="172441168#1" entered="1080"/>
-    <edge id="215660314" entered="1080"/>
-    <edge id="-172441170" entered="1080"/>
-    <edge id="-457365691#1" entered="1080"/>
-    <edge id="172441167#6" entered="1080"/>
-    <edge id="172441167#1" entered="1080"/>
-    <edge id="314490063" entered="1200"/>
-    <edge id="463645026" entered="1200"/>
   </interval>
   <interval id="h16" begin="57600" end="61200">
     <edge id="1338653387" entered="979"/>
@@ -171,35 +142,6 @@
     <edge id="460544438#3" entered="3042"/>
     <edge id="205116244-AddedOnRampEdge" entered="1224"/>
     <edge id="251360615-AddedOffRampEdge" entered="1224"/>
-    <edge id="1551626252" entered="1080"/>
-    <edge id="-904561942#7" entered="1080"/>
-    <edge id="-904561942#6" entered="1080"/>
-    <edge id="-904561942#5" entered="1080"/>
-    <edge id="-904561942#2" entered="1080"/>
-    <edge id="-1425971168" entered="1080"/>
-    <edge id="-1321738382" entered="1080"/>
-    <edge id="-478840881" entered="1080"/>
-    <edge id="-460544445" entered="1080"/>
-    <edge id="202727239" entered="1080"/>
-    <edge id="1321738382" entered="1080"/>
-    <edge id="1425971167" entered="1080"/>
-    <edge id="4813998" entered="1200"/>
-    <edge id="4813998-AddedOffRampEdge" entered="2400"/>
-    <edge id="202727237" entered="1200"/>
-    <edge id="202727230#2" entered="3240"/>
-    <edge id="45409647" entered="1200"/>
-    <edge id="40253559" entered="1200"/>
-    <edge id="460544426#0" entered="1080"/>
-    <edge id="4483124" entered="1200"/>
-    <edge id="172441168#6" entered="1080"/>
-    <edge id="172441168#1" entered="1080"/>
-    <edge id="215660314" entered="1080"/>
-    <edge id="-172441170" entered="1080"/>
-    <edge id="-457365691#1" entered="1080"/>
-    <edge id="172441167#6" entered="1080"/>
-    <edge id="172441167#1" entered="1080"/>
-    <edge id="314490063" entered="1200"/>
-    <edge id="463645026" entered="1200"/>
   </interval>
   <interval id="h17" begin="61200" end="64800">
     <edge id="1338653387" entered="911"/>
@@ -272,35 +214,6 @@
     <edge id="460544438#3" entered="2719"/>
     <edge id="205116244-AddedOnRampEdge" entered="1139"/>
     <edge id="251360615-AddedOffRampEdge" entered="1139"/>
-    <edge id="1551626252" entered="1080"/>
-    <edge id="-904561942#7" entered="1080"/>
-    <edge id="-904561942#6" entered="1080"/>
-    <edge id="-904561942#5" entered="1080"/>
-    <edge id="-904561942#2" entered="1080"/>
-    <edge id="-1425971168" entered="1080"/>
-    <edge id="-1321738382" entered="1080"/>
-    <edge id="-478840881" entered="1080"/>
-    <edge id="-460544445" entered="1080"/>
-    <edge id="202727239" entered="1080"/>
-    <edge id="1321738382" entered="1080"/>
-    <edge id="1425971167" entered="1080"/>
-    <edge id="4813998" entered="1200"/>
-    <edge id="4813998-AddedOffRampEdge" entered="2400"/>
-    <edge id="202727237" entered="1200"/>
-    <edge id="202727230#2" entered="3240"/>
-    <edge id="45409647" entered="1200"/>
-    <edge id="40253559" entered="1200"/>
-    <edge id="460544426#0" entered="1080"/>
-    <edge id="4483124" entered="1200"/>
-    <edge id="172441168#6" entered="1080"/>
-    <edge id="172441168#1" entered="1080"/>
-    <edge id="215660314" entered="1080"/>
-    <edge id="-172441170" entered="1080"/>
-    <edge id="-457365691#1" entered="1080"/>
-    <edge id="172441167#6" entered="1080"/>
-    <edge id="172441167#1" entered="1080"/>
-    <edge id="314490063" entered="1200"/>
-    <edge id="463645026" entered="1200"/>
   </interval>
   <interval id="h18" begin="64800" end="68400">
     <edge id="1338653387" entered="716"/>
@@ -373,34 +286,5 @@
     <edge id="460544438#3" entered="2003"/>
     <edge id="205116244-AddedOnRampEdge" entered="895"/>
     <edge id="251360615-AddedOffRampEdge" entered="895"/>
-    <edge id="1551626252" entered="1080"/>
-    <edge id="-904561942#7" entered="1080"/>
-    <edge id="-904561942#6" entered="1080"/>
-    <edge id="-904561942#5" entered="1080"/>
-    <edge id="-904561942#2" entered="1080"/>
-    <edge id="-1425971168" entered="1080"/>
-    <edge id="-1321738382" entered="1080"/>
-    <edge id="-478840881" entered="1080"/>
-    <edge id="-460544445" entered="1080"/>
-    <edge id="202727239" entered="1080"/>
-    <edge id="1321738382" entered="1080"/>
-    <edge id="1425971167" entered="1080"/>
-    <edge id="4813998" entered="1200"/>
-    <edge id="4813998-AddedOffRampEdge" entered="2400"/>
-    <edge id="202727237" entered="1200"/>
-    <edge id="202727230#2" entered="3240"/>
-    <edge id="45409647" entered="1200"/>
-    <edge id="40253559" entered="1200"/>
-    <edge id="460544426#0" entered="1080"/>
-    <edge id="4483124" entered="1200"/>
-    <edge id="172441168#6" entered="1080"/>
-    <edge id="172441168#1" entered="1080"/>
-    <edge id="215660314" entered="1080"/>
-    <edge id="-172441170" entered="1080"/>
-    <edge id="-457365691#1" entered="1080"/>
-    <edge id="172441167#6" entered="1080"/>
-    <edge id="172441167#1" entered="1080"/>
-    <edge id="314490063" entered="1200"/>
-    <edge id="463645026" entered="1200"/>
   </interval>
 </data>

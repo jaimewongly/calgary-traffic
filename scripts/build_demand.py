@@ -19,6 +19,7 @@ Run:  .venv/Scripts/python scripts/build_demand.py
 from __future__ import annotations
 
 import json
+import random
 import math
 import re
 import subprocess
@@ -149,8 +150,8 @@ def count_sites(net) -> list[dict]:
     return sites
 
 
-def write_targets(sites: list[dict], guards: dict[str, float] | None = None) -> Path:
-    """Count targets, plus capacity guards (ceilings on uncounted edges, not data)."""
+def write_targets(sites: list[dict]) -> Path:
+    """Hourly count targets for routeSampler."""
     out = SIM / "counts.edgedata.xml"
     lines = ["<data>"]
     for h in range(BEGIN_H, END_H):
@@ -161,9 +162,6 @@ def write_targets(sites: list[dict], guards: dict[str, float] | None = None) -> 
                 continue  # one target per edge
             seen.add(s["edge"])
             lines.append(f'    <edge id="{s["edge"]}" entered="{s["hourly"][h]}"/>')
-        for e, v in (guards or {}).items():
-            if e not in seen:
-                lines.append(f'    <edge id="{e}" entered="{round(v)}"/>')
         lines.append("  </interval>")
     lines.append("</data>")
     out.write_text("\n".join(lines), encoding="utf-8")
@@ -184,6 +182,19 @@ def write_weights(net) -> str:
         t = e.getType().replace("highway.", "").split("|")[0]
         return t.replace("_link", "") if "_link" in t else t
 
+    xmin, ymin, xmax, ymax = net.getBoundary()
+
+    MAJOR = {"motorway", "trunk", "primary", "secondary", "tertiary"}
+
+    def at_edge(node, k: str) -> bool:
+        """A real way in or out of the area, as opposed to a cul-de-sac in the
+        middle of a neighbourhood. Major roads only dead-end where the crop cut
+        them; small streets count only within 250 m of the network boundary."""
+        if k in MAJOR:
+            return True
+        x, y = node.getCoord()
+        return min(x - xmin, xmax - x, y - ymin, ymax - y) < 250
+
     src, dst = [], []
     for e in net.getEdges():
         if e.getFunction() == "internal" or not e.allows("passenger"):
@@ -192,9 +203,9 @@ def write_weights(net) -> str:
         if "_link" in e.getType():
             continue  # ramps are not trip ends
         rev = {x.getID() for x in e.getFromNode().getIncoming() if x.getFromNode() == e.getToNode()}
-        is_source = all(x.getID() in rev for x in e.getFromNode().getIncoming())
+        is_source = all(x.getID() in rev for x in e.getFromNode().getIncoming()) and at_edge(e.getFromNode(), k)
         rev2 = {x.getID() for x in e.getToNode().getOutgoing() if x.getToNode() == e.getFromNode()}
-        is_sink = all(x.getID() in rev2 for x in e.getToNode().getOutgoing())
+        is_sink = all(x.getID() in rev2 for x in e.getToNode().getOutgoing()) and at_edge(e.getToNode(), k)
         w_in = INTERIOR_W.get(k, 0.02)
         src.append((e.getID(), FRINGE_W.get(k, 0.5) if is_source else w_in))
         dst.append((e.getID(), FRINGE_W.get(k, 0.5) if is_sink else w_in))
@@ -204,6 +215,19 @@ def write_weights(net) -> str:
         Path(f"{prefix}.{suffix}.xml").write_text(
             f'<edgedata>\n  <interval begin="0" end="86400">\n{body}\n  </interval>\n</edgedata>\n', encoding="utf-8")
     return str(prefix)
+
+
+# Practical hourly capacity per lane by road type, for the guards. Lower than
+# the 1,800/h saturation flow because these roads are interrupted by signals,
+# yields and stop signs (a one-lane collector with a junction every block
+# carries a few hundred cars an hour, not 1,800).
+LANE_CAP = {"motorway": 2000, "motorway_link": 1500, "trunk": 1800, "primary": 1000,
+            "primary_link": 800, "secondary": 850, "secondary_link": 700, "tertiary": 600,
+            "tertiary_link": 500, "unclassified": 400, "residential": 350, "service": 200}
+
+
+def lane_cap(e) -> float:
+    return LANE_CAP.get(e.getType().replace("highway.", "").split("|")[0], 400)
 
 
 def main(seed: int = 42) -> None:
@@ -228,17 +252,27 @@ def main(seed: int = 42) -> None:
                     "--validate", "--remove-loops", "--duarouter-weights.priority-factor", "3"],
                    check=True, stdout=subprocess.DEVNULL)
 
-    # Sample, then cap uncounted edges the sampler overloaded, and sample again.
-    # The sampler likes routes that hit many counts at once (e.g. Glenmore ->
-    # ramp -> Blackfoot), and nothing limits edges without counts.
+    # Sample, then thin out routes through anything the sampler overloaded, and
+    # sample again. routeSampler treats every number it is given as a target to
+    # fill, so ceilings can't be passed to it as counts (it would fill them).
+    # Instead, candidate routes through an overloaded uncounted road or turn are
+    # dropped at random until the load is back under a practical capacity. That
+    # only ever pushes traffic away, onto other routes that serve the same counts.
     sys.path.insert(0, str(ROOT / "scripts"))
     from estimate_timings import movement_flows
     out = SIM / "demand.rou.xml"
     counted = {s_["edge"] for s_ in sites}
-    guards: dict[str, float] = {}
-    turn_guards: dict[tuple[str, str], float] = {}
-    turns_file = SIM / "turn_guards.xml"
-    # Turning movements at signals: (in, out) -> lanes serving it, for left/right/U turns
+    cand_txt = cand.read_text(encoding="utf-8")
+    head = cand_txt[:cand_txt.index("<vehicle")]
+    blocks = re.findall(r"    <vehicle .*?</vehicle>\n", cand_txt, flags=re.S)
+    cand_routes = [re.search(r'edges="([^"]+)"', b_).group(1).split() for b_ in blocks]
+    rng = random.Random(seed)
+    draw = [rng.random() for _ in blocks]      # fixed per candidate, so thinning is stable
+    keep_e: dict[str, float] = {}               # edge -> share of its routes to keep
+    keep_t: dict[tuple[str, str], float] = {}   # turn -> share to keep
+    filtered = SIM / "candidates.kept.rou.xml"
+
+    # Turning movements at signals that need a lane of their own: (in, out) -> lanes
     turn_lanes: dict[tuple[str, str], set] = {}
     for tls in net.getTrafficLights():
         for lin, lout, _ in tls.getConnections():
@@ -247,54 +281,66 @@ def main(seed: int = 42) -> None:
             if conns and conns[0].getDirection() in ("l", "L", "r", "R", "t"):
                 turn_lanes.setdefault((ein.getID(), eout.getID()), set()).add(lin.getID())
 
-    def write_turns() -> None:
-        lines = ["<data>"]
-        for h in range(BEGIN_H, END_H):
-            lines.append(f'  <interval begin="{h * 3600}" end="{(h + 1) * 3600}">')
-            lines += [f'    <edgeRelation from="{a_}" to="{b_}" count="{round(v)}"/>' for (a_, b_), v in turn_guards.items()]
-            lines.append("  </interval>")
-        lines.append("</data>")
-        turns_file.write_text("\n".join(lines), encoding="utf-8")
+    def write_filtered() -> int:
+        kept = []
+        for b_, r, u in zip(blocks, cand_routes, draw):
+            p_ = 1.0
+            for e_ in r:
+                p_ *= keep_e.get(e_, 1.0)
+            for mv in zip(r, r[1:]):
+                p_ *= keep_t.get(mv, 1.0)
+            if u < p_:
+                kept.append(b_)
+        filtered.write_text(head + "".join(kept) + "</routes>\n", encoding="utf-8")
+        return len(kept)
 
-    for rnd in range(1, 6):
-        print(f"routeSampler round {rnd}: picking routes to match the counts"
-              + (f" ({len(guards)} road + {len(turn_guards)} turn guards)" if guards or turn_guards else "") + "...")
-        subprocess.run([sys.executable, str(TOOLS / "routeSampler.py"), "-r", str(cand),
+    n_kept = len(blocks)
+    for rnd in range(1, 9):
+        if rnd > 1:
+            n_kept = write_filtered()
+        print(f"routeSampler round {rnd}: picking routes to match the counts from {n_kept:,} candidates"
+              + (f" ({len(keep_e)} roads and {len(keep_t)} turns thinned)" if rnd > 1 else "") + "...")
+        subprocess.run([sys.executable, str(TOOLS / "routeSampler.py"), "-r", str(cand if rnd == 1 else filtered),
                         "--edgedata-files", str(targets), "-o", str(out),
-                        *(["--turn-files", str(turns_file)] if turn_guards else []),
                         "--attributes", 'departLane="best" departSpeed="max" type="car"',
                         "--prefix", "c", "--seed", str(seed),
                         "--write-flows", "number", "--mismatch-output", str(SIM / "sampler_mismatch.xml")],
                        check=True, stdout=subprocess.DEVNULL)
         new = 0
-        for h in range(BEGIN_H + 1, END_H):
+        worst_e: dict[str, float] = {}
+        worst_t: dict[tuple[str, str], float] = {}
+        for h in range(BEGIN_H, END_H):
             per_edge: dict[str, float] = {}
             moves = movement_flows(h)
             for (a_, _), n in moves.items():
                 per_edge[a_] = per_edge.get(a_, 0.0) + n
             for mv, ls in turn_lanes.items():
-                n = moves.get(mv, 0.0)
-                if n > 600 * len(ls) and (mv not in turn_guards or n > turn_guards[mv] * 1.2):
-                    turn_guards[mv] = 450 * len(ls)
-                    new += 1
+                ratio = moves.get(mv, 0.0) / (550 * len(ls))
+                worst_t[mv] = max(worst_t.get(mv, 0.0), ratio)
             for e_id, n in per_edge.items():
                 if e_id in counted:
                     continue
                 e = net.getEdge(e_id)
-                cap = e.getLaneNumber() * (2000 if "motorway" in e.getType() else 1800)
-                if n > 0.85 * cap and (e_id not in guards or n > guards[e_id] * 1.2):
-                    guards[e_id] = min(guards.get(e_id, 1e9), 0.6 * cap)
-                    new += 1
+                worst_e[e_id] = max(worst_e.get(e_id, 0.0), n / (e.getLaneNumber() * lane_cap(e)))
+        for e_id, ratio in worst_e.items():
+            if ratio > 1.0:
+                keep_e[e_id] = keep_e.get(e_id, 1.0) * 0.9 / ratio
+                new += 1
+        for mv, ratio in worst_t.items():
+            if ratio > 1.0:
+                keep_t[mv] = keep_t.get(mv, 1.0) * 0.9 / ratio
+                new += 1
+        print(f"  {sum(r > 1 for r in worst_e.values())} roads and {sum(r > 1 for r in worst_t.values())} turns over capacity")
         if not new:
             break
-        targets = write_targets(sites, guards)
-        write_turns()
     (SIM / "capacity_guards.json").write_text(json.dumps(
-        {"edges": guards, "turns": {f"{a_} -> {b_}": v for (a_, b_), v in turn_guards.items()}}, indent=1), encoding="utf-8")
-    print(f"  final sample: {len(guards)} road and {len(turn_guards)} turn capacity guards")
+        {"note": "share of candidate routes kept through each overloaded road/turn (a capacity limit, not data)",
+         "edges": {k: round(v, 3) for k, v in keep_e.items()},
+         "turns": {f"{a_} -> {b_}": round(v, 3) for (a_, b_), v in keep_t.items()}}, indent=1), encoding="utf-8")
+    print(f"  final sample: {len(keep_e)} roads and {len(keep_t)} turns thinned for capacity")
     # A car type with Krauss defaults plus a little driver variety.
     txt = out.read_text(encoding="utf-8")
-    vtype = ('    <vType id="car" accel="2.6" decel="4.5" sigma="0.5" length="5" minGap="2.5" '
+    vtype = ('    <vType id="car" accel="2.6" decel="4.5" sigma="0.2" length="5" minGap="2.5" '
              'speedFactor="normc(1,0.1,0.8,1.2)" lcStrategic="1" lcCooperative="1" lcSpeedGain="0.5" lcKeepRight="0" lcAssertive="1.5" jmIgnoreFoeProb="0" jmDriveAfterRedTime="-1"/>\n')
     txt = txt.replace("<routes", "<routes", 1)
     txt = re.sub(r"(<routes[^>]*>\n)", r"\1" + vtype, txt, count=1)

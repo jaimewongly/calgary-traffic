@@ -34,12 +34,34 @@ Each step ends with something you can see.
 6. **Calibration (in progress, not passing yet).** `scripts/calibrate.py` runs N seeds in parallel and computes GEH per counted road-direction for 4–5 and 5–6 pm:
    `GEH = sqrt(2 (M − C)² / (M + C))`, where M is modelled flow (seed average) and C is counted flow in cars per hour.
    - **Target:** GEH < 5 on at least 85% of counted roads. Then check simulated travel times against the City's live travel times. Tune the network, demand and turn shares, never the counts.
-   - **First runs (1 seed): the network gridlocks.** Only 4% of counts are within GEH 5 at 3–4 pm, and every miss is *too few* cars. Southbound Macleod jams from Heritage Dr to Southport Rd within the first hour. At Macleod & Southland only about 350 cars/h get through southbound, with the road beyond empty, so it isn't a capacity or timing limit. More cooperative lane-changing and junction-blocker relief helped only a little (9% within GEH 10).
-   - **Next:**
-     - Step through the run with TraCI to find where the first jams start, and why. Suspects: lane-change deadlocks on Macleod's many short pieces where lanes go 3 → 4 → 5, cars blocking junction boxes, and insertion backlog at the edges.
-     - Simplify the network: join short edges, check turn-lane connections.
-     - Add green-wave offsets.
-     - Then iterate demand.
+   - **First runs (1 seed): the network gridlocked.** Only 4% of counts were within GEH 5, and every miss was *too few* cars.
+   - **Gridlock diagnosis (Dec 22).** Tools: `diagnose_jams.py` (why the front car of each queue is stopped), `find_bottlenecks.py` (jammed roads whose next road is free), and short bisection runs. Bugs found and fixed:
+     1. **Every lane treated like a free-flowing lane (1,800 cars/h).** Capacity ceilings now depend on road type, from 2,000/h on the freeway down to 350/h on residential streets.
+     2. **Cul-de-sacs counted as entrances to the area.** 38% of trips started inside neighbourhoods. Now only dead-ends on major roads, or small streets within 250 m of the boundary, count; the share is down to about 21%.
+     3. **Ceilings became targets.** routeSampler treats every number it gets as a count to *fill*, so it filled side streets up to the ceiling. Replaced by route thinning: candidate routes through an overloaded road or turn are dropped at random until the load fits. This can only push traffic away.
+     4. **Simulation settings.**
+        - Webster cycles of about 60 s lose too much time to phase changes; the minimum is now 120 s.
+        - Driver randomness sigma 0.5 → 0.2.
+        - A car stuck in a junction box stops blocking crossing traffic after 20 s.
+        - Half the drivers reroute around jams every 2 min.
+        - Bisection on 3:00–3:30 pm: cars waiting to enter fell from 1,768 to 835, and cars removed as stuck from 167 to 22.
+   - **Health checks.** `health_check.py` prints pass/fail for the rules GEH can't see:
+     - Where trips start.
+     - Planned load vs capacity.
+     - Cars unable to enter.
+     - Gridlock clean-up.
+     - GEH.
+   - **How we'll know it's right (validation ladder):**
+     1. Health checks pass.
+     2. Known-answer tests, e.g. one isolated signal vs Webster's delay formula.
+     3. Hold-out checks against data the model wasn't fitted to: City travel times on Macleod, 15-minute station profiles, and held-back count sites.
+     4. Stable across seeds.
+     5. Jaime's local eye on an animation.
+   - **Still open:**
+     - The Glenmore → Blackfoot ramp merge.
+     - Insertion backlog at a few entrances.
+     - Green-wave offsets.
+     - Lane and turn connections from OSM.
 7. **Hotspot map, for real.** Delay per car on each road and an A–F grade at each signal, using the Highway Capacity Manual delay bands: A ≤ 10 s, B ≤ 20, C ≤ 35, D ≤ 55, E ≤ 80, F > 80. These go in the hexes, roads and intersection cards.
 8. **"What if" panel.** Change cycle length, splits, offsets (green wave), actuated control and left-turn arrows. Results run on the PC and come back as Today vs Your change: total delay, travel time end to end, stops, queue spillback and grade. Same cars and same seeds on both sides.
 9. **Fairness and robustness.** Report side-street and pedestrian waits (max and 95th percentile). Re-run every change off-peak, in snow (lower speeds and saturation flow), and with one lane blocked. A change only "wins" if it holds up in all of these.
@@ -47,6 +69,23 @@ Each step ends with something you can see.
 11. **Grow.** 16 Ave N next, then more corridors. Cells change from "coming soon" to live as each one calibrates.
 
 Safety (collision hotspots and safety what-ifs) has its own plan: [safety.md](safety.md).
+
+## Later: designing plans and grading them (Jaime's idea, Dec 22)
+
+Go beyond tweaking one signal: design whole **plans** (sets of changes across the corridor), iterate on them, and grade each plan as a whole. The grading system is still open. Some starting thoughts:
+
+- **What a plan can change:** signal timings and coordination, turn arrows and bans, lane use, a new or removed signal, road diets, bus priority, pedestrian crossings.
+- **What to grade it on:** an overall score made of named parts, so nobody has to trust a single number:
+  - **Mobility:** delay per car, travel-time reliability (95th percentile, not just the mean), stops.
+  - **Safety:** surrogate conflicts from SUMO's SSM device and crash-history exposure (see `safety.md`), plus pedestrian crossing waits.
+  - **Fairness:** side streets, pedestrians and transit don't pay for the main road's gain. Use worst-case, not average, waits.
+  - **Robustness:** still good in snow, off-peak, and with a lane blocked; good on average over many seeds.
+  - **Cost and practicality:** retiming is cheap, concrete is not.
+- **Open questions:**
+  - How to weight the parts. One option is to show the trade-off as a Pareto front instead of one blended grade.
+  - Whether to grade on letter bands (like the A–F level of service) or percent improvement over today.
+  - How to stop a plan from gaming the score.
+- **Iteration loop:** propose a plan → simulate many seeds → grade → the optimizer or a person edits it → repeat. Keep a history of every plan and its grade so they can be compared side by side.
 
 ## Later corridors
 

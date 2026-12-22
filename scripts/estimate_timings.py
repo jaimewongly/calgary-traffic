@@ -8,7 +8,7 @@ For each signal in the network:
      protected moves; 1,400 for permissive left/right turns (they yield).
   3. Each green phase's critical ratio y_i = the highest y it serves; Y = sum.
   4. Webster's optimum cycle C = (1.5 L + 5) / (1 - Y), with L = lost time
-     (4 s per phase), clamped to 60-150 s. Effective green is split in
+     (4 s per phase), clamped to 120-150 s. Effective green is split in
      proportion to y_i, with a minimum green of 7 s, plus 7 s more on phases
      that cross a wide road (walk + flashing don't walk, roughly).
   5. Amber stays at netconvert's 3-4 s; all-red 2 s.
@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / "sim" / "macleod"
 SAT, SAT_PERMISSIVE = 1800.0, 1400.0
 LOST_PER_PHASE, MIN_GREEN, PED_EXTRA = 4.0, 7.0, 7.0
-C_MIN, C_MAX = 60.0, 150.0
+C_MIN, C_MAX = 120.0, 150.0  # big Calgary arterials run long PM-peak cycles
 
 
 def movement_flows(hour: int) -> dict[tuple[str, str], float]:
@@ -67,9 +67,13 @@ def movement_flows(hour: int) -> dict[tuple[str, str], float]:
 
 
 def main() -> None:
+    global C_MIN
     ap = argparse.ArgumentParser()
     ap.add_argument("--hour", type=int, default=17, help="design hour (17 = 5-6 pm)")
+    ap.add_argument("--min-cycle", type=float, default=C_MIN)
+    ap.add_argument("--out", default=str(SIM / "timings_estimated.add.xml"))
     a = ap.parse_args()
+    C_MIN = a.min_cycle
 
     net = sumolib.net.readNet(str(SIM / "macleod.net.xml"), withPrograms=True)
     flows = movement_flows(a.hour)
@@ -126,7 +130,7 @@ def main() -> None:
         rows.append({"tls": tls.getID(), "phases": len(greens), "Y": round(Y, 2), "cycle_s": round(cycle),
                      "greens_s": " / ".join(str(d) for d in durs), "oversaturated": oversat})
     out.append("</additional>")
-    (SIM / "timings_estimated.add.xml").write_text("\n".join(out), encoding="utf-8")
+    Path(a.out).write_text("\n".join(out), encoding="utf-8")
     with open(SIM / "timings_estimated.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
         w.writeheader()
