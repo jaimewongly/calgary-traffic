@@ -174,6 +174,62 @@ def fixes(net) -> tuple[list[str], list[str], list[str]]:
     return sorted(set(to_set)), to_unset, unplaced
 
 
+def lane_patch(net) -> dict[str, int]:
+    """Carry lanes through short stubs at junctions.
+
+    OSM often maps the last few metres before a junction as a separate way
+    with the old lane count, so a 5-lane approach (turn lanes added) becomes
+    3 lanes in a 0-20 m piece at the stop line and the extra lanes lead
+    nowhere: every car in them must merge at the line. Where an edge has
+    lanes with no way on and the next straight piece is short and narrower,
+    widen that piece to match.
+    """
+    MAJOR = ("motorway", "trunk", "primary", "secondary", "tertiary")
+    widen: dict[str, int] = {}
+    for e in net.getEdges():
+        t = e.getType().replace("highway.", "")
+        if not t.startswith(MAJOR) or "Added" in e.getID() or not e.getOutgoing():
+            continue
+        if not any(not l.getOutgoing() and l.allows("passenger") for l in e.getLanes()):
+            continue
+        for o, cs in e.getOutgoing().items():
+            if (any(c.getDirection() == "s" for c in cs) and o.getLength() <= 30
+                    and o.getLaneNumber() < e.getLaneNumber() and o.getType() == e.getType()):
+                widen[o.getID()] = max(widen.get(o.getID(), 0), e.getLaneNumber())
+    return widen
+
+
+def lane_connections(net, widen: dict[str, int]) -> str:
+    """Connections for widened stubs (netconvert keeps the old lane-to-lane
+    links when a .net.xml is patched, so they are rewritten here): lane i to
+    lane i coming in; going out, rightmost lane turns right, leftmost turns
+    left, the lanes between go straight, spread over the lanes ahead."""
+    out = []
+    for d_id, n in widen.items():
+        d = net.getEdge(d_id)
+        for u in d.getIncoming():
+            if u.getLaneNumber() == n:
+                out.append(f'  <delete from="{u.getID()}" to="{d_id}"/>')
+                out += [f'  <connection from="{u.getID()}" to="{d_id}" fromLane="{i}" toLane="{i}"/>' for i in range(n)]
+        by_dir: dict[str, list] = {}
+        for o, cs in d.getOutgoing().items():
+            by_dir.setdefault(cs[0].getDirection().lower(), []).append(o)
+            out.append(f'  <delete from="{d_id}" to="{o.getID()}"/>')
+        rights, lefts, straights = by_dir.get("r", []), by_dir.get("l", []), by_dir.get("s", [])
+        lo = 1 if rights and n > 1 else 0
+        hi = n - 1 if lefts and n - lo > 1 else n          # exclusive
+        for o in rights:
+            out.append(f'  <connection from="{d_id}" to="{o.getID()}" fromLane="0" toLane="0"/>')
+        for o in lefts:
+            out.append(f'  <connection from="{d_id}" to="{o.getID()}" fromLane="{n - 1}" toLane="{o.getLaneNumber() - 1}"/>')
+        for o in straights:
+            k, m = hi - lo, o.getLaneNumber()
+            for j in range(k):
+                to = 0 if k == 1 else min(m - 1, round(j * (m - 1) / (k - 1)))
+                out.append(f'  <connection from="{d_id}" to="{o.getID()}" fromLane="{lo + j}" toLane="{to}"/>')
+    return "\n".join(out)
+
+
 def speed_patch(net) -> Path | None:
     """Posted limits from the City; Calgary's 40 km/h default on residential streets."""
     src = ROOT / "data" / "raw" / "speeds.geojson"
@@ -251,9 +307,37 @@ if __name__ == "__main__":
     for u in unplaced:
         print(f"  no junction found for: {u}")
     extra = []
+    con_files: list[str] = []
+    # U-turns. OSM divided roads (Macleod, Blackfoot) are two one-way roads
+    # joined at each big intersection, so netconvert builds the U-turn across
+    # the median as an ordinary connection that --no-turnarounds doesn't touch.
+    # In the simulation a U-turner waits inside the junction for a gap and
+    # blocks a through lane (Blackfoot at Glenmore lost half its green to this).
+    # Remove every U-turn except where it is the only way on (dead ends).
+    uturns = [(e.getID(), o.getID()) for e in net.getEdges() for o, cs in e.getOutgoing().items()
+              if any(c.getDirection() == "t" for c in cs) and len(e.getOutgoing()) > 1]
+    if uturns:
+        con = OUT / "no_uturns.con.xml"
+        con.write_text("<connections>\n" + "".join(f'  <delete from="{a_}" to="{b_}"/>\n' for a_, b_ in uturns)
+                       + "</connections>\n", encoding="utf-8")
+        con_files.append(str(con))
+        print(f"  removing {len(uturns)} U-turns (kept only at dead ends)")
     patch = speed_patch(net)
-    if patch:
-        extra += ["--edge-files", str(patch)]
+    widen = lane_patch(net)
+    edge_files = [str(patch)] if patch else []
+    if widen:
+        lanes_file = OUT / "lanes.edg.xml"
+        lanes_file.write_text("<edges>\n" + "".join(f'  <edge id="{k}" numLanes="{v}"/>\n' for k, v in widen.items())
+                              + "</edges>\n", encoding="utf-8")
+        edge_files.append(str(lanes_file))
+        lc = OUT / "lanes.con.xml"
+        lc.write_text("<connections>\n" + lane_connections(net, widen) + "\n</connections>\n", encoding="utf-8")
+        con_files.append(str(lc))
+        print(f"  widening {len(widen)} short stubs where lanes dropped at a junction")
+    if edge_files:
+        extra += ["--edge-files", ",".join(edge_files)]
+    if con_files:
+        extra += ["--connection-files", ",".join(con_files)]
     if to_set:
         extra += ["--tls.set", ",".join(to_set)]
     if to_unset:
@@ -263,6 +347,7 @@ if __name__ == "__main__":
         NET.replace(tmp)
         subprocess.run([str(Path(sumo.SUMO_HOME) / "bin" / "netconvert"), "--sumo-net-file", str(tmp),
                         "--output-file", str(NET), "--tls.default-type", "static", "--tls.cycle.time", "120",
-                        "--output.street-names", "true", "--no-warnings", *extra], check=True)
+                        "--output.street-names", "true", "--no-turnarounds.except-deadend",
+                        "--no-warnings", *extra], check=True)
         tmp.unlink()
     report(sumolib.net.readNet(str(NET)))

@@ -2,8 +2,8 @@
  {
   "section": "58AVS2B",
   "road": "58 Avenue",
-  "edge": "1338653387",
-  "dir": "A",
+  "edge": "453658298#0",
+  "dir": "B",
   "adwt": 24000.0,
   "year": 2019,
   "source": "assumed 50/50, average shape",
@@ -17,8 +17,8 @@
  {
   "section": "58AVS2B",
   "road": "58 Avenue",
-  "edge": "453658298#0",
-  "dir": "B",
+  "edge": "1551626254",
+  "dir": "A",
   "adwt": 24000.0,
   "year": 2019,
   "source": "assumed 50/50, average shape",

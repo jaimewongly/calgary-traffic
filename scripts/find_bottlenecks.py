@@ -50,7 +50,7 @@ def main() -> None:
 
     rows = []
     for eid, att in d.items():
-        if eid.startswith(":") or occ(eid) < 25:
+        if eid.startswith(":") or occ(eid) < 15:
             continue
         downs = nxt.get(eid)
         if not downs:
@@ -64,12 +64,12 @@ def main() -> None:
         through = float(att.get("left", 0))
         ll = net.convertXY2LonLat(*e.getShape()[-1])
         main = net.getEdge(downs.most_common(1)[0][0])
-        rows.append((queued, e, ll, through, dem[eid], down_occ, main))
-    rows.sort(key=lambda r: -r[0])
-    print(f"Bottlenecks {a.hour}:00-{a.hour + 1}:00 in run '{a.run}' (cars queued on the edge; "
-          f"demand vs cars that got through):")
+        rows.append((max(0.0, dem[eid] - through), e, ll, through, dem[eid], down_occ, main))
+    rows.sort(key=lambda r: -r[0])  # rank by cars lost (demand that didn't get through)
+    print(f"Bottlenecks {a.hour}:00-{a.hour + 1}:00 in run '{a.run}', ranked by cars lost "
+          f"(planned demand minus cars that got through):")
     for q, e, ll, thr, dm, docc, main in rows[:a.top]:
-        print(f"  {q:4.0f} queued  {(e.getName() or e.getType()[8:])[:22]:<22} {e.getType()[8:]:<13} "
+        print(f"  {q:5.0f} lost  {(e.getName() or e.getType()[8:])[:22]:<22} {e.getType()[8:]:<13} "
               f"{ll[1]:.4f},{ll[0]:.4f}  lanes {e.getLaneNumber()}  -> {e.getToNode().getType():<14} "
               f"demand {dm:5.0f}/h  through {thr:5.0f}  next {(main.getName() or main.getType()[8:])[:18]} "
               f"(occ {docc:.0f}%)  {e.getID()}")

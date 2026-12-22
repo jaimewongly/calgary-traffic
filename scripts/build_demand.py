@@ -230,7 +230,20 @@ def lane_cap(e) -> float:
     return LANE_CAP.get(e.getType().replace("highway.", "").split("|")[0], 400)
 
 
-def main(seed: int = 42) -> None:
+def tt_args(run: str | None) -> list[str]:
+    """Feedback: route the candidate trips on the hourly travel times measured
+    in an earlier simulation run, so roads the simulation found jammed look
+    slow and the sampler leans on routes that actually work."""
+    if not run:
+        return []
+    f = SIM / "runs" / run / "seed1" / "edgedata.xml"
+    if not f.exists():
+        raise SystemExit(f"no travel times at {f}")
+    print(f"  routing candidates on travel times measured in run '{run}'")
+    return ["--duarouter-weight-files", str(f), "--duarouter-weight-attribute", "traveltime"]
+
+
+def main(seed: int = 42, tt_from: str | None = None) -> None:
     net = sumolib.net.readNet(str(NET))
     sites = count_sites(net)
     (SIM / "count_sites.json").write_text(json.dumps(sites, indent=1), encoding="utf-8")
@@ -249,7 +262,8 @@ def main(seed: int = 42) -> None:
                     "-r", str(cand), "-o", str(SIM / "candidates.trips.xml"),
                     "-b", str(BEGIN_H * 3600), "-e", str(END_H * 3600), "-p", "0.15",
                     "--weights-prefix", write_weights(net), "--min-distance", "1200", "--seed", str(seed),
-                    "--validate", "--remove-loops", "--duarouter-weights.priority-factor", "3"],
+                    "--validate", "--remove-loops", "--duarouter-weights.priority-factor", "3",
+                    *tt_args(tt_from)],
                    check=True, stdout=subprocess.DEVNULL)
 
     # Sample, then thin out routes through anything the sampler overloaded, and
@@ -349,4 +363,9 @@ def main(seed: int = 42) -> None:
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tt-from", help="run tag whose measured travel times route the candidates")
+    ap.add_argument("--seed", type=int, default=42)
+    a_ = ap.parse_args()
+    main(a_.seed, a_.tt_from)
