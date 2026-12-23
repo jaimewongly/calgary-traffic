@@ -81,3 +81,15 @@ Checked all 70 count directions against the network and the kc_s1 run (`runs/exp
 Not a fair A/B yet: kc_s1's demand was fitted by routeSampler to the *old* edges, so moving a target to another piece of the same section loses that fit (e.g. GLENMORE8 EB 198245754 5,764 → 45409785 4,943, the piece before the on-ramp merge). Needs `build_demand.py` rerun on the new targets and a 3-seed experiment before merging.
 
 **Merged (Dec 23, early): count-site audit** (helper branch `count-audit`). Mapping is mostly right: directions, units, hours and years all check out. The big misses are real congestion/demand, not wrong targets. Fixed by rule: count point at the section midpoint *by length* (it had been the middle vertex, which slid onto ramps and junctions: 58AVS2B, GLENMORE10, HERITAGE5), three directions with no edge now matched, pieces that run past the point preferred over short pieces at splits, BLACKF2 dropped (only 66 m inside), one target per edge. 70 → 73 sites. **Scores from here on use the new targets**, so the demand must be rebuilt on them before comparing with earlier rows.
+
+### Hold-out validation (Dec 22, branch `holdout-validation`)
+
+`scripts/validate.py` checks runs against data calibration doesn't use: City permanent stations (Fairmount, Blackfoot, two on Macleod), the 15-minute shape, Macleod corridor travel time, and seed stability. See `plan/validation.md`.
+
+wave40 (3 seeds, 23% / 49%) scores **18 pass, 46 fail**:
+- Blackfoot N of 42 Av carries a third to a half of the measured flow.
+- Macleod SB runs about 800/h short at Heritage.
+- Fairmount is really 2:1 southbound, where calibration assumes 50/50.
+- The real hour is flat (PHF 0.95+); the sim's pulses.
+- The Macleod corridor runs at 12–14 km/h (LOS F).
+- Seed stability passes.

@@ -19,7 +19,7 @@ Every dataset below has a JSON/CSV/GeoJSON API at `https://data.calgary.ca/resou
 
 - The 2022–2024 flow maps leave out some roads. For example, Macleod Trail sections 9–18 (from 25 Av S to Glenmore Trail) were last published in 2019. `scripts/fetch_data.py` keeps the newest count for each section and labels it with its year.
 - The two permanent stations on Macleod (north of 53 Av and north of Heritage Dr) were live from 2015 to 2020. We use their 2019 weekday profile for the shape of the day and scale it to the newer daily totals.
-- There are no public turning-movement counts, the counts of how many cars turn left, go straight or turn right at each intersection. Those matter for signal timing, so we estimate them. See the build plan.
+- Turning-movement counts (how many cars turn left, go straight or turn right at each intersection) are **not on the open data portal, but they are public in [CalTRACS](https://trafficcounts.calgary.ca/)**: 331 count locations in our network box, many from 2022-2026. See `plan/data-requests.md`. Until they're pulled in, we estimate turns (see the build plan).
 
 ## Signals
 
