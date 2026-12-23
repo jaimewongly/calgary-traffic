@@ -40,8 +40,8 @@ SIM = ROOT / "sim" / "macleod"
 SAT, SAT_PERMISSIVE = 1800.0, 1400.0
 LOST_PER_PHASE, MIN_GREEN, PED_EXTRA = 4.0, 7.0, 7.0
 MIN_ARROW = 6.0          # turn-only phases: no pedestrians cross on an arrow (review 6)
-SKIP_ARROW_BELOW = 60.0
-SPARSE_FLOW = 100.0      # --sparse: a phase whose busiest movement is under this (cars/h) gets MIN_GREEN, no walk time  # drop an arrow whose lefts are all this light and also yield elsewhere
+SKIP_ARROW_BELOW = 60.0  # drop an arrow whose lefts are all this light and also yield elsewhere
+SPARSE_FLOW = 100.0      # --sparse: a phase whose busiest movement is under this (cars/h) gets MIN_GREEN, no walk time
 DEFAULT_WAVE = "Macleod:S@40,Blackfoot:S@60"   # review 6: make coordination the default, both corridors
 
 # Phase layouts written by hand where netconvert's guess is wrong. Keyed by

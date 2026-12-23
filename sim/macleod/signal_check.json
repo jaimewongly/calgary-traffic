@@ -3,5 +3,6 @@
   "matched_in_corridor": 51,
   "missing_in_corridor": [],
   "sumo_signals_total": 74,
-  "sumo_signals_not_in_city_list": []
+  "sumo_signals_not_in_city_list": [],
+  "main_roads_meeting_without_signal": []
 }

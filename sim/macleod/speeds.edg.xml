@@ -3056,7 +3056,6 @@
     <edge id="1267340886" speed="8.33"/>
     <edge id="1268418569" speed="8.33"/>
     <edge id="1268646185" speed="8.33"/>
-    <edge id="1269839273" speed="13.89"/>
     <edge id="1270102087" speed="8.33"/>
     <edge id="1270576831#0" speed="19.44"/>
     <edge id="1270576831#1" speed="19.44"/>
@@ -3450,8 +3449,6 @@
     <edge id="1389214480#1" speed="8.33"/>
     <edge id="1389214484" speed="8.33"/>
     <edge id="1389214491" speed="8.33"/>
-    <edge id="1389218070" speed="13.89"/>
-    <edge id="1389218070-AddedOffRampEdge" speed="13.89"/>
     <edge id="1392910800" speed="8.33"/>
     <edge id="1395139644#0" speed="8.33"/>
     <edge id="1395139644#1" speed="8.33"/>
@@ -4578,7 +4575,6 @@
     <edge id="198384141#9" speed="13.89"/>
     <edge id="198385051#0" speed="13.89"/>
     <edge id="198385060" speed="13.89"/>
-    <edge id="198385060-AddedOffRampEdge" speed="13.89"/>
     <edge id="198487391#0" speed="19.44"/>
     <edge id="198487391#1" speed="19.44"/>
     <edge id="198487391#2" speed="19.44"/>
@@ -4637,7 +4633,6 @@
     <edge id="200345625#7" speed="13.89"/>
     <edge id="200345626" speed="16.67"/>
     <edge id="200345629" speed="16.67"/>
-    <edge id="200363292" speed="13.89"/>
     <edge id="200876372#0" speed="13.89"/>
     <edge id="200876372#2" speed="13.89"/>
     <edge id="200876372#3" speed="13.89"/>
@@ -4753,10 +4748,6 @@
     <edge id="202588234#3" speed="13.89"/>
     <edge id="202588234#4" speed="13.89"/>
     <edge id="202588234#5" speed="13.89"/>
-    <edge id="202727230#0" speed="13.89"/>
-    <edge id="202727230#0-AddedOffRampEdge" speed="13.89"/>
-    <edge id="202727230#1" speed="13.89"/>
-    <edge id="202727230#2" speed="13.89"/>
     <edge id="202727233#0" speed="13.89"/>
     <edge id="202727233#1" speed="13.89"/>
     <edge id="202727233#2" speed="13.89"/>
@@ -4764,9 +4755,6 @@
     <edge id="202727238#0" speed="13.89"/>
     <edge id="202727238#1" speed="13.89"/>
     <edge id="202727239" speed="13.89"/>
-    <edge id="202727240" speed="13.89"/>
-    <edge id="202727241" speed="13.89"/>
-    <edge id="202727241-AddedOffRampEdge" speed="13.89"/>
     <edge id="203181982#0" speed="8.33"/>
     <edge id="203181982#1" speed="8.33"/>
     <edge id="203181987#1" speed="8.33"/>
@@ -4797,7 +4785,6 @@
     <edge id="217179247" speed="13.89"/>
     <edge id="217490573" speed="13.89"/>
     <edge id="217505446" speed="8.33"/>
-    <edge id="217651136" speed="13.89"/>
     <edge id="218147544" speed="8.33"/>
     <edge id="218780960" speed="8.33"/>
     <edge id="218781163" speed="8.33"/>
@@ -5019,10 +5006,7 @@
     <edge id="253517608#0" speed="11.11"/>
     <edge id="253517608#1" speed="11.11"/>
     <edge id="253517608#2" speed="11.11"/>
-    <edge id="253744928#0" speed="13.89"/>
-    <edge id="253744928#0-AddedOnRampEdge" speed="13.89"/>
     <edge id="253744928#1" speed="13.89"/>
-    <edge id="253744928#1-AddedOnRampEdge" speed="13.89"/>
     <edge id="253744929" speed="16.67"/>
     <edge id="253744929-AddedOnRampEdge" speed="16.67"/>
     <edge id="254096346#0" speed="13.89"/>
@@ -5036,7 +5020,6 @@
     <edge id="254096346#7" speed="13.89"/>
     <edge id="254096346#8" speed="13.89"/>
     <edge id="254096346#9" speed="13.89"/>
-    <edge id="254240229" speed="16.67"/>
     <edge id="254240230" speed="16.67"/>
     <edge id="254240233#0" speed="13.89"/>
     <edge id="254240233#1" speed="13.89"/>
@@ -5068,7 +5051,6 @@
     <edge id="260164594#2" speed="11.11"/>
     <edge id="260539336" speed="11.11"/>
     <edge id="269740259" speed="8.33"/>
-    <edge id="276917739" speed="13.89"/>
     <edge id="32091792#1" speed="11.11"/>
     <edge id="32091792#10" speed="11.11"/>
     <edge id="32091792#11" speed="11.11"/>
@@ -5107,7 +5089,6 @@
     <edge id="32098378" speed="11.11"/>
     <edge id="32098758" speed="11.11"/>
     <edge id="32099510" speed="11.11"/>
-    <edge id="32099769" speed="16.67"/>
     <edge id="32100500" speed="11.11"/>
     <edge id="32100742" speed="11.11"/>
     <edge id="32103481#0" speed="11.11"/>
@@ -5289,9 +5270,7 @@
     <edge id="453229248#0" speed="13.89"/>
     <edge id="453229249" speed="13.89"/>
     <edge id="453229250#0" speed="13.89"/>
-    <edge id="453229251" speed="13.89"/>
     <edge id="453229252#0" speed="13.89"/>
-    <edge id="453229253" speed="13.89"/>
     <edge id="453229256" speed="13.89"/>
     <edge id="453229261" speed="19.44"/>
     <edge id="453229265#0" speed="16.67"/>
@@ -5308,14 +5287,10 @@
     <edge id="458313530#0" speed="11.11"/>
     <edge id="458313530#1" speed="11.11"/>
     <edge id="458313530#2" speed="11.11"/>
-    <edge id="459807800#0" speed="13.89"/>
     <edge id="459807803#0" speed="16.67"/>
     <edge id="459807804#0" speed="16.67"/>
-    <edge id="459807805#0" speed="13.89"/>
-    <edge id="459807806#0" speed="13.89"/>
     <edge id="459807807" speed="16.67"/>
     <edge id="459807808#0" speed="16.67"/>
-    <edge id="459807810#0" speed="13.89"/>
     <edge id="459807812#0" speed="16.67"/>
     <edge id="459807813" speed="13.89"/>
     <edge id="459807816#0" speed="13.89"/>
@@ -5330,19 +5305,14 @@
     <edge id="459819175" speed="11.11"/>
     <edge id="459819176" speed="19.44"/>
     <edge id="459819177#0" speed="19.44"/>
-    <edge id="459820282" speed="13.89"/>
     <edge id="460519972#0" speed="13.89"/>
     <edge id="460544390" speed="13.89"/>
     <edge id="460544400#0" speed="19.44"/>
-    <edge id="460544401" speed="19.44"/>
-    <edge id="460544402" speed="13.89"/>
     <edge id="460544403#0" speed="13.89"/>
     <edge id="460544404#0" speed="13.89"/>
-    <edge id="460544405" speed="13.89"/>
     <edge id="460544406#0" speed="19.44"/>
     <edge id="460544407#1" speed="19.44"/>
     <edge id="460544408#0" speed="13.89"/>
-    <edge id="460544409" speed="19.44"/>
     <edge id="460544410#0" speed="19.44"/>
     <edge id="460544411" speed="19.44"/>
     <edge id="460544411-AddedOnRampEdge" speed="19.44"/>
@@ -5367,14 +5337,8 @@
     <edge id="460544449#8" speed="13.89"/>
     <edge id="460544450#0" speed="13.89"/>
     <edge id="460895709#0" speed="13.89"/>
-    <edge id="460895712" speed="13.89"/>
-    <edge id="460895713" speed="13.89"/>
-    <edge id="460895714" speed="16.67"/>
-    <edge id="460895715" speed="16.67"/>
-    <edge id="460895717" speed="13.89"/>
     <edge id="460895718#0" speed="13.89"/>
     <edge id="460895719#0" speed="13.89"/>
-    <edge id="460895720" speed="13.89"/>
     <edge id="4629095#0" speed="13.89"/>
     <edge id="4629095#10" speed="13.89"/>
     <edge id="4629095#13" speed="13.89"/>
@@ -5407,7 +5371,6 @@
     <edge id="463423027#0" speed="19.44"/>
     <edge id="463423028#0" speed="19.44"/>
     <edge id="463423030" speed="16.67"/>
-    <edge id="463617349" speed="13.89"/>
     <edge id="463617356" speed="8.33"/>
     <edge id="463645027#0" speed="13.89"/>
     <edge id="463680489#0" speed="8.33"/>
@@ -5488,8 +5451,6 @@
     <edge id="468618130" speed="16.67"/>
     <edge id="468618131" speed="16.67"/>
     <edge id="468618132" speed="16.67"/>
-    <edge id="468622622" speed="13.89"/>
-    <edge id="468622627" speed="13.89"/>
     <edge id="468622630" speed="16.67"/>
     <edge id="468622631" speed="16.67"/>
     <edge id="468622634" speed="16.67"/>
@@ -5538,17 +5499,7 @@
     <edge id="478863830#1" speed="8.33"/>
     <edge id="478863831" speed="8.33"/>
     <edge id="478863833" speed="8.33"/>
-    <edge id="478994845" speed="16.67"/>
-    <edge id="478994846" speed="16.67"/>
-    <edge id="478994848" speed="19.44"/>
-    <edge id="478994849" speed="16.67"/>
-    <edge id="478994850" speed="16.67"/>
-    <edge id="478994851" speed="16.67"/>
-    <edge id="478994852" speed="19.44"/>
     <edge id="478994853#0" speed="16.67"/>
-    <edge id="478994855" speed="16.67"/>
-    <edge id="478994856" speed="13.89"/>
-    <edge id="478994857" speed="16.67"/>
     <edge id="478994859#0" speed="16.67"/>
     <edge id="479281051" speed="8.33"/>
     <edge id="479282967" speed="8.33"/>
@@ -5556,8 +5507,6 @@
     <edge id="479286773" speed="8.33"/>
     <edge id="479286774" speed="8.33"/>
     <edge id="479291978" speed="13.89"/>
-    <edge id="479294068#0" speed="13.89"/>
-    <edge id="479294068#0-AddedOnRampEdge" speed="13.89"/>
     <edge id="480217128" speed="13.89"/>
     <edge id="480217129" speed="13.89"/>
     <edge id="480217801" speed="8.33"/>
@@ -5908,12 +5857,9 @@
     <edge id="493152574#0" speed="11.11"/>
     <edge id="493152574#1" speed="11.11"/>
     <edge id="493152575#1" speed="11.11"/>
-    <edge id="495775864" speed="13.89"/>
     <edge id="495775865" speed="19.44"/>
-    <edge id="495775866" speed="13.89"/>
     <edge id="495775867" speed="19.44"/>
     <edge id="495775868" speed="19.44"/>
-    <edge id="495775868-AddedOffRampEdge" speed="19.44"/>
     <edge id="495775869" speed="19.44"/>
     <edge id="496322298#0" speed="16.67"/>
     <edge id="49667402#1" speed="11.11"/>
@@ -6139,8 +6085,6 @@
     <edge id="9608462#5" speed="13.89"/>
     <edge id="9608462#6" speed="13.89"/>
     <edge id="9608462#7" speed="13.89"/>
-    <edge id="9608498" speed="13.89"/>
-    <edge id="9608506" speed="13.89"/>
     <edge id="9608509#0" speed="11.11"/>
     <edge id="9608509#2" speed="11.11"/>
     <edge id="9608509#3" speed="11.11"/>
