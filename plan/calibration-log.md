@@ -93,3 +93,49 @@ wave40 (3 seeds, 23% / 49%) scores **18 pass, 46 fail**:
 - The real hour is flat (PHF 0.95+); the sim's pulses.
 - The Macleod corridor runs at 12–14 km/h (LOS F).
 - Seed stability passes.
+
+### Acting on the independent review (Dec 23, branch `review`, `plan/independent-review.md`)
+
+- **Finding 1, a real bug (round 8):** ramps ranked as freeways, so at every Glenmore ramp signal Macleod and Blackfoot were the "side street" and their through traffic was capped at 350/lane. Secondary arterials crossing Macleod were capped the same way. Fixed (3289b3d): the main road is the biggest non-ramp road, and only tertiary and smaller roads get the side-street cap. Demand rebuilt with free-flow routing (no `--tt-from`, per finding 7). **On paper, planned flows now match 78% of targets within GEH 5 (was 64%)**; Macleod SB is planned exactly at its counts.
+- **Finding 5, target feasibility:** new `scripts/feasibility.py`. 12 of 73 targets couldn't fit the modelled road or the next signal's green. One was a 68 m OSM pinch on Blackfoot NB at 46 Ave (3 → 2 → 3 lanes, one through lane). The pinch rule now reaches 100 m, and the rightmost lane on a widened piece is shared right/through. 81 pinches widened; 11 targets still can't fit.
+- **Finding 3, scoring in gridlock:** stopped the overnight sweep, since it was measuring noise in gridlock with buggy demand. Running the demand-scale ladder (0.6–1.0, rerouting off) to separate wrong routes from missing capacity.
+- **Findings 2, 6, 7** (thinning collapse, arbitrary left-turn volumes, feedback loops) are with the demand helper, with CalTRACS turning counts as turn constraints.
+
+### Reviews 2, 2b and 3 (Dec 23): what was done
+
+Files: `review` branch `plan/independent-review-2.md` (demand method) and `-3.md` (measured on the PC); `review-2` branch `plan/independent-review-2.md` ("2b", network and signals).
+
+- **Glenmore & Macleod phases (2b F1, 3 F3): fixed in c252992.** Confirmed from the link table: netconvert ran Macleod SB alone (44 s), NB alone (27 s), then the ramps (67 s). `estimate_timings.py` now has `HAND_PHASES`: Macleod through both ways (lefts yielding), Macleod left arrows, ramp lefts. The LP gives 49 / 14 / 75 s. Y there is still 1.36 on the current demand, because the demand plans 1,700/h of ramp lefts (see the next item).
+- **Demand shape (2 F1, 3 F1): with the demand helper, top priority.** Trips are local hops (Macleod SB south end: 43 of 2,832 came from the north end). The helper has review 3's four gates (main entrances within 10%, through share over 40%, local-origin share no higher than the pool, Y < 0.9 and single-lane ramps under 1,500/h) and will report them. **No more scoring runs on the current demand.**
+- **Glenmore SW at 50 km/h (2b F3, 3 F5): fixed in c252992.** Freeway edges ignore City limits under 70 km/h (those were frontage roads or ramps sharing the name).
+- **Heritage had no left lanes or arrows (2b F2): fixed in c252992.** Pass 4 re-runs the left-bay rule on the finished network (33 more pieces, all four Heritage approaches included) and logs netconvert's warnings (2b F5).
+- **Not done yet:** ramp guessing on arterials before speeds (2b F3); leftmost lane on widened pieces (2b F4); keep-clear scope (2b F5); feasibility over every signal (2b F2); the Glenmore WB weave (3 F2, with the interchange helper); 42 Ave lanes at Macleod (aerial check needed).
+- Network and timings **not rebuilt yet** with these fixes; the next rebuild comes with the new demand.
+
+### Scale ladder (Dec 23, stopped early)
+
+Old demand (after the cap fix), network before the fixes above, 1 seed, 2 h, rerouting off, scored 4–5 pm against counts × scale:
+
+| Scale | GEH<5 | GEH<10 | sim/target | Stuck | Not inserted |
+|---|---|---|---|---|---|
+| 0.6 | 63% | 78% | 0.83 | 204 | 1,861 of 39,546 |
+| 0.7 | 49% | 63% | 0.76 | 483 | 2,654 of 45,688 |
+
+It already jams between 0.6 and 0.7. That fits the reviews: the demand asks for far more turning than real traffic does. Stopped there, since the demand is being rebuilt.
+
+**Latest honest score at full demand (4–5 pm, 3 seeds): 23% within GEH 5, 49% within 10 (keep-clear round, old demand).** Unchanged until the new demand lands.
+
+### Network review (Dec 23, branch `review-3`, `plan/independent-review.md`): what was done (82dce05)
+
+All checked on the rebuilt network with sumolib.
+
+- **F1, Blackfoot at 42 Ave and at 58 Ave unsignalised: fixed.** Both clusters are force-joined in pass 1 (`FORCED_JOINS`, `joins.nod.xml`) and are now 21-link signals. `report()` also flags main roads that meet without a signal near a City signal; on the new network the only flag is a false positive (42 Ave SW/SE name change). Pass 1's warnings now go to `netconvert_pass1.log`.
+- **F2, F6, turn lanes and slip lanes rewired as through lanes: fixed.** The pinch rule counts lanes that go straight on, not all lanes. Widened pieces dropped from 81 to 32, and the late-bay pass now finds 3 pieces, not 33. The review's examples all match OSM again: Macleod NB at 61 Ave `s|s|s|s|l`, SB at 42 Ave and at Heritage `s|s|s|l`, Heritage WB `s|s|l`. 5 main-road signal approaches still have a shared left/through leftmost lane, all on widened mid-block pieces, as intended.
+- **F3, cross streets with a left turn from every lane: fixed.** `lane_connections()` rewires only the feeder that goes straight on. Southland WB at Macleod is now `s|s|l|l`, EB `s|s|s|l|l`.
+- **F4, left-only lanes on widened pieces:** the leftmost lane is left-only only on a stop-line stub (30 m or shorter) whose feeding lane didn't go straight. Blackfoot NB at 46 Ave is now 3 lanes, `rs|s|ls`.
+- **F5, Blackfoot at 50 km/h: fixed.** OSM `maxspeed` tags are kept. Blackfoot is now 3.3 km at 80, 5.1 km at 70 and 0.95 km at 50.
+- **F7, untagged ways at one lane: fixed by rule.** These take the lane count of the nearest tagged piece of the same road. Blackfoot's north entrance (`200876378`) went from 1 to 3 lanes; 42 Ave SE and 58 Ave SE pieces from 1 to 2; Macleod NB at 71 Ave from 2 to 3. 42 Ave still needs an aerial check.
+- **F8, the Glenmore & Macleod ramp lefts that cross each other:** the hand phases were re-derived for the new 18 links (Macleod now has its own left lanes). There are now four phases: Macleod through, Macleod lefts, WB ramp, EB ramp.
+- **Not done:** `--ramps.guess` on arterials and the short acceleration lanes (F8, passed to the interchange helper); the `fixes()` candidate test (F8).
+- Two signals have pre-existing "incompatible program" warnings (right-on-red `s` against a protected left). These were there before this change.
+- **The old demand does not load on this network**, because inner edges at the joined junctions are gone. All 73 count-site edges still exist. The demand helper rebuilds on 82dce05.

@@ -122,6 +122,7 @@ def main() -> None:
         name, _, opts = v.partition("=")
         for k in range(1, a.seeds + 1):
             jobs.append((name, opts, k))
+    scale_of: dict[str, float] = {}
     for name, opts, k in jobs:
         out = SIM / "runs" / "exp" / (name if a.seeds == 1 else f"{name}_s{k}")
         out.mkdir(parents=True, exist_ok=True)
@@ -131,6 +132,8 @@ def main() -> None:
             f'<additional><edgeData id="h" period="3600" begin="{b}" file="ed.xml" excludeEmpty="true"/>{q}</additional>\n',
             encoding="utf-8")
         extra = shlex.split(opts)
+        # --scale X runs X times the demand; score against X times the counts
+        scale_of[name] = float(extra[extra.index("--scale") + 1]) if "--scale" in extra else 1.0
         routes = a.routes
         adds = [str(SIM / "timings_estimated.add.xml"), str(out / "o.add.xml")]
         # allow per-variant route / additional overrides
@@ -176,7 +179,7 @@ def main() -> None:
                      for m in re.finditer(r'<edge id="([^"]+)"([^>]*)/>', blk.group(2))}
         g, sm, sc = [], 0.0, 0.0
         for s in sites:
-            c = s["hourly"][str(last_h)]
+            c = s["hourly"][str(last_h)] * scale_of.get(name, 1.0)
             x = d.get(s["edge"], {})
             m = float(x.get("entered", 0)) + float(x.get("departed", 0))
             g.append(math.sqrt(2 * (m - c) ** 2 / (m + c)) if m + c else 0)
