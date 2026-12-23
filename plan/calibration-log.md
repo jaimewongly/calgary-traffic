@@ -188,3 +188,25 @@ Walked the 17 southbound Macleod signals (structure, phase plans, on-paper flow 
 | On-paper SB through exceeds green capacity | Glenmore ramps (2,324/h at 50 s), 71 Ave (2,831/h at 60 s) | Interchange helper / hand phases |
 
 A/B on the 3289b3d demand (old network, 3 seeds, 2 h, 4–5 pm): main 25% (21–27) GEH<5, 37% (34–40) GEH<10; the straight-lane pinch rule applied to every road 19% (18–21), 37% (36–38). It cost Blackfoot and 42 Ave their widened pieces. Main's 82dce05 version is scoped differently. Earlier runs on the pre-fix demand were void (demand file overwritten mid-run). **The `L` bay and `--sparse` are not scored yet:** the old demand doesn't load on 82dce05, and the log says no scoring on it. A/B both when the new demand lands.
+
+### Aerial lane layouts (Dec 23, review-5 + blind re-check review-5b)
+
+The second reader agreed with 38 of 42 claims; neither disagreement was about lanes, turns or islands. **Done:** `AERIAL_LANES` in `build_network.py` (pass 5) sets the lane count and the per-lane moves at 18 stop-line approaches. All 18 were checked on the rebuilt network against the spec, and all 73 count edges still exist. Readings that were ambiguous, and the layout chosen:
+- 42 Ave WB at Macleod: `rs|s|l`.
+- 58 Ave EB and WB at Blackfoot: `rs|s|s` and `rs|s`, with their lefts on the double-left roadways.
+- Macleod SB at 39 Ave: `rs|s|s|l`.
+
+**Not done:**
+- turn-lane lengths (the Macleod SB turn lanes at Southland, about 85 m per 5b; the bays in item 11);
+- folding `235371190` into Macleod NB at 71 Ave;
+- removing the Glenmore mini-signals and stray pieces (item 10; the mini-signals are permanent green now);
+- the 39 Ave driveways in the signal;
+- bus-only lanes on Heritage at Blackfoot;
+- the Southland EB kerb lane.
+
+**Signal plans are now conflict-free.**
+- Two G links into one lane: the turn yields.
+- Right-on-red only where nothing green enters the same road.
+- A last step asks SUMO itself and drops right-on-red from any phase it flags (13 links).
+- SUMO reports no conflicts in any estimated plan, including the two long-standing warnings.
+- Every wave signal is exactly 150 s.
