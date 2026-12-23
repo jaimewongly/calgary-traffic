@@ -603,3 +603,28 @@ Stuck fell from 406 to 386, and not inserted from 3,069 to 2,707. The gridlock g
   - `vehroutes.xml.gz`, with edge exit times, so turn counts come from routes.
 
   SUMO 1.29 wrote nothing for an `edgeRelations` element, and the docs don't list a turn output.
+
+### Review 15 (Dec 23, `review-15`, `plan/independent-review-15.md`): what was done
+
+Review 15 is the first lane-level review, built from `--diag` on `r14_net_s1`.
+
+**Applied:**
+
+- **Macleod & 4 St / 56 Ave SW:** deleted the unsignalled left across Macleod (`460544428`→`460544427`) and its U-turn back to SB (`→201498656`). They carried 253–304/h against a count of 11, and shut 2 of 3 NB lanes from 16:15.
+- **Macleod & 71 Ave:** slip `235371190` is now right turn only, and its own 32 s phase is gone. 323 of its 335/h were NB through traffic using it as a fourth lane. The new hand plan runs Macleod both ways, then the 71 Ave pair.
+- **42 Ave WB at Macleod:** `127619001#3` now has 3 lanes. The kerb lane goes to the slip, and two lanes go to the bar (middle through, median left).
+
+**Scores** (3 seeds, GEH<5 audited):
+
+| Variant | GEH<5 | GEH<10 | Not inserted |
+|---|---|---|---|
+| `r15_net`, with the review's 39 Ave NB lag | 47% (44–51) | 72% | 2,338 |
+| **`r15_nolag`**, NB left back on yield | **50% (47–53)** | **73%** | **2,268** (lowest yet) |
+
+- **What `r15_net` showed:** NB MACLEOD14 N, 13 N, 12 N and 58AVS2A/2B A all pass (GEH 0–2), so the 4 St fix works. But the lag took 18 s from SB through, and all five SB Macleod sites lost about 100/h.
+- **Adopted:** `r15_nolag`. It keeps the NB gains and puts SB back. MACLEOD12 N passes without the lag (GEH 2.0).
+- **Not done yet:**
+  - item 4: size arrows from max(plan, count); 58 Ave lead–lag;
+  - the drive-it and jam-map readers for tripinfo and unfinished trips;
+  - the dead phases at Macleod & 61 Ave and Blackfoot & 58 Ave, and Heritage EB.
+- **Still failing:** MACLEOD16 S (1,157 against 2,290) and MACLEOD17 S. These are the Southland SB queue, which the helper is working on.

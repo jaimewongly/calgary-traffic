@@ -90,11 +90,21 @@ HAND_PHASES = {
     # Macleod & 39 Ave (review 12): netconvert ran Macleod NB (41 s) and SB
     # (61 s) in separate phases, metering SB to 2,505/h of 2,786 and leaving
     # five Macleod SB sites 280-480/h short. SB left lead, then Macleod both
-    # ways, then 39 Ave SE/SW together, then the plaza accesses together.
+    # ways, then 39 Ave SE/SW together.
+    # The plaza driveways were removed (review 14).
     "cluster_10216135056_13302702747_27337902_4752133606_#1more": [
         {"464665346#1": "*"},
-        {"464665346#1": "sr", "464665350#1": "sr~l"},   # SB left protected only (review 13: 14 s + yield could not carry 348/h)
+        {"464665346#1": "sr", "464665350#1": "sr~l"},   # SB left protected only (review 13). Review 15's NB lag
+                                                         # cost SB through 18 s and 5 SB sites ~100/h (47% vs 50%);
+                                                         # with the 4 St fix NB passes on yield
         {"-254096346#1": "sr~l", "4450427#1": "sr~l"},
+    ],
+    # Macleod & 71 Ave (review 15): the NB slip 235371190 is right turn only now;
+    # its own 32 s phase served NB through traffic using it as a 4th lane.
+    # Macleod both ways (lefts permissive, slip right), then the 71 Ave pair.
+    "cluster_11800010674_12588680133_172682934_2434370559_#1more": [
+        {"460544443#0": "sr~l", "460544439#0": "sr~l", "235371190": "r"},
+        {"-460544440": "sr~l", "460544437#0": "sr~l", "235371190": "r"},
     ],
 }
 

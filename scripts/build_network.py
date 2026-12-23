@@ -328,7 +328,8 @@ AERIAL_REMOVE = ["482385667", "-482385667", "1450412539", "-1450412539"]
 AERIAL_NUMLANES = {"200876378#1-AddedOffRampEdge": 4, "460544407#0": 3,
                    # review 11
                    "1560907168": 3, "1560907168_n": 5, "199120402": 3, "199120402_e": 4, "468622631": 5,
-                   "495775864": 4, "495775864_s": 4}
+                   "495775864": 4, "495775864_s": 4,
+                   "127619001#3": 3}   # review 15: 42 Ave WB at Macleod
 
 # Explicit lane-to-lane wiring that goes with AERIAL_LANES: (from, to,
 # [(fromLane, toLane), ...]). Replaces every connection from -> to.
@@ -362,6 +363,19 @@ AERIAL_CONS = [
     ("460544407#0", "460544407#0_s", [(0, 0), (0, 1), (1, 2), (2, 3)]),
     ("200876378#1-AddedOffRampEdge", "453229260", [(0, 0), (1, 1), (2, 2)]),  # Blackfoot SB at 42 Ave, s|s|s|L
     ("200876378#1-AddedOffRampEdge", "453229265#0", [(3, 0)]),
+]
+# Review 15
+AERIAL_CONS += [
+    # Macleod & 4 St / 56 Ave SW: the unsignalled left across Macleod (count 11/h) and its
+    # U-turn back onto Macleod SB carried 253-304/h and shut 2 of 3 NB lanes from 16:15.
+    ("460544427", "201498656", []),            # an empty list deletes the connection
+    ("460544428", "460544427", []),
+    # Macleod & 71 Ave: the NB slip keeps only its right turn
+    ("235371190", "464635538#0", []), ("235371190", "-460544437#2", []), ("235371190", "460544438#0", []),
+    # 42 Ave WB at Macleod: 3 lanes for the last 90 m (review 5), kerb lane to the slip, two to the bar
+    ("127619001#2", "127619001#3", [(0, 0), (1, 1), (2, 2)]),
+    ("127619001#3", "132985468", [(0, 0)]),
+    ("127619001#3", "198384138#0", [(1, 0), (1, 1), (2, 2)]),
 ]
 
 
