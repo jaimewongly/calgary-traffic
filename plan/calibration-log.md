@@ -234,6 +234,65 @@ All four are done and checked lane by lane on the rebuilt network; signal plans 
 - **Blackfoot SB at 71 Ave:** `495775866` is 4 lanes, `s|s|s|l`. The phantom 5th lane, which was the ramp merge lane, now ends at the bar.
 - **Turning-count matching** must point the 58 Ave EB and Manhattan EB rights at the slips (passed to the demand helper).
 - **Not done:** Blackfoot SB south of Manhattan (`460544407#0`), which the photo shows as 3 lanes with no median bay. It was seen in passing, not checked.
+### Interchange geometry (Dec 23, branch `interchange-geometry`)
+
+**Diagnosis (TraCI probe, 4:15–4:30 pm).** Glenmore WB loses its cars in a chain that starts at the Centre St / Fairmount ramp terminals, not in the weave itself:
+- The two terminals are a tight diamond: City signals 42 m apart, 21 m of road (two 10–11 m edges) between the stop lines.
+- At the EB terminal, Fairmount SB lane 1 is shared through + left onto the EB on-ramp. That ramp merges into a second short weave on Glenmore EB (`198245754`, 196 m), backs up, and the left-turner stops lane 1.
+- The 21 m between the terminals fills; Centre St SB cars stop inside the WB terminal (984 car-s stopped on `:27478569_4_1` in 15 min); the WB ramp's left lane loses its green "yielding" to them.
+- The WB off-ramp then passes only 200–350 cars/h, its queue reaches the diverge, lane 0 of the 144 m weave stops and the weave lane changes fail (`217651089` lane 1: 667 s blocked by lane changes).
+
+**Blackfoot.** 58 Ave was a deadlocked grid of give-way nodes (about 40 cars/h through) and NB at 46 Ave had one through lane (an untagged OSM way). Both were fixed on main in 82dce05 (forced joins, untagged lanes), so my own fixes for them are dropped. Before that merge, on the old network, my versions scored 23% (21–24) / 48%, against my baseline of 23% (20–26) / 49%. Blackfoot NB at 46 Ave went from 465–731 to 933–1,054 cars/h.
+
+| Variant (2 h, 3 seeds, 4–5 pm) | GEH<5 | GEH<10 | Glenmore WB `217651089` | Verdict |
+|---|---|---|---|---|
+| Old network: baseline | 23% (20–26) | 49% | 2,211–2,501 | |
+| Old network: tight diamond on one controller (netconvert's joint phases) | 20% (17–21) | 34% | — | Worse: lefts held at red in a shared lane |
+| Same, shared-lane turns permissive (`g`) | 24% (23–26), 2 seeds | 39% | 897–1,253 | Worse |
+| Main 9bf0932 network, demand repaired with `duarouter --repair`: baseline | **26% (25–29)** | **45%** | 4,138–4,168 | |
+| Same + joint diamond | 24% (21–27) | 45% | 4,178–4,313 | No gain |
+
+- Kept as opt-in: `build_network.py --joint-diamonds`, and `--ramp-length=N` for netconvert's guessed acceleration lanes.
+- `--ramp-length=250` cuts the guessed ramp lanes from 25 to 9, and four count-site edges (`*-AddedOnRampEdge` / `*-AddedOffRampEdge` on Blackfoot) disappear. It needs `count_sites.json` rebuilt before it can be scored, so it is not tested.
+- **Still open:** the EB on-ramp from Fairmount and its 196 m weave are what gate the WB off-ramp. Next: a probe of the EB merge on the new demand, and checking the ramp lane counts (`4483124` and `4813998` have no OSM `lanes` tag, so they are 1 lane) against imagery.
+
+**Interchange helper, merged as log only (branch `interchange-geometry` 6718cb9 kept for reference).** Its opt-in `--joint-diamonds` / `--ramp-length` showed no gain (main baseline 26% vs 24% with one controller for both ramp terminals, 3 seeds each, old demand repaired) and conflicted with main's later rewrites, so the code was not merged. Its diagnosis of Glenmore WB stands and should be re-checked on the new demand: the loss starts at the Centre St / Fairmount ramp terminals (42 m apart, 21 m of road between). Fairmount SB lane 1 carries through and left together; left-turners wait for the EB on-ramp, which backs up from a 196 m weave on Glenmore EB; the 21 m fills, Centre St SB stops inside the WB terminal, and the WB off-ramp then passes only 200–350/h, its queue reaching the 144 m weave. Main's lead-phase rule (review 6) now handles shared through/left lanes at arrows. Still to check: off-ramps `4483124` and `4813998` have no lanes tag (1 lane; the untagged-lanes rule only covers primary/secondary) and need an aerial check; `--ramp-length 250` would remove four Blackfoot count edges.
+
+### Residential red on the jam map (Dec 23, Jaime's question)
+
+**Question:** in the old-network test run (`devtools_oldnet`), what were the short red stubs on residential streets?
+- **Answer:** mostly (b), rat-running.
+  - 203 side-street pieces were red at 4:30–5:00.
+  - Only 2 of them had most of their cars starting or ending a trip there, so (c), local trips, is ruled out.
+  - 55 carried fewer than 20 cars, so (d), a colouring artifact, explains about a quarter.
+  - 44 feed straight onto a main road, so some (a), spillback, is in there too.
+  - The busiest carried 200–360 cars per half hour with almost no trips starting there.
+- **Residential and unclassified streets carry 25% of vehicle-km**, while real cities usually see about 10–15% on local streets.
+  - Speeds there are already 40 km/h, so the speed limit isn't the cause.
+  - The purple shows up at 3:00, before the main roads jam, so it isn't only rerouting around jams: the routes themselves use local streets.
+
+**Jam map changes:**
+- side streets under 40 cars/h are hidden;
+- busy side streets (150+ cars/h, under 20% of cars starting or ending there) are drawn purple as cut-through traffic.
+
+**New check for each run:** local-street share of vehicle-km at or below about 15%.
+
+**Route choice like a navigation app (Jaime's idea, Dec 23).** Long trips stay on main roads and use side streets only near their start or end. Passed to the demand helper as a variant: routeSampler candidates come from duarouter with residential, unclassified and living_street edges costed about ×3–5, except a trip's first and last edges. It's measured by the local-street share of vehicle-km (target ≤15%, old demand 25%) and by GEH. A local OSRM or GraphHopper router is held back unless the penalty doesn't work. Result: pending.
+
+### Review 8 (Dec 23, branch `review-8`, `plan/independent-review-8.md`): what was done
+
+Each claim was checked on main before acting.
+- **No turn bans: fixed.** `macleod.osm.xml` had 0 relations. I fetched the 169 restriction relations for the same bounding box and merged them in without re-downloading, so road IDs are unchanged; the download query now includes them. The network honours them in both builds, so restore-turns no longer re-adds banned turns (46 restored connections, was 59 before this fix).
+- **Lane widening undone on runs, and new lanes unfed: fixed** with a new pass 6, `lane_continuity()`. At non-signal junctions it wires every lane that has no exit, or nothing feeding it, straight on to the next piece, repeating until nothing changes. It added 43 lane links. Now every lane has a feed and an exit on `200876378#0/#1` (Blackfoot north entry), `460544443#0` (Macleod NB at 71 Ave) and `460544426#0` (Blackfoot NB at 46 Ave).
+- **Interchanges cut by the map crop: partly fixed.** `build_demand.py` now accepts as trip ends the ramps whose far end the crop cuts off (11 pieces, e.g. `1570331000`). The demand helper's pipeline needs the same fix.
+- **Signal plan:** must be re-sized from the new demand before any scored run (Blackfoot gets 14 of 150 s at 58 Ave on the old one). It's now a required step.
+- **Jam map:**
+  - Side streets are now filtered on cars present (at least 1.5 on average), not cars entering. A standing queue has few cars entering, so the old filter hid the worst queues.
+  - Short main-road stop-line pieces (under 60 m) are no longer drawn red only because their light is red.
+- **Correction to the residential-red answer:** it's both (b) and (a). Cut-through routes put the cars on those streets, and the late-hour red is real standing queues (spillback) once the main roads jam. Very few trips start there.
+- **With the demand helper:** turn bans, crop ramps as trip ends, its capacity thinning capping the two new slips at 630/h (counts 891 and 732), its stale signal plan, and 75 scored sites against main's 73.
+- **Scoring notes from the review:** about 7 sites sit on entrance edges and so measure the demand file, not the simulation, and failed seeds drop silently. Results should report both.
+
 
 ### Demand helper (Dec 23, branch `demand-uncounted`): uncounted flows, CalTRACS turning counts, demand gates
 

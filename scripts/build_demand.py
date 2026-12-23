@@ -359,8 +359,8 @@ def write_weights(net) -> tuple[str, set, set]:
         if e.getFunction() == "internal" or not e.allows("passenger"):
             continue
         k = kind(e)
-        if "_link" in e.getType():
-            continue  # ramps are not trip ends
+        if "_link" in e.getType() and e.getFromNode().getIncoming() and e.getToNode().getOutgoing():
+            continue  # ramps are not trip ends, except ramps cut by the map edge (review 8)
         rev = {x.getID() for x in e.getFromNode().getIncoming() if x.getFromNode() == e.getToNode()}
         is_source = all(x.getID() in rev for x in e.getFromNode().getIncoming()) and at_edge(e.getFromNode(), k)
         rev2 = {x.getID() for x in e.getToNode().getOutgoing() if x.getToNode() == e.getFromNode()}
