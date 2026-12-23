@@ -39,11 +39,15 @@ MILESTONES = [
     ("Glenmore weaves", "9:00 am", 51, 72, "weaving sections on Glenmore lengthened to match the photos"),
     ("Pushy drivers", "noon", 54, 73, "drivers squeeze into tighter gaps and get impatient, as Jaime described"),
     ("Late merging", "evening", 58, 74, "drivers leave lane changes later, as Jaime described"),
+    ("Crash fixes", "late evening", 59, 74, "two junctions rebuilt where side roads joined just before a signal"),
 ]
 CEILING = (70, 78)   # realistic ceiling from the count audit
 
 # newest first: (when, what changed, in plain words)
 CHANGES = [
+    ("Dec 23, late evening", "The crash glitches are down: 16 to 22 per run, from 31 to 37 after the pushier drivers. Two junctions "
+                             "were rebuilt, at 75 Ave SW and 39 Ave SE, where a side road joined just before a signal. The score "
+                             "held at 59%. The pictures on this page are redrawn from the new model."),
     ("Dec 23, evening", "Drivers now change lanes later, the way you described merging: 58% of counted roads match, up from 54%. "
                         "Red-light running was tested and dropped (too much hard braking). A fix for the crash glitches at "
                         "75 Ave and 39 Ave is being tested."),
@@ -161,11 +165,13 @@ FUNNY = [
      "(Southland Dr 23, Macleod 23); 38 waiting to pull out that never found a gap (94 Ave SE 17, Elbow Dr 9)."),
     ("Hard braking (\"slammed on the brakes\")", "22",
      "14 on Macleod. The hardest was 9 m/s², a full emergency stop. Usually a car cutting into a gap that's too short, or a light changing."),
-    ("\"Crashes\" (cars overlapping)", "18",
+    ("\"Crashes\" (cars overlapping)", "18 (now 16–22)",
      "Far too many. Real life: the City's incident feed has about 1 reported crash on these roads per 10 weekday afternoons, 3–5 pm "
      "(121 in 5 years, most at Glenmore &amp; Blackfoot). The feed misses minor ones, so the true number is somewhat higher, but nowhere near 18. "
      "The model's are quirks, not real crashes: 6 happen at one junction near 75 Ave SW &amp; Macleod, on the same route every 20 minutes, "
-     "and 6 on a 7 m piece of 39 Ave SE, where cars bump into each other. Each car is lifted off and put back."),
+     "and 6 on a 7 m piece of 39 Ave SE, where cars bump into each other. Each car is lifted off and put back. "
+     "The pushier drivers raised it to 31–37 a run. Rebuilding those two junctions brought it back to 16–22. The rest are "
+     "scattered; still too many, and still glitches, not real crashes."),
     ("Trouble at the Glenmore merges and weaves", "0",
      "Cars weave at 47–74 km/h with none stuck."),
 ]
