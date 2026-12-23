@@ -241,6 +241,7 @@ def count_sites(net) -> list[dict]:
 
 
 TMC_SPLIT = True
+ALLOW_RAMP_OVERLOAD = False
 
 
 def apply_tmc_splits(net, sites: list[dict]) -> int:
@@ -830,7 +831,7 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
         print(f"  {len(counted_turns)} counted turning movements as targets ({tf.name})")
 
     n_kept = len(blocks)
-    for rnd in range(1, 9 if thin else 2):
+    for rnd in range(1, 17 if thin else 2):
         if rnd > 1:
             n_kept = write_filtered()
         print(f"routeSampler round {rnd}: picking routes to match the counts from {n_kept:,} candidates"
@@ -839,7 +840,7 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
             subprocess.run([sys.executable, str(TOOLS / "routeSampler.py"), "-r", str(routes_in),
                             "--edgedata-files", str(edge_t), *turn_t, "-o", str(dest),
                             *(["--minimize-vehicles", str(minimize_vehicles)] if minimize_vehicles else []),
-                            "--attributes", 'departLane="best" departSpeed="max" type="car"',
+                            "--attributes", 'departLane="free" departSpeed="max" type="car"',
                             "--prefix", pfx, "--seed", str(seed),
                             "--write-flows", "number", "--mismatch-output", str(SIM / "sampler_mismatch.xml")],
                            check=True, stdout=subprocess.DEVNULL)
@@ -934,6 +935,11 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     out.write_text(txt, encoding="utf-8")
     gates = demand_gates(out, net, sites, fringe_src, fringe_dst, cand_routes)
     (SIM / "demand_gates.json").write_text(json.dumps(gates, indent=1), encoding="utf-8")
+    if gates["ramps_over_1500"] and not ALLOW_RAMP_OVERLOAD:
+        # A one-lane ramp cannot carry this (review 10): stop rather than
+        # hand the simulation a demand that jams the ramp by construction.
+        raise SystemExit(f"STOP: one-lane ramps over 1,500/h: {gates['ramps_over_1500']} "
+                         "(use --allow-ramp-overload to write it anyway)")
     if out_name != out.name:
         (SIM / out_name).write_text(txt, encoding="utf-8")
         out = SIM / out_name
@@ -964,12 +970,15 @@ if __name__ == "__main__":
     ap.add_argument("--od-pool", action="store_true",
                     help="structured candidate pool (through/inbound/outbound/local) instead of randomTrips")
     ap.add_argument("--no-thin", action="store_true", help="one routeSampler pass, no capacity thinning")
+    ap.add_argument("--allow-ramp-overload", action="store_true", help="write the demand even if a one-lane ramp is over 1,500/h")
     ap.add_argument("--no-tmc-split", action="store_true", help="keep the 50/50 direction split (old targets)")
     ap.add_argument("--no-street-aliases", action="store_true",
                     help="leave out sections matched only through SECTION_STREET (for A/B)")
     ap.add_argument("--sites-only", action="store_true",
                     help="only rewrite count_sites.json and counts.edgedata.xml (no routing)")
     a_ = ap.parse_args()
+    if a_.allow_ramp_overload:
+        ALLOW_RAMP_OVERLOAD = True
     if a_.no_tmc_split:
         TMC_SPLIT = False
     if a_.no_street_aliases:
