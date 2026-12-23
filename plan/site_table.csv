@@ -1,0 +1,74 @@
+site,corridor,road,class,lanes,entrance,count,plan,sim,geh,seeds_passed,never_in,signal_m,over_under,cause
+58AVS2B A,58 Ave,58 Avenue,main road,2,False,1010,995,995,0.5,5,0,72,under,
+58AVS2B B,58 Ave,58 Avenue,main road,2,False,934,917,941,0.2,5,0,72,over,
+ELBOW5 A,Elbow Dr,Elbow,main road,3,False,1162,1082,971,5.9,0,0,12,under,lost on way
+ELBOW5 B,Elbow Dr,Elbow,main road,2,False,1568,1486,1109,12.5,0,671,45,under,held out
+MACLEOD12 N,Macleod Tr,Macleod,major road,3,False,1926,1895,1838,2.0,5,6,45,under,
+MACLEOD12 S,Macleod Tr,Macleod,major road,4,False,2786,2723,2677,2.1,5,100,13,under,
+ELBOW6 A,Elbow Dr,Elbow,main road,2,False,941,925,941,0.0,5,0,156,under,
+ELBOW6 B,Elbow Dr,Elbow,main road,2,False,1425,1402,1133,8.2,0,451,158,under,held out
+42AVS2 A,42 Ave,42 Avenue,main road,2,False,1078,971,707,12.4,0,518,58,under,held out
+42AVS2 B,42 Ave,42 Avenue,main road,2,False,1122,1104,1088,1.0,5,0,58,under,
+SOUTHL8 A,Southland Dr,Southland,main road,2,False,815,802,796,0.7,5,19,13,under,
+SOUTHL8 B,Southland Dr,Southland,main road,3,True,1697,606,611,32.0,0,0,87,under,plan off
+MACLEOD17 N,Macleod Tr,Macleod,major road,4,False,1900,1907,1856,1.0,5,0,209,under,
+MACLEOD17 S,Macleod Tr,Macleod,major road,4,False,2580,2529,2050,11.0,0,408,142,under,held out
+HERITAGE3 A,Heritage Dr,Heritage,main road,2,False,888,829,862,0.9,5,41,191,under,
+HERITAGE3 B,Heritage Dr,Heritage,main road,2,False,1148,1145,1021,3.9,4,0,168,under,
+ELBOW3 A,Elbow Dr,Elbow,main road,2,False,589,580,517,3.1,5,0,84,under,
+ELBOW3 B,Elbow Dr,Elbow,main road,3,True,867,855,151,31.7,0,1323,85,under,held out
+MACLEOD13 N,Macleod Tr,Macleod,major road,4,False,1760,1739,1717,1.0,5,17,14,under,
+MACLEOD13 S,Macleod Tr,Macleod,major road,3,False,2546,2490,2451,1.9,5,100,69,under,
+42AVS2A A,42 Ave,42 Avenue,main road,2,False,825,819,553,10.4,0,518,120,under,held out
+42AVS2A B,42 Ave,42 Avenue,main road,2,False,935,921,906,1.0,5,0,120,under,
+SOUTHL6 A,Southland Dr,Southland,main road,2,False,738,755,551,7.4,0,64,303,under,lost on way
+SOUTHL6 B,Southland Dr,Southland,main road,2,False,962,951,1137,5.4,2,0,250,over,too many
+GLENMORE8 A,Glenmore Tr,Glenmore,freeway,3,False,5772,5729,5493,3.7,5,586,167,under,
+GLENMORE8 B,Glenmore Tr,Glenmore,freeway,3,False,5119,4917,4553,8.1,0,591,106,under,held out
+42AVS2B A,42 Ave,42 Avenue,main road,2,False,644,640,368,12.3,0,518,93,under,held out
+42AVS2B B,42 Ave,42 Avenue,main road,3,False,940,511,455,18.4,0,0,96,under,plan off
+HERITAGE5 A,Heritage Dr,Heritage,main road,3,False,781,0,0,39.5,0,0,12,under,plan off
+HERITAGE5 B,Heritage Dr,Heritage,main road,2,False,1061,758,771,9.6,0,0,52,under,plan off
+BLACKF4 A,Blackfoot Tr,Blackfoot,main road,3,False,1410,1388,1369,1.1,5,20,262,under,
+BLACKF4 B,Blackfoot Tr,Blackfoot,main road,4,False,2820,2408,2261,11.1,0,365,11,under,plan off
+MACLEOD16 N,Macleod Tr,Macleod,major road,4,False,1510,1518,1357,4.1,5,108,21,under,
+MACLEOD16 S,Macleod Tr,Macleod,major road,3,False,2290,2246,1256,24.5,0,109,17,under,lost on way
+58AVS3 A,58 Ave,58 Avenue,collector,2,False,729,378,375,15.1,0,3,126,under,plan off
+MACLEOD13A N,Macleod Tr,Macleod,major road,4,False,1561,1759,1812,6.1,0,17,52,over,too many
+MACLEOD13A S,Macleod Tr,Macleod,major road,3,False,2258,2320,2058,4.3,5,489,68,under,
+MACLEOD14 N,Macleod Tr,Macleod,major road,4,False,1793,1765,1722,1.7,5,17,57,under,
+MACLEOD14 S,Macleod Tr,Macleod,major road,5,False,2594,2591,2319,5.6,0,489,24,under,held out
+BLACKF8 A,Blackfoot Tr,Blackfoot,main road,3,True,727,458,463,10.8,0,0,309,under,plan off
+BLACKF8 B,Blackfoot Tr,Blackfoot,main road,3,False,1529,1504,1482,1.2,5,19,361,under,
+ELBOW4 A,Elbow Dr,Elbow,main road,2,False,1625,855,150,49.5,0,1323,100,under,plan off
+ELBOW4 B,Elbow Dr,Elbow,main road,2,False,1105,960,883,7.0,1,0,99,under,lost on way
+BLACKF2A A,Blackfoot Tr,Blackfoot,main road,3,False,1506,612,515,31.2,0,170,239,under,plan off
+BLACKF2A B,Blackfoot Tr,Blackfoot,main road,4,False,1690,1361,1388,7.7,0,0,220,under,plan off
+HERITAGE4 A,Heritage Dr,Heritage,main road,2,False,775,716,674,3.8,5,41,288,under,
+HERITAGE4 B,Heritage Dr,Heritage,main road,2,False,1359,1348,1382,0.6,5,0,287,over,
+GLENMORE10 A,Glenmore Tr,Glenmore,freeway,3,False,5099,5016,4927,2.4,5,233,426,under,
+GLENMORE10 B,Glenmore Tr,Glenmore,freeway,3,True,4521,4450,4521,0.0,5,0,474,under,
+HERITAGE2 A,Heritage Dr,Heritage,main road,2,False,743,732,743,0.0,5,0,17,under,
+HERITAGE2 B,Heritage Dr,Heritage,main road,2,False,1003,988,982,0.7,5,4,48,under,
+58AVS2A A,58 Ave,58 Avenue,main road,2,False,588,579,581,0.3,5,0,50,under,
+58AVS2A B,58 Ave,58 Avenue,main road,2,False,952,934,952,0.0,5,0,17,over,
+GLENMORE7 A,Glenmore Tr,Glenmore,freeway,3,True,4045,3982,4045,0.0,5,0,25,under,
+GLENMORE7 B,Glenmore Tr,Glenmore,freeway,3,False,3587,3527,3255,5.7,0,591,8,under,held out
+SOUTHL7 A,Southland Dr,Southland,main road,3,False,857,842,637,8.0,0,35,13,under,lost on way
+SOUTHL7 B,Southland Dr,Southland,main road,2,False,1087,1075,1081,0.2,5,0,149,under,
+BLACKF7 A,Blackfoot Tr,Blackfoot,main road,3,False,975,906,825,5.0,2,142,234,under,
+BLACKF7 B,Blackfoot Tr,Blackfoot,main road,3,False,2503,2218,2208,6.1,0,120,284,under,plan off
+SIFTON1 A,Elbow Dr,Sifton,collector,1,False,653,380,365,12.7,0,0,365,under,plan off
+SIFTON1 B,Elbow Dr,Sifton,collector,1,False,653,0,0,36.1,0,0,365,under,plan off
+BLACKF3 A,Blackfoot Tr,Blackfoot,main road,4,False,1318,1359,1348,0.8,5,17,247,over,
+BLACKF3 B,Blackfoot Tr,Blackfoot,main road,4,False,1972,2003,1855,2.7,5,365,177,under,
+FAIRMOUNT2 A,Fairmount Dr,Fairmount,collector,2,False,344,189,194,9.2,0,9,55,under,plan off
+FAIRMOUNT2 B,Fairmount Dr,Fairmount,collector,2,False,1000,984,1069,2.1,5,0,90,over,
+BLACKF6 A,Blackfoot Tr,Blackfoot,main road,3,False,1309,613,602,22.9,0,16,97,under,plan off
+BLACKF6 B,Blackfoot Tr,Blackfoot,main road,3,False,2921,1814,1858,21.7,0,0,90,under,plan off
+BLACKF5 A,Blackfoot Tr,Blackfoot,main road,3,False,1227,1172,1138,2.6,5,23,473,under,
+BLACKF5 B,Blackfoot Tr,Blackfoot,main road,4,False,4225,2896,2696,26.0,0,365,270,under,plan off
+MACLEOD15 N,Macleod Tr,Macleod,major road,3,False,1606,1665,1580,0.7,5,63,137,under,
+MACLEOD15 S,Macleod Tr,Macleod,major road,4,False,2885,2842,2639,4.7,4,109,20,under,
+SOUTHL5 A,Southland Dr,Southland,main road,3,False,1091,1078,823,8.7,0,241,101,under,held out
+SOUTHL5 B,Southland Dr,Southland,main road,4,False,1339,1318,1151,5.3,2,72,120,under,lost on way

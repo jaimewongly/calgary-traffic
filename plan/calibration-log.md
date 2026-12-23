@@ -717,3 +717,10 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
 - **Street maps behind the pictures (Jaime, Dec 23):** "you can't see the surrounding roads anymore."
   - **Drive-it page:** the basemap is now Esri World Street Map, with every street named and no key, so it loads even when the file is opened on a phone. The page also has big labels for Macleod, Blackfoot, Glenmore, Elbow and Heritage, drawn under the trip lines. CARTO was tried first and dropped: its tiles now show an "API key required" watermark.
   - **Jam map:** a faint grey copy of the same street map sits behind the roads. It's cached in `runs/basemap_z14.png`, and the image is drawn without it when offline. Elbow Dr has a label, and the footer credits the map.
+- **Count-site patterns (Jaime, Dec 23):** `scripts/site_table.py` gives one row per site, with its class, plan against count against sim, runs passed, never-in, distance to the nearest signal and cause. The write-up is in `plan/site-patterns.md`.
+  - 34 of 36 misses are under the count, and only 2 are over.
+  - 17 misses come from the demand itself, and the sim matches the plan at every one of them. 8 of these are on Blackfoot.
+  - 11 are held out by the entrance backlog, mostly Elbow N.
+  - 6 lose cars in a queue on the way.
+  - Distance to a signal shows no clear pattern.
+- **Progress page:** https://jaimewongly.github.io/calgary-traffic/model/, built by `scripts/build_viewer.py <run>`. It holds the jam GIF, the drive-it page, the score history, the patterns chart and a plain-language log. Pages was already serving `/docs` from main.
