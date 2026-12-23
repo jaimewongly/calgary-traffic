@@ -18,7 +18,14 @@
   header p { color:var(--muted); margin:0 0 14px; }
   .card { background:var(--sheet); border-radius:16px; box-shadow:var(--shadow); padding:16px; margin:14px 0; }
   .card h2 { font-size:19px; margin:0 0 8px; }
-  .ask { border:2px solid #c75a00; } ol.qs { padding-left:20px; margin:8px 0; } ol.qs li { margin:0 0 12px; }
+  .ask { border:2px solid #c75a00; }
+  ol.qs textarea { display:block; width:100%; box-sizing:border-box; margin-top:8px; font:inherit; font-size:16px; padding:8px 10px;
+    border-radius:10px; border:1.5px solid var(--line); background:transparent; color:inherit; }
+  .pick { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px; }
+  .pick button { font:inherit; font-size:14px; padding:8px 12px; min-height:40px; border-radius:999px; border:1.5px solid var(--line);
+    background:transparent; color:inherit; cursor:pointer; }
+  .pick button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
+  #qcopy { width:100%; border:0; font:inherit; cursor:pointer; margin-top:6px; } ol.qs { padding-left:20px; margin:8px 0; } ol.qs li { margin:0 0 12px; }
   .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
   .stat b { display:block; font-size:28px; line-height:1.1; }
   .stat span { color:var(--muted); font-size:13px; }
@@ -57,8 +64,10 @@
 
 <section class="card ask">
   <h2>Your input wanted</h2>
-  <p>Questions only you can answer from driving here. A word or two is plenty; tell Claude in chat.</p>
-  <ol class="qs"><li><b>When a driver is in the wrong lane near a turn, do they force their way over, or carry on and turn later?</b><br><span class="small">The model&#x27;s drivers stop and wait for a gap. This causes 47 of the 192 cars that get stuck for 5 minutes.</span></li><li><b>How fast do people really drive on Macleod and Glenmore at 4-5 pm when it&#x27;s moving: at the limit, or 10-15 km/h over?</b><br><span class="small">The model&#x27;s drivers average the limit, give or take 10%.</span></li><li><b>Around 4–5 pm, does southbound Elbow Drive back up north from Sifton Blvd toward the river? If so, roughly how far?</b><br><span class="small">If it does, the model is right to keep cars waiting there; if not, it&#x27;s sending too many.</span></li><li><b>On a left turn on a green ball, do one or two cars usually go on the yellow?</b><br><span class="small">This changes how many lefts get through at Macleod&#x27;s big intersections.</span></li></ol>
+  <p>Questions only you can answer from driving here. Type a word or two, or tap "I don't know" or "I'll find out".
+  Your answers stay saved on this phone. When you're ready, copy them and paste them to Claude.</p>
+  <ol class="qs"><li data-q="When a driver is in the wrong lane near a turn, do they force their way over, or carry on and turn later?"><b>When a driver is in the wrong lane near a turn, do they force their way over, or carry on and turn later?</b><br><span class="small">The model&#x27;s drivers stop and wait for a gap. This causes 47 of the 192 cars that get stuck for 5 minutes.</span><textarea rows="2" placeholder="Your answer" aria-label="Your answer"></textarea><div class="pick"><button data-a="dunno">I don't know</button><button data-a="later">I'll find out</button></div></li><li data-q="How fast do people really drive on Macleod and Glenmore at 4-5 pm when it&#x27;s moving: at the limit, or 10-15 km/h over?"><b>How fast do people really drive on Macleod and Glenmore at 4-5 pm when it&#x27;s moving: at the limit, or 10-15 km/h over?</b><br><span class="small">The model&#x27;s drivers average the limit, give or take 10%.</span><textarea rows="2" placeholder="Your answer" aria-label="Your answer"></textarea><div class="pick"><button data-a="dunno">I don't know</button><button data-a="later">I'll find out</button></div></li><li data-q="Around 4–5 pm, does southbound Elbow Drive back up north from Sifton Blvd toward the river? If so, roughly how far?"><b>Around 4–5 pm, does southbound Elbow Drive back up north from Sifton Blvd toward the river? If so, roughly how far?</b><br><span class="small">If it does, the model is right to keep cars waiting there; if not, it&#x27;s sending too many.</span><textarea rows="2" placeholder="Your answer" aria-label="Your answer"></textarea><div class="pick"><button data-a="dunno">I don't know</button><button data-a="later">I'll find out</button></div></li><li data-q="On a left turn on a green ball, do one or two cars usually go on the yellow?"><b>On a left turn on a green ball, do one or two cars usually go on the yellow?</b><br><span class="small">This changes how many lefts get through at Macleod&#x27;s big intersections.</span><textarea rows="2" placeholder="Your answer" aria-label="Your answer"></textarea><div class="pick"><button data-a="dunno">I don't know</button><button data-a="later">I'll find out</button></div></li></ol>
+  <button id="qcopy" class="btn">Copy my answers</button><p id="qcopied" class="small" aria-live="polite"></p>
   <p class="small">Answered questions move to "What changed" with what was done about them.</p>
 </section>
 
@@ -146,5 +155,48 @@
   <a href="../">The Calgary Signals map</a>.
 </footer>
 </main>
+<script>
+(() => {
+  const KEY = "questions-answers-v1";
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
+  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} };
+  const LABEL = {dunno: "I don't know", later: "I'll find out"};
+  const qs = [...document.querySelectorAll("ol.qs li")];
+  function paint() {
+    qs.forEach(li => {
+      const a = saved[li.dataset.q] || {};
+      li.querySelector("textarea").value = a.text || "";
+      li.querySelectorAll(".pick button").forEach(b => {
+        const on = a.pick === b.dataset.a; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+      });
+    });
+  }
+  qs.forEach(li => {
+    const k = li.dataset.q;
+    li.querySelector("textarea").addEventListener("input", e => {
+      saved[k] = Object.assign({}, saved[k], {text: e.target.value}); store();
+    });
+    li.querySelectorAll(".pick button").forEach(b => b.addEventListener("click", () => {
+      const cur = (saved[k] || {}).pick;
+      saved[k] = Object.assign({}, saved[k], {pick: cur === b.dataset.a ? null : b.dataset.a}); store(); paint();
+    }));
+  });
+  document.getElementById("qcopy").addEventListener("click", async () => {
+    const lines = qs.map(li => {
+      const a = saved[li.dataset.q] || {};
+      const parts = [(a.text || "").trim(), a.pick ? LABEL[a.pick] : ""].filter(Boolean);
+      return parts.length ? "- " + li.dataset.q + "\n  " + parts.join(" / ") : null;
+    }).filter(Boolean);
+    const text = "My answers to the traffic questions:\n" + (lines.join("\n") || "(none yet)");
+    const msg = document.getElementById("qcopied");
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
+                document.execCommand("copy"); t.remove(); }
+    msg.textContent = "Copied " + lines.length + " answers. Paste them to Claude.";
+  });
+  paint();
+})();
+</script>
 </body>
 </html>

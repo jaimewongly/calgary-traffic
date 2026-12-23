@@ -217,7 +217,14 @@ PAGE = """<!DOCTYPE html>
   header p { color:var(--muted); margin:0 0 14px; }
   .card { background:var(--sheet); border-radius:16px; box-shadow:var(--shadow); padding:16px; margin:14px 0; }
   .card h2 { font-size:19px; margin:0 0 8px; }
-  .ask { border:2px solid #c75a00; } ol.qs { padding-left:20px; margin:8px 0; } ol.qs li { margin:0 0 12px; }
+  .ask { border:2px solid #c75a00; }
+  ol.qs textarea { display:block; width:100%; box-sizing:border-box; margin-top:8px; font:inherit; font-size:16px; padding:8px 10px;
+    border-radius:10px; border:1.5px solid var(--line); background:transparent; color:inherit; }
+  .pick { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px; }
+  .pick button { font:inherit; font-size:14px; padding:8px 12px; min-height:40px; border-radius:999px; border:1.5px solid var(--line);
+    background:transparent; color:inherit; cursor:pointer; }
+  .pick button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
+  #qcopy { width:100%; border:0; font:inherit; cursor:pointer; margin-top:6px; } ol.qs { padding-left:20px; margin:8px 0; } ol.qs li { margin:0 0 12px; }
   .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
   .stat b { display:block; font-size:28px; line-height:1.1; }
   .stat span { color:var(--muted); font-size:13px; }
@@ -256,8 +263,10 @@ PAGE = """<!DOCTYPE html>
 
 <section class="card ask">
   <h2>Your input wanted</h2>
-  <p>Questions only you can answer from driving here. A word or two is plenty; tell Claude in chat.</p>
+  <p>Questions only you can answer from driving here. Type a word or two, or tap "I don't know" or "I'll find out".
+  Your answers stay saved on this phone. When you're ready, copy them and paste them to Claude.</p>
   <ol class="qs">__QUESTIONS__</ol>
+  <button id="qcopy" class="btn">Copy my answers</button><p id="qcopied" class="small" aria-live="polite"></p>
   <p class="small">Answered questions move to "What changed" with what was done about them.</p>
 </section>
 
@@ -345,6 +354,49 @@ PAGE = """<!DOCTYPE html>
   <a href="../">The Calgary Signals map</a>.
 </footer>
 </main>
+<script>
+(() => {
+  const KEY = "questions-answers-v1";
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
+  const store = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} };
+  const LABEL = {dunno: "I don't know", later: "I'll find out"};
+  const qs = [...document.querySelectorAll("ol.qs li")];
+  function paint() {
+    qs.forEach(li => {
+      const a = saved[li.dataset.q] || {};
+      li.querySelector("textarea").value = a.text || "";
+      li.querySelectorAll(".pick button").forEach(b => {
+        const on = a.pick === b.dataset.a; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+      });
+    });
+  }
+  qs.forEach(li => {
+    const k = li.dataset.q;
+    li.querySelector("textarea").addEventListener("input", e => {
+      saved[k] = Object.assign({}, saved[k], {text: e.target.value}); store();
+    });
+    li.querySelectorAll(".pick button").forEach(b => b.addEventListener("click", () => {
+      const cur = (saved[k] || {}).pick;
+      saved[k] = Object.assign({}, saved[k], {pick: cur === b.dataset.a ? null : b.dataset.a}); store(); paint();
+    }));
+  });
+  document.getElementById("qcopy").addEventListener("click", async () => {
+    const lines = qs.map(li => {
+      const a = saved[li.dataset.q] || {};
+      const parts = [(a.text || "").trim(), a.pick ? LABEL[a.pick] : ""].filter(Boolean);
+      return parts.length ? "- " + li.dataset.q + "\\n  " + parts.join(" / ") : null;
+    }).filter(Boolean);
+    const text = "My answers to the traffic questions:\\n" + (lines.join("\\n") || "(none yet)");
+    const msg = document.getElementById("qcopied");
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) { const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
+                document.execCommand("copy"); t.remove(); }
+    msg.textContent = "Copied " + lines.length + " answers. Paste them to Claude.";
+  });
+  paint();
+})();
+</script>
 </body>
 </html>
 """
@@ -471,7 +523,11 @@ def main() -> None:
             .replace("__FIRST__", str(MILESTONES[0][2])).replace("__C0__", str(CEILING[0])).replace("__C1__", str(CEILING[1]))
             .replace("__CHART__", chart_svg()).replace("__TABLE__", table_html()).replace("__CHANGES__", changes)
             .replace("__RUN__", html.escape(a.run))
-            .replace("__QUESTIONS__", "".join(f"<li><b>{html.escape(q)}</b><br><span class=\"small\">{html.escape(w)}</span></li>" for q, w in QUESTIONS)).replace("__REPO__", REPO))
+            .replace("__QUESTIONS__", "".join(
+                f'<li data-q="{html.escape(q)}"><b>{html.escape(q)}</b><br><span class="small">{html.escape(w)}</span>'
+                f'<textarea rows="2" placeholder="Your answer" aria-label="Your answer"></textarea>'
+                f'<div class="pick"><button data-a="dunno">I don\'t know</button><button data-a="later">I\'ll find out</button></div></li>'
+                for q, w in QUESTIONS)).replace("__REPO__", REPO))
     if private.search(page.encode()):
         sys.exit("page would contain a local user path")
     (OUT / "index.html").write_text(page, encoding="utf-8")
