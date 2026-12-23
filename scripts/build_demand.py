@@ -70,6 +70,14 @@ def point_on_edge(net, e, xy) -> tuple[float, float]:
     return best
 
 
+# Two-way share of the weekday in 4-5 pm, per road, from the count audit
+# (review-7: corrected turning counts and stations against the daily map).
+# Macleod is the flattest road (full for hours); roads feeding commuters home
+# peak harder. Other hours are scaled by the same factor.
+ROAD_PEAK_SHARE = {"Heritage": 0.097, "Elbow": 0.091, "Blackfoot": 0.094, "42": 0.088,
+                   "Sifton": 0.087, "Southland": 0.081, "58": 0.081, "Fairmount": 0.079}
+
+
 def hourly_shares(profiles: dict, lat: float, road: str) -> tuple[dict, str]:
     """{direction_key: [24 hourly shares of ADWT]} and a note on where they came from."""
     def hours(per15):
@@ -95,7 +103,13 @@ def hourly_shares(profiles: dict, lat: float, road: str) -> tuple[dict, str]:
             for h, v in enumerate(hours(d["per_15min"])):
                 avg[h] += v / tot
             n += 1
-    return {"A": [v / n / 2 for v in avg], "B": [v / n / 2 for v in avg]}, "assumed 50/50, average shape"
+    shape = [v / n for v in avg]
+    note = "assumed 50/50, average shape"
+    if road in ROAD_PEAK_SHARE and shape[16] > 0:
+        k = ROAD_PEAK_SHARE[road] / shape[16]
+        shape = [v * k for v in shape]
+        note += f", 4-5 pm share {ROAD_PEAK_SHARE[road]:.1%} (count audit)"
+    return {"A": [v / 2 for v in shape], "B": [v / 2 for v in shape]}, note
 
 
 def match_edges(net, edges, road: str, xy, sec_bearing: float) -> dict:

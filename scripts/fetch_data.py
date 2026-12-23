@@ -37,6 +37,10 @@ COUNTS_15MIN = "vuyp-sbjp"     # Traffic Counts at Permanent stations (15-min)
 
 # First corridor: Macleod Trail, 42 Av S to Southland Dr (see plan/build-plan.md)
 CORRIDOR_BBOX = (-114.0790, 50.9630, -114.0520, 51.0160)  # W, S, E, N
+# Alberta statutory/general holidays for the profile years (weekdays only matter).
+HOLIDAYS = {"2019-01-01", "2019-02-18", "2019-04-19", "2019-05-20", "2019-07-01", "2019-08-05",
+            "2019-09-02", "2019-10-14", "2019-11-11", "2019-12-25", "2019-12-26"}
+
 PROFILE_STATIONS = {
     "Macleod Tr S North of 53 Av": "2019",
     "Macleod Tr S North of Heritage Dr": "2019",
@@ -227,7 +231,41 @@ def fetch_speeds() -> None:
     print(f"  {len(gj['features'])} segments")
 
 
-def fetch_profiles() -> None:
+def profile_from_csv(text: str) -> dict:
+    """Median weekday 15-minute profile and daily total per direction, from a
+    station's 15-minute counts. Dead days (a station down all day, or most of
+    it) are dropped first: Macleod N of Heritage was down 161 days of 2019 and
+    the zeros pulled the profile and targets 5-6% off (count audit, review-7)."""
+    import datetime as dt
+    rows = []
+    days: dict[tuple[str, str], float] = defaultdict(float)
+    for row in csv.DictReader(io.StringIO(text)):
+        t = dt.datetime.fromisoformat(row["study_date"].replace("T", " ")[:19])
+        if t.weekday() >= 5:  # weekdays only, to match ADWT
+            continue
+        v = float(row["volume"] or 0)
+        rows.append((row["direction"], t, v))
+        days[(row["direction"], t.date().isoformat())] += v
+    # A day is dead if any 15-minute bin from 7 am to 9 pm is zero (the rule
+    # validate.py uses), or it is a statutory holiday.
+    zero = {(d, t.date().isoformat()) for d, t, v in rows if v == 0 and 7 <= t.hour < 21}
+    hol = HOLIDAYS
+    good = {k for k in days if k not in zero and k[1] not in hol}
+    bins: dict[tuple[str, int], list[float]] = defaultdict(list)
+    for d, t, v in rows:
+        if (d, t.date().isoformat()) in good:
+            bins[(d, t.hour * 4 + t.minute // 15)].append(v)
+    station = {}
+    for d in sorted({k[0] for k in bins}):
+        prof = [round(statistics.median(bins.get((d, i), [0])), 1) for i in range(96)]
+        daily = statistics.median(v for k, v in days.items() if k[0] == d and k in good)
+        n_good = sum(1 for k in good if k[0] == d)
+        n_all = sum(1 for k in days if k[0] == d)
+        station[d] = {"per_15min": prof, "weekday_total": round(daily), "days_used": n_good, "days_dropped": n_all - n_good}
+    return station
+
+
+def fetch_profiles(offline: bool = False) -> None:
     """Average-weekday 15-minute profile, per station and direction.
 
     The City's permanent stations on Macleod were last live in 2019-2020, so
@@ -236,27 +274,20 @@ def fetch_profiles() -> None:
     print("15-minute counts for the corridor stations...")
     out = {}
     for address, year in PROFILE_STATIONS.items():
+        raw = RAW / f"counts_{address.replace(' ', '_')}_{year}.csv"
+        if offline and raw.exists():
+            text = raw.read_text(encoding="utf-8")
+            station = profile_from_csv(text)
+            out[address] = {"year": year, "directions": station}
+            print(f"  {address}: " + ", ".join(f"{d} {s['weekday_total']}/day ({s['days_dropped']} dead days dropped)" for d, s in station.items()))
+            continue
         text = soql(COUNTS_15MIN, {
             "$select": "direction,study_date,volume",
             "$where": f"address='{address}' AND study_date between '{year}-01-01' and '{year}-12-31T23:59:59'",
             "$limit": 200000,
         }, fmt="csv")
         (RAW / f"counts_{address.replace(' ', '_')}_{year}.csv").write_text(text, encoding="utf-8")
-        bins: dict[tuple[str, int], list[float]] = defaultdict(list)
-        days: dict[tuple[str, str], float] = defaultdict(float)
-        import datetime as dt
-        for row in csv.DictReader(io.StringIO(text)):
-            t = dt.datetime.fromisoformat(row["study_date"].replace("T", " ")[:19])
-            if t.weekday() >= 5:  # weekdays only, to match ADWT
-                continue
-            v = float(row["volume"] or 0)
-            bins[(row["direction"], t.hour * 4 + t.minute // 15)].append(v)
-            days[(row["direction"], t.date().isoformat())] += v
-        station = {}
-        for d in sorted({k[0] for k in bins}):
-            prof = [round(statistics.median(bins.get((d, i), [0])), 1) for i in range(96)]
-            daily = statistics.median(v for (dd, _), v in days.items() if dd == d)
-            station[d] = {"per_15min": prof, "weekday_total": round(daily)}
+        station = profile_from_csv(text)
         out[address] = {"year": year, "directions": station}
         print(f"  {address}: " + ", ".join(f"{d} {s['weekday_total']}/day" for d, s in station.items()))
     save(WEB / "profiles.json", out)
