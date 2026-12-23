@@ -519,3 +519,26 @@ Each item was checked on the current network; all of them held. After the rebuil
 | Main's | 26% | 49% | 25% / 44% |
 
 Stuck fell from 406 to 386, and not inserted from 3,069 to 2,707. The gridlock gate still fails on not inserted. Main's `demand.rou.xml`, which is gitignored, is now this demand, and the committed timings are estimated from it.
+
+### Review 12 (Dec 23, `review-12`, `plan/independent-review-12.md`): what was done
+
+**Scoring (93a8ba8):**
+- The audited 73 sites, with turning-count direction splits, are now the only target set, in `count_sites.json`. The old 50/50 set is kept as `variants/count_sites_main_5050.json`.
+- `build_demand` writes `count_sites_generated.json` and never overwrites the target set.
+- `experiment.py --sites FILE` chooses a target set.
+- Every result also prints the score without the entrance sites.
+- Failed seeds are now reported, not silently dropped.
+
+**Signals and lanes**, A/B with 3 seeds each, 2 h, scored 4–5 pm on the audited targets, all on the odtp8 demand re-routed onto this network:
+
+| Variant | GEH<5 | GEH<10 | Stuck | Not in |
+|---|---|---|---|---|
+| Before (`r11_odtp`) | 36% | 64% | 386 | 2,707 |
+| **`r12_base`**: Macleod & 39 Ave hand phases, 42 Ave WB `r\|s` at 39 Ave SE, shared 150 s cycles | **47%** (47–48), 48% without entrance sites | 65% | 219 | 2,797 |
+| Same plus `--gap` (gap-acceptance lefts) | 37% | 60% | 373 | 2,283 |
+| `r12_base` without the shared cycles | 46% | 65% | 265 | 3,260 |
+
+- **Macleod & 39 Ave:** netconvert had run Macleod NB and SB in separate phases. The new plan is an SB left lead, then Macleod both ways, then the 39 Ave pair, then the plaza pair. SB goes from 61 to 74 s and NB from 41 to 60 s. This is the big gain: the five Macleod SB sites downstream were each 280–480/h short.
+- **Shared cycles:** a signal within 250 m of a wave signal takes the 150 s cycle, with an offset of the neighbour's plus the travel time at 40 km/h. That covers 11 signals and gives +1 point and 460 fewer cars not inserted. Opt out with `--no-harmonise`.
+- **Gap-acceptance lefts lose again**, 10 points. That's 2 for 2 against, so `--gap` stays off. The left-arrow problem at Macleod & Southland (item 3) needs fewer planned lefts, not longer arrows.
+- **Gridlock gate:** still fails on not inserted (2,797). The Elbow group (item 1, 57% of the backlog) is with a demand helper.

@@ -87,6 +87,16 @@ HAND_PHASES = {
         {"495775866": "sl"},
         {"-202727239": "*", "253744928#1_n": "r"},
     ],
+    # Macleod & 39 Ave (review 12): netconvert ran Macleod NB (41 s) and SB
+    # (61 s) in separate phases, metering SB to 2,505/h of 2,786 and leaving
+    # five Macleod SB sites 280-480/h short. SB left lead, then Macleod both
+    # ways, then 39 Ave SE/SW together, then the plaza accesses together.
+    "cluster_10216135056_13302702747_27337902_4752133606_#1more": [
+        {"464665346#1": "*"},
+        {"464665346#1": "sr~l", "464665350#1": "sr~l"},
+        {"-254096346#1": "sr~l", "4450427#1": "sr~l"},
+        {"-482385667": "sr~l", "1450412539": "sr~l"},
+    ],
 }
 
 
@@ -337,6 +347,8 @@ def main() -> None:
     ap.add_argument("--gap", action="store_true",
                     help="rate permissive turns by gap acceptance against opposing flow (tested: worse, "
                          "27%% vs 38%% GEH<5; it moves green from Macleod through traffic to left arrows)")
+    ap.add_argument("--no-harmonise", action="store_true",
+                    help="let signals within 250 m of a wave signal pick their own cycle (before review 12)")
     ap.add_argument("--out", default=str(SIM / "timings_estimated.add.xml"))
     ap.add_argument("--split", choices=["webster", "lp"], default="lp",
                     help="webster: share by each phase's critical ratio (counts a movement green in two phases "
@@ -385,6 +397,23 @@ def main() -> None:
                 wave[tls.getID()] = idxs
                 wave_road[tls.getID()] = (rd, want, speed)
     wave_start: dict[str, tuple[float, float, float]] = {}   # tls -> (position along road, green start in cycle, cycle)
+
+    # Review 12: 20 signal pairs within 250 m ran different cycles (120 vs
+    # 150 s), so the short road between them filled on a 10-minute beat. A
+    # signal that close to a wave signal takes its cycle and an offset from it.
+    def tls_xy(t):
+        pts = [lin.getEdge().getToNode().getCoord() for lin, _, _ in t.getConnections()]
+        return sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+    near_wave: dict[str, tuple[str, float]] = {}
+    if not a.no_harmonise:
+        wxy = {t.getID(): tls_xy(t) for t in net.getTrafficLights() if t.getID() in wave}
+        for t in net.getTrafficLights():
+            if t.getID() in wave or not t.getConnections():
+                continue
+            x, y = tls_xy(t)
+            best = min(((math.hypot(x - wx, y - wy), w) for w, (wx, wy) in wxy.items()), default=None)
+            if best and best[0] <= 250:
+                near_wave[t.getID()] = (best[1], best[0])
     for tls in net.getTrafficLights():
         conns = tls.getConnections()   # (inLane, outLane, linkIndex)
         # Lanes serving each movement, and the movement of each link
@@ -425,15 +454,16 @@ def main() -> None:
             for idx, ch in enumerate(state):
                 if ch not in "Gg" or idx not in move_of_link:
                     continue
-                sat = SAT if ch == "G" else SAT_PERMISSIVE
-                y = max(y, lane_flow[link_lane[idx]] / sat)
+                sat = SAT if ch == "G" else (SAT_PERMISSIVE if not a.gap else permissive_rate(
+                    move_of_link[idx], state, move_of_link, flows, net))
+                y = max(y, lane_flow[link_lane[idx]] / max(sat, 150.0))
             y_phase.append(y)
         L = LOST_PER_PHASE * len(greens)
         Y = sum(y_phase)
         oversat = Y >= 0.95
         C = C_MAX if oversat else min(C_MAX, max(C_MIN, (1.5 * L + 5) / (1 - Y)))
-        if tls.getID() in wave:
-            C = C_MAX          # one common cycle along the coordinated road
+        if tls.getID() in wave or tls.getID() in near_wave:
+            C = C_MAX          # one common cycle along the coordinated road, and next to it
         # Minimum greens, then share the rest by critical ratio
         mins = []
         for i in greens:
@@ -538,6 +568,10 @@ def main() -> None:
             al, start, cyc = wave_start[tid]
             offsets[tid] = round(((al - first) / v - start) % cyc)
         print(f"  green wave on {rd}: {len(ids)} signals, common cycle {C_MAX:.0f} s, platoon {wave_road[ids[0]][2]:.0f} km/h")
+    for tid, (w, dist) in near_wave.items():   # a car leaving the wave signal arrives at the 40 km/h pace
+        offsets[tid] = round((offsets.get(w, 0) + dist / (40 / 3.6)) % C_MAX)
+    if near_wave:
+        print(f"  {len(near_wave)} signals within 250 m of a wave signal share its {C_MAX:.0f} s cycle")
     out = [re.sub(r'offset="@([^@]+)@"', lambda m: f'offset="{offsets.get(m.group(1), 0)}"', l) for l in out]
     out.append("</additional>")
     Path(a.out).write_text("\n".join(out), encoding="utf-8")

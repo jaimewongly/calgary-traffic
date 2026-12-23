@@ -313,6 +313,9 @@ AERIAL_SPLITS = {"1443991191#6": (110, "1443991191#6_s"), "460544407#0": (100, "
 AERIAL_LANES.update({
     "253744928#1_n": "r|s|s|s",     # Blackfoot NB at 71 Ave: kerb right lane the last 100 m
     "1475145921#0": "rs|s|l",       # ELBOW5 A: 3 lanes, not 4
+    # 42 Ave WB at 39 Ave SE (review 12): right and through had shared lane 0
+    # (1,122/h) while lane 1 was left-only into a driveway with 0 cars
+    "-198384136#2": "r|s",
 })
 # Lane count only; wiring comes from AERIAL_CONS (both moves are "straight").
 AERIAL_NUMLANES = {"200876378#1-AddedOffRampEdge": 4, "460544407#0": 3,

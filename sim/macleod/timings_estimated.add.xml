@@ -7,10 +7,10 @@
     <phase duration="6" state="rrrGGGrr"/>
     <phase duration="4" state="rrryyGrr"/>
   </tlLogic>
-  <tlLogic id="172423672" type="static" programID="estimated" offset="0">
-    <phase duration="45" state="GGGgrrrGGGgrrrr"/>
+  <tlLogic id="172423672" type="static" programID="estimated" offset="35">
+    <phase duration="57" state="GGGgrrrGGGgrrrr"/>
     <phase duration="3" state="yyyysrryyyysrrr"/>
-    <phase duration="52" state="rrrrGGgrrrrGGGg"/>
+    <phase duration="70" state="rrrrGGgrrrrGGGg"/>
     <phase duration="3" state="srrryyyrrrrGGGg"/>
     <phase duration="14" state="srrrrrrrrrrGGGG"/>
     <phase duration="3" state="srrrsrrsrrryyyy"/>
@@ -25,10 +25,10 @@
     <phase duration="14" state="srrrrrrrrrrGGGG"/>
     <phase duration="4" state="srrrsrrsrrryyyy"/>
   </tlLogic>
-  <tlLogic id="172424074" type="static" programID="estimated" offset="0">
-    <phase duration="53" state="rrrGGGgrrrGGGg"/>
+  <tlLogic id="172424074" type="static" programID="estimated" offset="71">
+    <phase duration="66" state="rrrGGGgrrrGGGg"/>
     <phase duration="3" state="srryyyysrryyyy"/>
-    <phase duration="61" state="GGgrrrrGGgrrrr"/>
+    <phase duration="78" state="GGgrrrrGGgrrrr"/>
     <phase duration="3" state="yyysrrryyysrrr"/>
   </tlLogic>
   <tlLogic id="2091587330" type="static" programID="estimated" offset="0">
@@ -160,16 +160,16 @@
     <phase duration="14" state="GGGGsrrrrrrrrrr"/>
     <phase duration="3" state="yyyysrrrsrrsrrr"/>
   </tlLogic>
-  <tlLogic id="GS_172423694" type="static" programID="estimated" offset="0">
-    <phase duration="100" state="rrrGGGgrrrGGGg"/>
+  <tlLogic id="GS_172423694" type="static" programID="estimated" offset="149">
+    <phase duration="126" state="rrrGGGgrrrGGGg"/>
     <phase duration="3" state="srryyyysrryyyy"/>
-    <phase duration="14" state="GGgrrrrGGgrrrr"/>
+    <phase duration="18" state="GGgrrrrGGgrrrr"/>
     <phase duration="3" state="yyysrrryyysrrr"/>
   </tlLogic>
-  <tlLogic id="GS_172424233" type="static" programID="estimated" offset="0">
-    <phase duration="73" state="rrrGGGgrrrGGGg"/>
+  <tlLogic id="GS_172424233" type="static" programID="estimated" offset="148">
+    <phase duration="93" state="rrrGGGgrrrGGGg"/>
     <phase duration="3" state="srryyyysrryyyy"/>
-    <phase duration="41" state="GGgrrrrGGgrrrr"/>
+    <phase duration="51" state="GGgrrrrGGgrrrr"/>
     <phase duration="3" state="yyysrrryyysrrr"/>
   </tlLogic>
   <tlLogic id="GS_251216503" type="static" programID="estimated" offset="0">
@@ -213,17 +213,15 @@
     <phase duration="3" state="yyysrrrsrrrrr"/>
   </tlLogic>
   <tlLogic id="GS_31364860" type="static" programID="estimated" offset="0">
-    <phase duration="88" state="GGgrrrGGGgrrr"/>
-    <phase duration="3" state="yyyrrrGGGgsrr"/>
-    <phase duration="14" state="rrrrrrGGGGsrr"/>
-    <phase duration="3" state="srrsrryyyysrr"/>
-    <phase duration="39" state="rrrGGgrrrrGGg"/>
-    <phase duration="3" state="srryyysrrryyy"/>
+    <phase duration="61" state="GGsrrGGGgsrr"/>
+    <phase duration="3" state="yysrryyyysrr"/>
+    <phase duration="53" state="srGGgsrrrGGg"/>
+    <phase duration="3" state="sryyysrrryyy"/>
   </tlLogic>
-  <tlLogic id="GS_31364863" type="static" programID="estimated" offset="0">
-    <phase duration="102" state="GGgrrGG"/>
+  <tlLogic id="GS_31364863" type="static" programID="estimated" offset="47">
+    <phase duration="129" state="GGgrrGG"/>
     <phase duration="3" state="yyysrGy"/>
-    <phase duration="12" state="rrrGGGr"/>
+    <phase duration="15" state="rrrGGGr"/>
     <phase duration="3" state="rrryyGr"/>
   </tlLogic>
   <tlLogic id="GS_767282626" type="static" programID="estimated" offset="0">
@@ -235,8 +233,8 @@
     <phase duration="14" state="GGgrrrrrGGgrrrrr"/>
     <phase duration="4" state="yyysrrrryyysrrrr"/>
   </tlLogic>
-  <tlLogic id="GS_cluster_12249862113_12249862114" type="static" programID="estimated" offset="0">
-    <phase duration="83" state="GGGgrrrGGGgrrr"/>
+  <tlLogic id="GS_cluster_12249862113_12249862114" type="static" programID="estimated" offset="74">
+    <phase duration="113" state="GGGgrrrGGGgrrr"/>
     <phase duration="3" state="yyyyrrrGGGgsrr"/>
     <phase duration="14" state="rrrrrrrGGGGsrr"/>
     <phase duration="3" state="srrrsrryyyysrr"/>
@@ -303,12 +301,12 @@
     <phase duration="45" state="GGgrrrrrGGgrrrrr"/>
     <phase duration="4" state="yyysrrrryyysrrrr"/>
   </tlLogic>
-  <tlLogic id="GS_cluster_172424174_667719392" type="static" programID="estimated" offset="0">
-    <phase duration="62" state="rrrrGGGGgrrrrGGGg"/>
+  <tlLogic id="GS_cluster_172424174_667719392" type="static" programID="estimated" offset="111">
+    <phase duration="80" state="rrrrGGGGgrrrrGGGg"/>
     <phase duration="4" state="srrryyyygsrrryyyg"/>
     <phase duration="6" state="srrrrrrrGsrrrrrrG"/>
     <phase duration="4" state="srrrsrrrysrrrsrry"/>
-    <phase duration="40" state="GGGgrrrrrGGGgrrrr"/>
+    <phase duration="52" state="GGGgrrrrrGGGgrrrr"/>
     <phase duration="4" state="yyyysrrrryyyysrrr"/>
   </tlLogic>
   <tlLogic id="GS_cluster_2091587317_29399051" type="static" programID="estimated" offset="0">
@@ -359,15 +357,14 @@
     <phase duration="22" state="srrrrGGgsrrrrGGg"/>
     <phase duration="4" state="srrrryyysrrrryyy"/>
   </tlLogic>
-  <tlLogic id="cluster_10216135056_13302702747_27337902_4752133606_#1more" type="static" programID="estimated" offset="65">
-    <phase duration="41" state="rrrrrrrrrrsrrrGGgGGgGGGGggggsrrrrrrrrr"/>
-    <phase duration="4" state="srrrrrrrrssrrryyyyyyyyyyyyyyssrrrrrrrr"/>
-    <phase duration="18" state="rrrrrrrrrGGGggsrrrrrrrrrrrrrGGGggsrrrs"/>
+  <tlLogic id="cluster_10216135056_13302702747_27337902_4752133606_#1more" type="static" programID="estimated" offset="0">
+    <phase duration="14" state="GGGgGgGGGrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"/>
+    <phase duration="60" state="GGGgGgGggrrrrrGGGgGgGggrrrrrrrrrrrrrrr"/>
+    <phase duration="4" state="yyyyyyyyyssrrryyyyyyyyyrsrrrssrrrsrrrr"/>
+    <phase duration="50" state="rrrrrrrrrGGGggrrrrrrrrrrrrrrGGGggrrrrr"/>
     <phase duration="4" state="srrrrrrrryyyyysrrsrrrrrrrrrryyyyyrrrrs"/>
-    <phase duration="14" state="rrrrrrrrrrrrrrrrrrrrrrrggGGgssrrrGGggg"/>
+    <phase duration="14" state="rrrrrrrrrrrrrrrrrrrrrrrgGGGgrrrrrGGGgG"/>
     <phase duration="4" state="srrrrrrrrssrrrsrrrrrrrryyyyyrsrrryyyyy"/>
-    <phase duration="61" state="GgGgGGGGGGrrrrrrrrrrrrrrrrrrssrrrsrrrr"/>
-    <phase duration="4" state="yyyyyyyyyyrrrrsrrrrrrrrrrrrrrsrrrsrrrs"/>
   </tlLogic>
   <tlLogic id="cluster_11800010674_12588680133_172682934_2434370559_#1more" type="static" programID="estimated" offset="143">
     <phase duration="74" state="srrrrrrGGGGgsrrGGGg"/>
@@ -428,18 +425,18 @@
     <phase duration="38" state="rrrGGgrrrrGGGg"/>
     <phase duration="4" state="rrryyysrrryyyy"/>
   </tlLogic>
-  <tlLogic id="cluster_172423456_2575896616_664322795" type="static" programID="estimated" offset="0">
-    <phase duration="80" state="GGgrrGGgrrrr"/>
+  <tlLogic id="cluster_172423456_2575896616_664322795" type="static" programID="estimated" offset="108">
+    <phase duration="110" state="GGgrrGGgrrrr"/>
     <phase duration="4" state="yyyrryyysrrr"/>
     <phase duration="14" state="rrrGgrrrGGgg"/>
     <phase duration="4" state="rrrGyrrrGGgg"/>
     <phase duration="14" state="rrrGrrrrGGGG"/>
     <phase duration="4" state="rrryrrrryyyy"/>
   </tlLogic>
-  <tlLogic id="cluster_2091587331_666934382" type="static" programID="estimated" offset="0">
-    <phase duration="76" state="ssrrGGGgsrrrGGGg"/>
+  <tlLogic id="cluster_2091587331_666934382" type="static" programID="estimated" offset="108">
+    <phase duration="101" state="ssrrGGGgsrrrGGGg"/>
     <phase duration="4" state="ssrryyygsrrryyyg"/>
-    <phase duration="18" state="ssrrrrrGsrrrrrrG"/>
+    <phase duration="23" state="ssrrrrrGsrrrrrrG"/>
     <phase duration="4" state="ssrrrrrysrrrsrry"/>
     <phase duration="14" state="GGGgrrrrGGggsrrr"/>
     <phase duration="4" state="yyyyrrrryyyysrrr"/>
@@ -506,12 +503,12 @@
     <phase duration="17" state="GrrrrrrrGGG"/>
     <phase duration="4" state="Grrrrrrryyy"/>
   </tlLogic>
-  <tlLogic id="cluster_4614417298_4614417299" type="static" programID="estimated" offset="0">
-    <phase duration="37" state="rrrGGgrrrrGGg"/>
+  <tlLogic id="cluster_4614417298_4614417299" type="static" programID="estimated" offset="138">
+    <phase duration="47" state="rrrGGgrrrrGGg"/>
     <phase duration="3" state="srryyysrrryyy"/>
-    <phase duration="37" state="GGgrrrGGGgrrr"/>
+    <phase duration="47" state="GGgrrrGGGgrrr"/>
     <phase duration="3" state="yyyrrrGGGgsrr"/>
-    <phase duration="37" state="rrrrrrGGGGsrr"/>
+    <phase duration="47" state="rrrrrrGGGGsrr"/>
     <phase duration="3" state="srrsrryyyysrr"/>
   </tlLogic>
   <tlLogic id="joinedS_2103349249_485359384_cluster_2818419609_3205388415_3205388416_485359389_#1more" type="static" programID="estimated" offset="97">
