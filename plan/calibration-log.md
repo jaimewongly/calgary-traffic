@@ -93,3 +93,10 @@ wave40 (3 seeds, 23% / 49%) scores **18 pass, 46 fail**:
 - The real hour is flat (PHF 0.95+); the sim's pulses.
 - The Macleod corridor runs at 12–14 km/h (LOS F).
 - Seed stability passes.
+
+### Acting on the independent review (Dec 23, branch `review`, `plan/independent-review.md`)
+
+- **Finding 1, a real bug (round 8):** ramps ranked as freeways, so at every Glenmore ramp signal Macleod and Blackfoot were the "side street" and their through traffic was capped at 350/lane. Secondary arterials crossing Macleod were capped the same way. Fixed (3289b3d): the main road is the biggest non-ramp road, and only tertiary and smaller roads get the side-street cap. Demand rebuilt with free-flow routing (no `--tt-from`, per finding 7). **On paper, planned flows now match 78% of targets within GEH 5 (was 64%)**; Macleod SB is planned exactly at its counts.
+- **Finding 5, target feasibility:** new `scripts/feasibility.py`. 12 of 73 targets couldn't fit the modelled road or the next signal's green. One was a 68 m OSM pinch on Blackfoot NB at 46 Ave (3 → 2 → 3 lanes, one through lane). The pinch rule now reaches 100 m, and the rightmost lane on a widened piece is shared right/through. 81 pinches widened; 11 targets still can't fit.
+- **Finding 3, scoring in gridlock:** stopped the overnight sweep, since it was measuring noise in gridlock with buggy demand. Running the demand-scale ladder (0.6–1.0, rerouting off) to separate wrong routes from missing capacity.
+- **Findings 2, 6, 7** (thinning collapse, arbitrary left-turn volumes, feedback loops) are with the demand helper, with CalTRACS turning counts as turn constraints.

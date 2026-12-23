@@ -230,7 +230,7 @@ def lane_patch(net) -> dict[str, int]:
                     and o.getLaneNumber() < e.getLaneNumber() and o.getType() == e.getType()):
                 widen[o.getID()] = max(widen.get(o.getID(), 0), e.getLaneNumber())
 
-    # Pinches: a short stretch (<= 60 m, one or more pieces) narrower than the
+    # Pinches: a short stretch (<= 100 m, one or more pieces) narrower than the
     # road on both sides, e.g. 42 Ave SE going 2 -> 1 -> 2 lanes for 27 m at a
     # signal. Widen the stretch to the narrower of its neighbours.
     def straight_next(x):
@@ -247,7 +247,7 @@ def lane_patch(net) -> dict[str, int]:
         if not ups or max(u.getLaneNumber() for u in ups) <= e.getLaneNumber():
             continue
         chain, x, total = [], e, 0.0
-        while x is not None and x.getLaneNumber() == e.getLaneNumber() and total + x.getLength() <= 60:
+        while x is not None and x.getLaneNumber() == e.getLaneNumber() and total + x.getLength() <= 100:   # 100 m: Blackfoot NB at 46 Ave is 68 m
             chain.append(x); total += x.getLength(); x = straight_next(x)
         if chain and x is not None and x.getLaneNumber() > e.getLaneNumber():
             n = min(max(u.getLaneNumber() for u in ups), x.getLaneNumber())
@@ -273,7 +273,10 @@ def lane_connections(net, widen: dict[str, int]) -> str:
             by_dir.setdefault(cs[0].getDirection().lower(), []).append(o)
             out.append(f'  <delete from="{d_id}" to="{o.getID()}"/>')
         rights, lefts, straights = by_dir.get("r", []), by_dir.get("l", []), by_dir.get("s", [])
-        lo = 1 if rights and n > 1 else 0
+        # Rightmost lane turns right and also goes straight (shared right/through,
+        # the usual layout); a right-only lane left Blackfoot NB at 46 Ave with
+        # one through lane out of three.
+        lo = 0
         hi = n - 1 if lefts and n - lo > 1 else n          # exclusive
         for o in rights:
             out.append(f'  <connection from="{d_id}" to="{o.getID()}" fromLane="0" toLane="0"/>')
