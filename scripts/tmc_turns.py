@@ -24,6 +24,31 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / "sim" / "macleod"
 TMC = ROOT / "data" / "raw" / "tmc.json"
+
+# Count audit (review 7, plan/count-audit.md appendix): 14 turning counts to drop
+# (COVID, long-weekend Fridays, construction, an incident, a closed leg). The
+# 2015 Glenmore & Blackfoot count is kept for shares only (no newer one exists).
+EXCLUDE = {
+    ("39 AV SE & MACLEOD TR S", "2024-08-02"), ("58 AV SW & ELBOW DR SW", "2019-06-28"),
+    ("ELBOW DR SW & SIFTON BV SW", "2026-09-04"), ("69 AV SW & ELBOW DR SW", "2018-06-19"),
+    ("ELBOW DR SW & MADISON AV SW", "2026-06-25"), ("51 AV SW & ELBOW DR SW", "2021-03-16"),
+    ("HERITAGE MEADOWS WY SE", "2018-07-23"), ("58 AV SE & 9 ST SE", "2021-03-16"),
+    ("39 AV SE & MANCHESTER RD SE", "2025-08-29"), ("4A ST SW & 50 AV SW", "2021-03-16"),
+    ("WILLOW PARK DR SE & WILLOWBURN", "2020-11-04"), ("1A ST SW & 55 AV SW", "2026-06-29"),
+    ("46 AV SW & STANLEY RD SW", "2025-10-10"),
+}
+SHARES_ONLY = {("GLENMORE TR SE & BLACKFOOT TR SE", "2015-08-12")}
+
+
+def excluded(loc: dict, shares_ok: bool = False) -> bool:
+    name, date = loc["name"].upper(), loc["date"][:10]
+    keys = EXCLUDE if shares_ok else EXCLUDE | SHARES_ONLY
+    return any(name.startswith(n) and date == d for n, d in keys)
+
+
+def load_locs(shares_ok: bool = False) -> list[dict]:
+    locs = json.loads(TMC.read_text(encoding="utf-8")) if TMC.exists() else []
+    return [l for l in locs if not excluded(l, shares_ok)]
 MATCH_M = 45          # junction cluster: nodes this close to the count point
 MAX_GAP = 3           # edges allowed inside the cluster between approach and exit
 LEGS = ("north", "east", "south", "west")
@@ -136,7 +161,7 @@ def hour_counts(loc: dict, h: int) -> dict | None:
 def turn_targets(net, hours=(15, 16, 17), min_total: int = 100, verbose: bool = False,
                  moves=("left", "straight", "right")) -> tuple[dict, list]:
     """{hour: {(from, to): count}} and a per-location report."""
-    locs = json.loads(TMC.read_text(encoding="utf-8")) if TMC.exists() else []
+    locs = load_locs()
     out: dict[int, dict] = {h: {} for h in hours}
     report = []
     for loc in locs:
@@ -165,7 +190,7 @@ def turn_targets(net, hours=(15, 16, 17), min_total: int = 100, verbose: bool = 
 def turn_ratios(net, hours=(15, 16, 17)) -> dict:
     """{hour: {(from, to): share of the approach}} for every matched movement whose
     approach has all its counted movements matched (so the shares are honest)."""
-    locs = json.loads(TMC.read_text(encoding="utf-8")) if TMC.exists() else []
+    locs = load_locs(shares_ok=True)
     out: dict[int, dict] = {h: {} for h in hours}
     for loc in locs:
         if sum(loc["h16"].values()) < 100:
@@ -206,7 +231,7 @@ def straight_shares(net, demand_flows: list, roads=("MACLEOD", "BLACKFOOT", "HER
                     hour: int = 16) -> list[dict]:
     """Planned vs counted straight-on share of each approach along the main roads
     (review 4's replacement for the through-share gate). demand_flows: [(cars, edges)]."""
-    locs = json.loads(TMC.read_text(encoding="utf-8")) if TMC.exists() else []
+    locs = load_locs(shares_ok=True)
     rows = []
     for loc in locs:
         if not any(r in loc["name"].upper() for r in roads):
@@ -241,7 +266,7 @@ def direction_splits(net, sites: list[dict], hour: int = 16, max_m: float = 900)
     """{section: {dir: share of the two-way flow}} from the turning counts on either
     side of each section (review 4, finding 1): the counted approach flow at the
     next counted junction downstream and the departing flow at the one upstream."""
-    locs = [l for l in (json.loads(TMC.read_text(encoding="utf-8")) if TMC.exists() else []) if l.get("h16")]
+    locs = [l for l in load_locs(shares_ok=True) if l.get("h16")]
     for l in locs:
         l["_xy"] = net.convertLonLat2XY(l["lon"], l["lat"])
         h = l["h16"]

@@ -267,7 +267,33 @@ def apply_tmc_splits(net, sites: list[dict]) -> int:
         for s in ss:
             s["source"] = f"two-way total from the daily count; direction split {splits[sec][s['dir']]:.0%} from CalTRACS turning counts"
             n += 1
+    # Count audit (review 7) fixes 3 and 6: 4-5 pm targets from the turning counts at
+    # the MACLEOD16/17 target edges; Glenmore 53/47 eastbound at the same two-way
+    # level; GLENMORE8 at its 2022-24 mean (137,000, not 2024's 146,000).
+    # Other hours scale with the 4-5 pm change.
+    k16 = lambda s: 16 if 16 in s["hourly"] else "16"
+    new: dict[int, int] = {}
+    for s in sites:
+        if (s["section"], s["dir"]) in AUDIT_16:
+            new[id(s)] = AUDIT_16[(s["section"], s["dir"])]
+        elif s["section"].startswith("GLENMORE") and len(by_sec[s["section"]]) == 2:
+            two_way = sum(x["hourly"][k16(x)] for x in by_sec[s["section"]])
+            if s["section"] == "GLENMORE8":
+                two_way *= 137 / 146
+            new[id(s)] = round(two_way * (0.53 if s["dir"] == "A" else 0.47))
+    for s in sites:
+        if id(s) not in new or not s["hourly"][k16(s)]:
+            continue
+        k = new[id(s)] / s["hourly"][k16(s)]
+        for h in s["hourly"]:
+            s["hourly"][h] = round(s["hourly"][h] * k)
+        s["source"] += "; 4-5 pm level from the count audit"
+        n += 1
     return n
+
+
+AUDIT_16 = {("MACLEOD16", "N"): 1510, ("MACLEOD16", "S"): 2290,
+            ("MACLEOD17", "N"): 1900, ("MACLEOD17", "S"): 2580}
 
 
 def write_targets(sites: list[dict], extra: list[tuple[str, dict]] = ()) -> Path:
