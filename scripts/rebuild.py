@@ -86,6 +86,7 @@ def run(args: list[str], what: str) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--update-lock", action="store_true", help="write the current hashes to the lock")
+    ap.add_argument("--allow-loops", action="store_true", help="report signal-loop nodes but do not stop (known stubs)")
     ap.add_argument("--max-repair", type=float, default=0.25,
                     help="stop if duarouter --repair changes more than this share of routes (default 0.25)")
     a = ap.parse_args()
@@ -110,6 +111,27 @@ def main() -> None:
     if bad:
         stop("build_network.py reported problems:\n" + "\n".join(bad))
 
+    # Review 20: a node whose only neighbour is one signal, reached by pieces under 5 m,
+    # is part of the signal that a join missed (75 Ave: 11800010708). Cars leave the
+    # signal and re-enter it through extra stop lines.
+    import sumolib as _sl
+    _net = _sl.net.readNet(str(SIM / "macleod.net.xml"))
+    KNOWN_LOOPS = {"12202869616"}   # 58 Ave & 1A St stub (review 20): known, carries no cars
+    loops = []
+    for nd in _net.getNodes():
+        if nd.getID() in KNOWN_LOOPS:
+            continue
+        if nd.getType() in ("traffic_light", "traffic_light_right_on_red", "dead_end"):
+            continue
+        eds = nd.getIncoming() + nd.getOutgoing()
+        if not eds or any(e.getLength() >= 5.0 for e in eds):
+            continue
+        nbrs = {(e.getFromNode() if e.getToNode() is nd else e.getToNode()).getID() for e in eds}
+        if len(nbrs) == 1 and _net.getNode(next(iter(nbrs))).getType().startswith("traffic_light"):
+            loops.append(f"{nd.getID()} (next to signal {next(iter(nbrs))})")
+    if loops and not a.allow_loops:
+        stop("nodes reached only by stubs under 5 m from one signal; add them to that signal's join:\n   "
+             + "\n   ".join(loops))
     print("3. demand: re-route onto this network")
     out = SIM / "demand.rou.xml"
     # Edges the new network no longer has (absorbed by a junction join) are dropped from the
@@ -119,14 +141,22 @@ def main() -> None:
     src_txt = DEMAND_SRC.read_text(encoding="utf-8")
     gone = collections.Counter()
 
+    ends_gone = collections.Counter()
+
     def _keep(m):
         edges = m.group(1).split()
         kept = [e for e in edges if e in known]
+        for e in (edges[0], edges[-1]):
+            if e not in known:
+                ends_gone[e] += 1
         for e in edges:
             if e not in known:
                 gone[e] += 1
         return f'edges="{" ".join(kept)}"'
     src_txt = _re.sub(r'edges="([^"]*)"', _keep, src_txt)
+    if ends_gone:
+        stop("a route's first or last edge is gone from the network (trips would change where they start or end): "
+             + ", ".join(f"{e} ({n})" for e, n in ends_gone.most_common(8)))
     src = SIM / "demand_src_clean.rou.xml"
     src.write_text(src_txt, encoding="utf-8")
     if gone:

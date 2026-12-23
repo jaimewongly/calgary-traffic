@@ -137,7 +137,13 @@ FORCED_JOINS = [
     # Macleod signal; red queues stood across it and side-street cars drove through them.
     # Review 19: 13151619503 sits 1.8 m from 172682787; leaving it out made 75 Ave loop
     # out and back in through two stop lines, and MACLEOD15 S fell from 2,728 to 1,592.
-    "172682787 13151619503 13151607091 13151607092",                                   # Macleod & 75 Ave SW
+    # r20/r21: the four-node versions of this join cut Macleod SB at 75 Ave by 7-8 points
+    # a seed (MACLEOD15 S 2,728 -> 1,299 cars/h).
+    # "172682787 13151619503 13151607091 13151607092",                                 # Macleod & 75 Ave SW
+    # Review 20: the real cause was a fifth node, the signalled crosswalk 11800010708 between
+    # 13151619503 and 13151607092; without it four 0.2 m pieces left and re-entered the signal.
+    # (100 s of green is ~3,600 cars/h against 2,885 counted, so the green cut was not the cause.)
+    "172682787 13151619503 11800010708 13151607091 13151607092",                       # Macleod & 75 Ave SW
 ]
 
 
