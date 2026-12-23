@@ -850,3 +850,11 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
 - **Target:** wrong-lane teleports in seed 1 fell from 43 to 17. Elbow N waiting fell from 1,309 to 969, and the 2.4 m link `39596528#0` from 251 to 0.
 - **The catch:** not-inserted rose from 1,856 to 2,096. The Glenmore east entrance `217100822` went from 0 to 717 waiting, because "best" puts every car on one lane, as the review warned for freeway entries.
 - **r25:** "best" except where a route starts on a motorway or trunk edge (77,341 best, 38,130 free).
+
+### r25: `departLane="best"` except where a route starts on a motorway or trunk edge — adopted, Dec 23
+
+- **r25_bestlocal against r25_base:** 63% (62–64) against 59%, GEH<10 77% against 74%, not-inserted 1,405 against 1,856, stuck 109 against 163, every seed 45 against 42/73, mean GEH 7.17 against 7.74.
+- **Per seed** +4, +5, +1, +5 and +4 (mean +4.1): **better** by the rule.
+- Wrong-lane teleports in seed 1: 43 → 21. Collisions 17–24 per run.
+- `best_lanes()` lives in `rebuild.py`, and `build_demand.py` uses the same function. The rebuilt demand matches the tested file, apart from SUMO's dated header.
+- **Headline: 63% GEH<5.**
