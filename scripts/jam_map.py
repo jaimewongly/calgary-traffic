@@ -63,6 +63,7 @@ METRICS = {  # (attribute, class edges low->high badness, labels)
 LABELS = [  # (match on edge name, label text)
     ("Macleod Trail", "Macleod Tr"), ("Blackfoot Trail", "Blackfoot Tr"), ("Glenmore Trail", "Glenmore Tr"),
     ("Heritage Drive", "Heritage Dr"), ("42 Avenue", "42 Ave"), ("58 Avenue", "58 Ave"),
+    ("Elbow Drive", "Elbow Dr"),
 ]
 
 
@@ -192,12 +193,59 @@ def badness(val: float, metric: str) -> int:
     return [GOOD, FAIR, POOR, BAD].index(colour_for(val, metric))
 
 
+BASEMAP_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
+BASEMAP_CREDIT = "Background map: Esri, HERE, Garmin, © OpenStreetMap contributors."
+BASEMAP_ALPHA = 0.32
+
+
+def basemap(net, z: int = 14):
+    """A faint grey street map behind the model's roads (Jaime: you couldn't see the
+    surrounding roads). Esri World Street Map tiles for the network's box, stitched,
+    turned grey so it never competes with the jam colours, cached under runs/.
+    Returns (image array, extent in network x/y) or None when offline."""
+    import io
+    import math as _m
+    import numpy as np
+    from PIL import Image as _I
+    cache = SIM / "runs" / f"basemap_z{z}.png"
+    (x0, y0), (x1, y1) = net.getBBoxXY()
+    pad = 600
+    lo0, la0 = net.convertXY2LonLat(x0 - pad, y0 - pad)
+    lo1, la1 = net.convertXY2LonLat(x1 + pad, y1 + pad)
+    n = 2 ** z
+    tx = lambda lon: (lon + 180) / 360 * n
+    ty = lambda lat: (1 - _m.log(_m.tan(_m.radians(lat)) + 1 / _m.cos(_m.radians(lat))) / _m.pi) / 2 * n
+    X0, X1 = int(tx(lo0)), int(tx(lo1))
+    Y0, Y1 = int(ty(la1)), int(ty(la0))
+    if not cache.exists():
+        try:
+            import requests
+            mosaic = _I.new("RGB", ((X1 - X0 + 1) * 256, (Y1 - Y0 + 1) * 256), "white")
+            for X in range(X0, X1 + 1):
+                for Y in range(Y0, Y1 + 1):
+                    r = requests.get(BASEMAP_URL.format(z=z, x=X, y=Y), timeout=20,
+                                     headers={"User-Agent": "calgary-traffic jam map"})
+                    r.raise_for_status()
+                    mosaic.paste(_I.open(io.BytesIO(r.content)).convert("RGB"), ((X - X0) * 256, (Y - Y0) * 256))
+            mosaic.convert("L").save(cache)
+        except Exception as ex:   # no network: draw without it
+            print(f"  (no background map: {ex})")
+            return None
+    img = np.asarray(_I.open(cache).convert("L"))
+    lon = lambda X: X / n * 360 - 180
+    lat = lambda Y: _m.degrees(_m.atan(_m.sinh(_m.pi * (1 - 2 * Y / n))))
+    ax0, ay1 = net.convertLonLat2XY(lon(X0), lat(Y0))
+    ax1, ay0 = net.convertLonLat2XY(lon(X1 + 1), lat(Y1 + 1))
+    return img, (ax0, ax1, ay0, ay1)
+
+
 class Map:
     def __init__(self, net_path: Path):
         print(f"reading {net_path}")
         self.net = sumolib.net.readNet(str(net_path))
         self.edges = {e.getID(): e for e in self.net.getEdges()}
         self.bg = [e.getShape() for e in self.net.getEdges() if e.allows("passenger")]
+        self.basemap = basemap(self.net)
         (x0, y0), (x1, y1) = self.net.getBBoxXY()
         self.box = (x0, x1, y0, y1)
         self.labels = []
@@ -294,6 +342,10 @@ class Map:
         starved = starved or set()
         thin = []
         ax.set_facecolor(BG)
+        if self.basemap is not None:
+            img, ext = self.basemap
+            ax.imshow(img, extent=ext, cmap="gray", vmin=0, vmax=255, alpha=BASEMAP_ALPHA, zorder=0.5,
+                      interpolation="bilinear", origin="upper")
         ax.add_collection(LineCollection(self.bg, colors=STREET, linewidths=0.5 * lw_scale, zorder=1))
         segs = [[], [], [], []]
         widths = [[], [], [], []]
@@ -534,6 +586,7 @@ def main() -> None:
         headline = (f"At {clock(end_t)}, {s['waiting']:,} of {s['inserted'] + s['waiting']:,} cars were still waiting "
                     f"to get onto the map." if "waiting" in s else "")
         footer = NO_DIAG + " " + FOOTER
+    footer += " " + BASEMAP_CREDIT
     lifts = rr.moved_on()
     if lifts:
         print(f"{len(lifts)} cars moved on after standing too long (sumo.log; stats.xml says {rr.stats.get('teleports')})")

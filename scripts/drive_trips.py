@@ -342,6 +342,9 @@ PAGE = r"""<!DOCTYPE html>
     .sheet { left:16px; right:auto; bottom:16px; width:420px; border-radius:20px; max-height:calc(100vh - 110px); }
     .top { right:auto; width:420px; }
   }
+  .road-label span { display:inline-block; transform:translate(-50%,-50%); white-space:nowrap; font-weight:800;
+    font-size:15px; letter-spacing:.02em; color:var(--ink); padding:2px 8px; border-radius:8px;
+    background:color-mix(in srgb, var(--sheet) 82%, transparent); box-shadow:0 1px 3px rgba(0,0,0,.18); }
 </style>
 </head>
 <body>
@@ -365,6 +368,7 @@ PAGE = r"""<!DOCTYPE html>
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
 const TRIPS = __DATA__;
+const ROADS = __ROADS__;
 const END = "__END__";
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -373,21 +377,30 @@ const END = "__END__";
   document.documentElement.dataset.theme = theme;
   const map = L.map("map", { zoomControl: false, minZoom: 11, maxZoom: 18 });
   L.control.zoom({ position: "topright" }).addTo(map);
+  // A real street map underneath (Jaime: "the road overlaid on the map so you can quickly see, oh, they did take this").
+  // Esri World Street Map: every street with its name, no key, and it loads from a file opened on a phone.
+  // Dark mode keeps the dark grey canvas with its street-name layer.
   const tiles = {
-    light: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-    dark: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-    lightLabels: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-    darkLabels: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+    light: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"],
+    dark: ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+           "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"],
   };
-  const attrib = 'Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · SUMO simulation';
+  const attrib = 'Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · SUMO simulation';
   map.createPane("labels"); map.getPane("labels").style.zIndex = 450; map.getPane("labels").style.pointerEvents = "none";
-  let base, labels;
+  map.createPane("basemapLabels"); map.getPane("basemapLabels").style.zIndex = 250; map.getPane("basemapLabels").style.pointerEvents = "none";
+  let base = [];
   function setTiles() {
-    if (base) { map.removeLayer(base); map.removeLayer(labels); }
-    base = L.tileLayer(tiles[theme], { attribution: attrib, maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
-    labels = L.tileLayer(tiles[theme + "Labels"], { pane: "labels", maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
+    base.forEach((l) => map.removeLayer(l));
+    base = tiles[theme].map((u, i) => L.tileLayer(u, { attribution: i ? "" : attrib, maxZoom: 19, maxNativeZoom: 18,
+      pane: i ? "basemapLabels" : "tilePane", opacity: theme === "light" ? 0.85 : 1 }).addTo(map));
   }
   setTiles();
+  // Big labels for the main roads, so the page reads at a glance
+  const roadLabels = L.featureGroup().addTo(map);
+  map.createPane("roadLabels"); map.getPane("roadLabels").style.zIndex = 350; map.getPane("roadLabels").style.pointerEvents = "none";
+  ROADS.forEach((r) => L.marker([r[1], r[2]], { pane: "roadLabels", interactive: false,
+    icon: L.divIcon({ className: "road-label", html: "<span>" + r[0] + "</span>", iconSize: null }) }).addTo(roadLabels));
+  map.on("zoomend", () => { const z = map.getZoom(); roadLabels.eachLayer((m) => { const el = m.getElement(); if (el) el.style.display = z >= 12 && z <= 16 ? "" : "none"; }); });
   const all = L.featureGroup().addTo(map), sel = L.featureGroup().addTo(map);
   const mm = (s) => Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
   let current = -1;
@@ -516,6 +529,31 @@ def fcd_share(meta: dict) -> float:
         except (IndexError, ValueError):
             pass
     return 0.02
+
+
+# name in the network -> (label, where along the road, 0 = south/west end); spread so labels don't collide
+MAIN_ROADS = {"Macleod Trail": ("Macleod Tr", 0.2), "Blackfoot Trail": ("Blackfoot Tr", 0.45),
+              "Glenmore Trail": ("Glenmore Tr", 0.12), "Elbow Drive": ("Elbow Dr", 0.75),
+              "Heritage Drive": ("Heritage Dr", 0.85)}
+
+
+def road_labels(net) -> list:
+    """One big label per main road, at its chosen point along it."""
+    out = []
+    for full, (short, f) in MAIN_ROADS.items():
+        pts = []
+        for e in net.getEdges():
+            if e.getFunction() != "internal" and e.getName().startswith(full):
+                sh = e.getShape(); x, y = sh[len(sh) // 2]
+                lon, lat = net.convertXY2LonLat(x, y)
+                pts.append((lat, lon))
+        if not pts:
+            continue
+        ns = (max(p[0] for p in pts) - min(p[0] for p in pts)) > (max(p[1] for p in pts) - min(p[1] for p in pts)) * 0.7
+        pts.sort(key=lambda p: p[0] if ns else p[1])
+        lat, lon = pts[int(f * (len(pts) - 1))]
+        out.append([short, round(lat, 6), round(lon, 6)])
+    return out
 
 
 def main() -> None:
@@ -647,6 +685,7 @@ def main() -> None:
     html = (PAGE.replace("__RUN__", run.name).replace("__N__", str(len(out)))
             .replace("__WINDOW__", f"{clock(begin)}–{clock(end)} pm").replace("__NOTE__", note)
             .replace("__HEAD__", head).replace("__FOOTER__", footer).replace("__END__", END)
+            .replace("__ROADS__", json.dumps(road_labels(net), separators=(",", ":")))
             .replace("__DATA__", json.dumps(out, separators=(",", ":"))))
     runs = run.parent.parent if run.parent.name == "exp" else run.parent
     dest = a.out or runs / f"trips_{run.name}.html"

@@ -714,3 +714,6 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
     - stops are red dots;
     - new cards for the unluckiest trip and for one car still waiting.
   - Made from `r17_len_s1`.
+- **Street maps behind the pictures (Jaime, Dec 23):** "you can't see the surrounding roads anymore."
+  - **Drive-it page:** the basemap is now Esri World Street Map, with every street named and no key, so it loads even when the file is opened on a phone. The page also has big labels for Macleod, Blackfoot, Glenmore, Elbow and Heritage, drawn under the trip lines. CARTO was tried first and dropped: its tiles now show an "API key required" watermark.
+  - **Jam map:** a faint grey copy of the same street map sits behind the roads. It's cached in `runs/basemap_z14.png`, and the image is drawn without it when offline. Elbow Dr has a label, and the footer credits the map.
