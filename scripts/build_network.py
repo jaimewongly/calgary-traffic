@@ -265,6 +265,27 @@ AERIAL_LANES = {
     "495775866":    "s|s|s|l",
 }
 
+# Review 9 (second aerial pass), high-confidence items.
+AERIAL_LANES.update({
+    # 42 Ave WB into Macleod: 3 lanes for ~115 m (count site 42AVS2B)
+    "127619001#0": "rs|s|ls", "127619001#1": "s|s|ls", "127619001#2": "rs|s|s",
+    # Macleod SB at Southland: kerb lane >=215 m, left bay ~150 m
+    "1443991191#6_s": "rs|s|s|s|s", "1425971199#1": "rs|s|s|s|s", "1425971199#2": "s|s|s|s|s",
+    # Blackfoot SB south of Manhattan: 3 lanes mid-block, kerb lane the last 100 m, no median bay
+    "460544407#0": "s|s|s", "460544407#0_s": "rs|s|s|sl",
+    # Blackfoot NB at 42 Ave: no pinch to 3 where the road is 6 wide
+    "465134762": "s|s|s|s|s|s", "465134761": "s|s|s|s|s|s", "453229256": "s|s|s|s|s|s",
+    # count-site lane counts
+    "-201498655#0": "rs|ls", "464855635#1": "rs|s|s|l", "232815437#3": "rs|s",
+    # Blackfoot SB left to 42 Ave: one lane
+    "453229265#0": "l",
+})
+# Split a piece of road this many metres from its downstream end; the new
+# downstream piece gets the second id (review 9: bays shorter than the piece).
+AERIAL_SPLITS = {"1443991191#6": (110, "1443991191#6_s"), "460544407#0": (100, "460544407#0_s")}
+# Lane count only; wiring comes from AERIAL_CONS (both moves are "straight").
+AERIAL_NUMLANES = {"200876378#1-AddedOffRampEdge": 4}
+
 # Explicit lane-to-lane wiring that goes with AERIAL_LANES: (from, to,
 # [(fromLane, toLane), ...]). Replaces every connection from -> to.
 AERIAL_CONS = [
@@ -274,13 +295,36 @@ AERIAL_CONS = [
     ("251569763-AddedOffRampEdge", "460544424#0", [(1, 0), (2, 1), (3, 2)]),
     ("-1558039028#0", "-202727239", [(0, 0), (1, 1)]),                # 71 Ave WB; lane 1 keeps the frontage road
     ("495775864", "495775866", [(0, 0), (1, 1), (2, 2), (3, 3), (4, 3)]),  # Blackfoot SB: ramp merge lane ends at the bar
+    ("200876378#1-AddedOffRampEdge", "453229260", [(0, 0), (1, 1), (2, 2)]),  # Blackfoot SB at 42 Ave, s|s|s|L
+    ("200876378#1-AddedOffRampEdge", "453229265#0", [(3, 0)]),
 ]
 
 
 def aerial_lanes() -> None:
-    """Pass 5: apply AERIAL_LANES (lane counts and per-lane moves)."""
+    """Pass 5: apply AERIAL_SPLITS, then AERIAL_LANES (lane counts and per-lane moves)."""
+    netconvert_bin = str(Path(sumo.SUMO_HOME) / "bin" / "netconvert")
     net = sumolib.net.readNet(str(NET))
+    sp = [f'  <edge id="{eid}"><split pos="{net.getEdge(eid).getLength() - m:.1f}" idBefore="{eid}" idAfter="{new}"/></edge>'
+          for eid, (m, new) in AERIAL_SPLITS.items() if net.hasEdge(eid) and net.getEdge(eid).getLength() > m + 10]
+    if sp:
+        sf = OUT / "aerial_split.edg.xml"
+        sf.write_text("<edges>\n" + "\n".join(sp) + "\n</edges>\n", encoding="utf-8")
+        tmp = NET.with_suffix(".presplit.xml")
+        NET.replace(tmp)
+        with open(OUT / "netconvert_pass5split.log", "w", encoding="utf-8") as log:
+            r = subprocess.run([netconvert_bin, "--sumo-net-file", str(tmp), "--edge-files", str(sf),
+                                "--output-file", str(NET), "--output.street-names", "true",
+                                "--no-turnarounds.except-deadend"], stdout=log, stderr=subprocess.STDOUT)
+        if r.returncode != 0:
+            tmp.replace(NET)
+            print("  ! aerial splits failed; see netconvert_pass5split.log")
+        else:
+            tmp.unlink()
+        net = sumolib.net.readNet(str(NET))
     edges, cons = [], []
+    for eid, n in AERIAL_NUMLANES.items():
+        if net.hasEdge(eid) and net.getEdge(eid).getLaneNumber() != n:
+            edges.append(f'  <edge id="{eid}" numLanes="{n}"/>')
     for eid, spec in AERIAL_LANES.items():
         if not net.hasEdge(eid):
             print(f"  ! aerial lane fix: {eid} not in the network")
@@ -294,8 +338,10 @@ def aerial_lanes() -> None:
         for o, cs in e.getOutgoing().items():
             d = cs[0].getDirection()
             d = {"L": "l", "R": "r"}.get(d, d)
-            if d in "lrs":
-                targets[o.getID()] = (d, o.getLaneNumber())
+            if d in "lrs":   # the target's lane count after this pass, if it is widened too
+                m_new = len(AERIAL_LANES[o.getID()].split("|")) if o.getID() in AERIAL_LANES else \
+                    AERIAL_NUMLANES.get(o.getID(), o.getLaneNumber())
+                targets[o.getID()] = (d, m_new)
         avail = {d for d, _ in targets.values()}
         for i, ls in enumerate(lanes):       # a lane whose moves don't exist here goes straight
             if not (ls & avail):

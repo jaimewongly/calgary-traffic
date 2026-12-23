@@ -32,3 +32,5 @@ sim/**/aerial.*.xml
 sim/**/netconvert_pass5.log
 continuity.con.xml
 netconvert_pass6.log
+aerial_split.edg.xml
+netconvert_pass5split.log
