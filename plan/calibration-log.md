@@ -363,3 +363,72 @@ Each item was re-checked on the current network, which includes review 8; all si
 - **odtp is now the better method on both target sets**, and is closest to the gridlock gate.
 - **Lower rerouting cuts local veh-km but wrecks the score.** That confirms review 10: the fix is the cost rule.
 - **Next:** n8 (75c3a22 + ecf167b) with departLane free, the new rerouting rule and the 1-lane ramp cap. Any 1-lane ramp over 1,450/h becomes a 1,400/h routeSampler target; crop-cut exits are exempt.
+
+### Demand helper (Dec 23, branch `demand-uncounted`): uncounted flows, CalTRACS turning counts, demand gates
+
+**Data.** data.calgary.ca has no turning-movement or ramp counts. CalTRACS (trafficcounts.calgary.ca, public) has them: `scripts/fetch_tmc.py` stores the newest weekday study from 2015 on at each of 315 locations, 190 with 4–5 pm, in `data/raw/tmc.json`. `scripts/tmc_turns.py` matches them to the network.
+- Matcher: heading check; 3–4 pm filled as 4–5 pm × 0.92; 13 audit-excluded counts dropped, plus the 2015 Glenmore & Blackfoot count kept for shares only; right-turn slips at Blackfoot & 58 Ave and Manhattan.
+- The matcher also makes turn ratios, direction splits and straight-on shares.
+
+**Uncounted flows.**
+- Macleod lefts planned at 2–4× the counts. Counted lefts are 0–16%, mostly about 5%. Main's demand has e.g. Southland NB 37% vs 16% and 99 Ave SB 9% vs 2%.
+- Glenmore EB ramps are fed by too many Fairview/Fairmount interior trips.
+- Backlog: 37% of not-inserted cars are at Glenmore WB east (real, counted demand, blocked downstream). About 25% are entrance artefacts: the 58 Ave SE 27 m stub, Blackfoot SB (now 3 lanes), Horton Rd and 7 St SW.
+
+**Targets** (`build_demand.py`, on by default; `--no-tmc-split` gives main's):
+- direction splits from the turning counts, at 52–62 sites, keeping two-way levels;
+- count-audit fixes 3 and 6 (MACLEOD16/17 overrides, Glenmore 53/47 EB, GLENMORE8 at its 2022–24 mean);
+- FAIRMOUNT1 aliased to Centre St, which gives 75 sites.
+
+**Demand.**
+- `--od-pool`: through, in, out and local OD with gravity decay and several routes per OD.
+- `--entrance-targets`: each main entrance gets its downstream count.
+- `--two-pass`: through candidates are sampled first, then the rest against the residual.
+- Gates are printed and written to `demand_gates.json`. The through-share gate is replaced by straight-on share within 5 points at main-road approaches (gate 80%).
+
+**3-seed, 2 h, scored 4–5 pm, network f72f806, timings estimated per demand:**
+
+| demand | GEH<5 main targets | GEH<5 audited targets | GEH<10 (main / audited) | stuck | not in | entrances ok | straight ±5 | local starts (pool) | Y≥0.9 | 1-lane ramps >1,500 | local veh-km planned / simulated |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ctrl (main method) | 38% (36–40) | 21% (19–23) | 62 / 53 | 636 | 2,217 | 4/12 | 39% | 58% (32%) | 15 | 1 | 11% / 20% |
+| odtp (OD pool, entrance targets, two-pass, thinning) | 28% (26–30) | 29% (27–32) | 49 / 62 | 275 | 2,810 | 9/12 | 42% | 37% (32%) | 17 | 3 | 9% / 16% |
+| odtpnt (same, no thinning) | 13% (12–14) | 16% (14–18) | 24 / 24 | 1,186 | 17,358 | 11/12 | 32% | 49% (32%) | 30 | 6 | 14% / 27% (gridlocks) |
+
+Neither demand passes the gridlock gate (stuck under 0.5%, not inserted under 1%). Each demand scores best against the targets it was fitted to. Against the audited targets, odtp is +8 points GEH<5 and +9 GEH<10 with half the stuck cars. Main's targets have a ceiling of about 48% (count audit).
+
+**Tried, no gain:**
+- per-cell trip-end caps (cap1 is drastic, cap2 moves the load);
+- full absolute TMC turn targets (thinning collapses the pool; without thinning it gives 29% link GEH on paper);
+- `--optimize full` (479 distinct routes);
+- TMC lefts/rights only (entrance gates fail);
+- `--tmc-ratios` (routeSampler turn-ratio mode) did not finish in 45 min on the 95k-route pool.
+
+The local-street share is under 15% in the planned routes. It rises to 16–20% in simulation, which points at en-route rerouting (probability 0.5) rather than at the routeSampler routes. Left shares at Macleod are still 2–4× the counts in every variant: turn GEH<5 is 45% for ctrl and 40% for odtp, over 1,010 counted movements.
+
+**Final demand-helper batch (Dec 23, 75c3a22 + ecf167b, net7).** Both demands were built with departLane free and the new ramp rule: a one-lane ramp over 1,450/h becomes a 1,400/h routeSampler target, crop-cut exits are exempt, and the build stops if a ramp is still over 1,500. Up to 16 thinning rounds, timings estimated from each demand, 3 seeds, 2 h, scored 4–5 pm. "−ent" leaves out the 8 count sites within 100 m of an entrance.
+
+| demand | GEH<5 main 73 (−ent) | GEH<5 audited 73 (−ent) | GEH<10 main / aud | stuck / not in (% of inserted) | collisions | local veh-km planned / sim |
+|---|---|---|---|---|---|---|
+| ctrl8 (main method) | **37%** (37–38) (42%) | 34% (32–36) (36%) | 57 / 53 | 0.90% / 3.1% | 114 | 10% / 11% |
+| odtp8 (OD pool, entrance targets, two-pass) | 28% (26–30) (28%) | **37%** (36–38) (37%) | 52 / **66** | 0.68% / 3.7% | 37 | 7% / 8% |
+
+**Gates:**
+- ctrl8:
+  - entrances 7 of 12;
+  - straight ±5 at 36% of approaches;
+  - local starts 51% against a pool of 23% (fail);
+  - ramps OK;
+  - Y≥0.9 at 17 signals.
+- odtp8:
+  - entrances 6 of 12;
+  - straight ±5 at 36%;
+  - local starts 28% against a pool of 32% (pass);
+  - ramps OK;
+  - Y≥0.9 at 14 signals.
+
+Turn GEH<5 is 45% for ctrl8 and 41% for odtp8, over 1,010 CalTRACS movements. Neither demand passes the gridlock gate yet. ecf167b's rerouting rule brought local veh-km to about 10%.
+
+**Earlier batch on net7, with the old rerouting rule (for the record):**
+- ctrl gridlocked: 12% / 14%, stuck 3.9%, not inserted 17%.
+- odtp: 30% / 23%, stuck 0.6%, not inserted 6.8%.
+- Rerouting at 0.1 or 0 made both worse (6–20% GEH<5): rerouting carries overflow.
