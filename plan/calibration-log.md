@@ -154,3 +154,22 @@ All checked on the rebuilt network with sumolib.
 - **Blackfoot & 42 Ave and & 58 Ave double lefts (items 1–3): fixed.** `DOUBLE_LEFTS` wires each turning roadway to its cross street only, from both lanes. `JOINED_RIGHTS` adds the two missing slip rights there. Turns aren't restored automatically at these two joined clusters, because the untagged build guessed U-turn-like moves there.
 - **Hand phases are now written by movement** (approach edge plus s/l/r), not link index. Restoring rights changed the link counts and had silently dropped the index-based ones. Glenmore & Macleod, Blackfoot & 58 Ave and Blackfoot & 71 Ave all apply. SUMO shows no new conflicts; only the 2 old right-on-red warnings remain.
 - **Lane counts (Southland at Macleod, 42 Ave WB, Manhattan, Macleod NB at 71 Ave, the Glenmore off-ramp at Blackfoot, 46 Ave, 61 Ave Chinook exit, 39 Ave): waiting for the blind second reader on `review-5b`.**
+
+### Review 6 (Dec 23, branch `review-6`, `plan/independent-review-6.md`): what was done
+
+- **F1, Blackfoot left bays wired as U-turns:** already fixed in ec01181 (aerial check). Two reviews found it independently. Blackfoot & 42 Ave now gets a sensible netconvert layout on the rewired junction (Blackfoot through, Blackfoot double lefts, 42 Ave, 42 Ave arrows), so it has no hand plan.
+- **F2a, shared lanes counted once per movement: fixed.** Y and the LP size each shared lane on its total load.
+- **F2b, 14 s minimum on arrows: fixed.** Arrow-only phases get 6 s. Arrows whose lefts are all under 60/h and also yield in another phase are dropped. 14 signals now have fewer phases.
+- **F4a, a lead phase at Macleod & 42 Ave:** a hand plan with SB lead, both through, NB lag, then 42 Ave. Its greens come from the old demand until the new demand lands; 42 Ave is over-fed there now.
+- **F4b, arrows blocked by a through car in a shared lane: fixed by rule.** Such an arrow phase becomes a lead for that approach.
+- **F5a, b, coordination: now the default.** `--coordinate` defaults to `Macleod:S@40,Blackfoot:S@60`, with both corridors on 150 s (7 Blackfoot signals). A plain rerun keeps the waves. F5c, the cost to northbound Macleod (about 6 min end to end), is the known price of a one-way wave.
+- **F6, signals stopping one stream for nothing: fixed.** One-phase plans with nothing red are permanent green: Chinook tunnel `4588754037`, `485359333`, `485359341` and `GS_767282626`.
+- **F7, yellows:** hand plans take netconvert's yellow, not a flat 4 s.
+- **Open:**
+  - `--flows tmc` (size plans from the City turning counts; the reviewer's heading-based matcher maps 84–100% at 47 of 53 signals, scripts in the hub scratchpad `r6\`);
+  - re-test `--gap` together with the counts;
+  - shorter cycles off the corridors (F5d);
+  - all-red;
+  - actuated control off the corridors only;
+  - the 5-lane stop-line piece at Blackfoot & 71 Ave and the three heavy rights onto Blackfoot SB (aerial).
+- After this, 16 signals show Y ≥ 0.95 on the **old** demand, because shared lanes are now counted. Re-read this on the new demand.
