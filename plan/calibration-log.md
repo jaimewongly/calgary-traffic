@@ -224,3 +224,13 @@ The second reader agreed with 38 of 42 claims; neither disagreement was about la
   - F8, Glenmore at 53/47 EB;
   - GLENMORE8 at the 2022–24 mean.
 - **Scoring:** treat each target as good to about GEH 3. Report GEH<5 alongside the ceiling, not against 85%.
+
+### Aerial corners (Dec 23, `review-5c`, `plan/aerial-check-5c.md`)
+
+All four are done and checked lane by lane on the rebuilt network; signal plans are conflict-free.
+- **58 Ave EB at Blackfoot:** `460544403#0` is now 2 through lanes, and the 891/h of rights use slip `254240237`. This replaces the `rs|s|s` guess logged earlier.
+- **Manhattan EB at Blackfoot:** the approach is 4 lanes (slip, 2 through, left), where it was 1 lane for 91 m. The stop line is `s|s|l`, and the 732/h of rights use slip `251569760`.
+- **71 Ave WB:** `r|l`, fed lane for lane.
+- **Blackfoot SB at 71 Ave:** `495775866` is 4 lanes, `s|s|s|l`. The phantom 5th lane, which was the ramp merge lane, now ends at the bar.
+- **Turning-count matching** must point the 58 Ave EB and Manhattan EB rights at the slips (passed to the demand helper).
+- **Not done:** Blackfoot SB south of Manhattan (`460544407#0`), which the photo shows as 3 lanes with no median bay. It was seen in passing, not checked.
