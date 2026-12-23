@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import math
 import re
 import warnings
 import xml.etree.ElementTree as ET
@@ -66,7 +67,33 @@ def movement_flows(hour: int) -> dict[tuple[str, str], float]:
     return flows
 
 
-def lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, cycle):
+def heading(edge) -> tuple[float, float]:
+    (x0, y0), (x1, y1) = edge.getShape()[-2], edge.getShape()[-1]
+    d = math.hypot(x1 - x0, y1 - y0) or 1.0
+    return (x1 - x0) / d, (y1 - y0) / d
+
+
+def permissive_rate(mv, state, move_of_link, flows, net) -> float:
+    """Cars per hour of green one lane of a permissive (unprotected) turn can
+    make through gaps in opposing traffic: q e^(-q tc) / (1 - e^(-q tf)),
+    critical gap 4.5 s, follow-up 2.5 s (HCM-style gap acceptance)."""
+    hx, hy = heading(net.getEdge(mv[0]))
+    q = 0.0
+    for idx, ch in enumerate(state):
+        if ch in "Gg" and idx in move_of_link:
+            m = move_of_link[idx]
+            if m[0] == mv[0]:
+                continue
+            ox, oy = heading(net.getEdge(m[0]))
+            if hx * ox + hy * oy < -0.7:      # coming the other way
+                q += flows.get(m, 0.0)
+    qs = q / 3600.0
+    if qs < 1e-3:
+        return SAT_PERMISSIVE
+    return min(SAT_PERMISSIVE, 3600.0 * qs * math.exp(-qs * 4.5) / (1 - math.exp(-qs * 2.5)))
+
+
+def lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, cycle, net=None):
     """Green times (s) that maximise the smallest capacity/demand ratio over
     all movements. A movement earns capacity in every phase it is green in,
     full rate when protected (G), reduced when permissive (g), so a left turn
@@ -78,7 +105,13 @@ def lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, c
         for idx, ch in enumerate(phases[i].state):
             if ch in "Gg" and idx in move_of_link:
                 mv = move_of_link[idx]
-                rate = len(lanes_per_move[mv]) * (SAT if ch == "G" else SAT_PERMISSIVE) / 3600.0
+                if ch == "G":
+                    per_lane = SAT
+                elif net is not None:
+                    per_lane = permissive_rate(mv, phases[i].state, move_of_link, flows, net)
+                else:
+                    per_lane = SAT_PERMISSIVE
+                rate = len(lanes_per_move[mv]) * per_lane / 3600.0
                 cap[mv][j] = max(cap[mv][j], rate)
     mvs = [(mv, c, flows.get(mv, 0.0) / 3600.0 * cycle) for mv, c in cap.items() if flows.get(mv, 0.0) > 0]
     if not mvs:
@@ -115,17 +148,25 @@ def lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, c
 
 
 def main() -> None:
-    global C_MIN
+    global C_MIN, C_MAX
     ap = argparse.ArgumentParser()
     ap.add_argument("--hour", type=int, default=17,
                     help="design hour (17 = 5-6 pm); 0 = each movement at its own busiest hour (tested: worse)")
     ap.add_argument("--min-cycle", type=float, default=C_MIN)
+    ap.add_argument("--max-cycle", type=float, default=C_MAX)
+    ap.add_argument("--gap", action="store_true",
+                    help="rate permissive turns by gap acceptance against opposing flow (tested: worse, "
+                         "27%% vs 38%% GEH<5; it moves green from Macleod through traffic to left arrows)")
     ap.add_argument("--out", default=str(SIM / "timings_estimated.add.xml"))
     ap.add_argument("--split", choices=["webster", "lp"], default="lp",
                     help="webster: share by each phase's critical ratio (counts a movement green in two phases "
                          "twice); lp: choose greens that maximise the worst movement's capacity/demand margin")
+    ap.add_argument("--coordinate", default="",
+                    help="green wave: 'Macleod:S' gives the Macleod signals one common cycle and offsets so "
+                         "the southbound through green starts as a platoon from the signal upstream arrives")
+    ap.add_argument("--wave-speed", type=float, default=50.0, help="platoon speed for offsets, km/h")
     a = ap.parse_args()
-    C_MIN = a.min_cycle
+    C_MIN, C_MAX = a.min_cycle, a.max_cycle
 
     net = sumolib.net.readNet(str(SIM / "macleod.net.xml"), withPrograms=True)
     if a.hour:
@@ -140,6 +181,23 @@ def main() -> None:
                 flows[mv] = max(flows[mv], n)
     out = ['<additional>']
     rows = []
+    # Corridor coordination: which signals, and which of their links is the
+    # peak-direction through movement on the corridor road.
+    wave: dict[str, set[int]] = {}
+    if a.coordinate:
+        road, d = a.coordinate.split(":")
+        want = {"S": (0, -1), "N": (0, 1), "E": (1, 0), "W": (-1, 0)}[d]
+        for tls in net.getTrafficLights():
+            idxs = set()
+            for lin, lout, idx in tls.getConnections():
+                e = lin.getEdge()
+                hx, hy = heading(e)
+                c = e.getConnections(lout.getEdge())
+                if road in (e.getName() or "") and hx * want[0] + hy * want[1] > 0.7 and c and c[0].getDirection() == "s":
+                    idxs.add(idx)
+            if idxs:
+                wave[tls.getID()] = idxs
+    wave_start: dict[str, tuple[float, float, float]] = {}   # tls -> (position along road, green start in cycle, cycle)
     for tls in net.getTrafficLights():
         conns = tls.getConnections()   # (inLane, outLane, linkIndex)
         # Lanes serving each movement, and the movement of each link
@@ -169,6 +227,8 @@ def main() -> None:
         Y = sum(y_phase)
         oversat = Y >= 0.95
         C = C_MAX if oversat else min(C_MAX, max(C_MIN, (1.5 * L + 5) / (1 - Y)))
+        if tls.getID() in wave:
+            C = C_MAX          # one common cycle along the coordinated road
         # Minimum greens, then share the rest by critical ratio
         mins = []
         for i in greens:
@@ -180,7 +240,7 @@ def main() -> None:
         shares = [yp / Y if Y > 0 else 1 / len(greens) for yp in y_phase]
         durs = [round(m + spare * s) for m, s in zip(mins, shares)]
         if a.split == "lp" and spare > 0:
-            lp = lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, avail + fixed)
+            lp = lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, avail + fixed, net if a.gap else None)
             if lp is not None:
                 durs = lp
         # Right turn on red (Alberta): a right-turn link that is red becomes 's'
@@ -194,7 +254,7 @@ def main() -> None:
         def with_ror(state: str) -> str:
             return "".join("s" if (i in ror and ch == "r") else ch for i, ch in enumerate(state))
 
-        out.append(f'  <tlLogic id="{tls.getID()}" type="static" programID="estimated" offset="0">')
+        out.append(f'  <tlLogic id="{tls.getID()}" type="static" programID="estimated" offset="@{tls.getID()}@">')
         k = 0
         for i, p in enumerate(phases):
             d = durs[k] if i in greens else p.duration
@@ -202,9 +262,31 @@ def main() -> None:
                 k += 1
             out.append(f'    <phase duration="{d}" state="{with_ror(p.state)}"/>')
         out.append("  </tlLogic>")
+        if tls.getID() in wave:
+            t, start = 0.0, None
+            k2 = 0
+            for i, p in enumerate(phases):
+                d_ = durs[k2] if i in greens else p.duration
+                if i in greens:
+                    k2 += 1
+                if start is None and any(p.state[j] == "G" for j in wave[tls.getID()] if j < len(p.state)):
+                    start = t
+                t += d_
+            if start is not None:
+                x, y_ = net.getNode(next(iter(tls.getConnections()))[0].getEdge().getToNode().getID()).getCoord()
+                along = x * want[0] + y_ * want[1]
+                wave_start[tls.getID()] = (along, start, t)
         cycle = sum(durs) + fixed
         rows.append({"tls": tls.getID(), "phases": len(greens), "Y": round(Y, 2), "cycle_s": round(cycle),
                      "greens_s": " / ".join(str(d) for d in durs), "oversaturated": oversat})
+    offsets = {}
+    if wave_start:
+        v = a.wave_speed / 3.6
+        first = min(al for al, _, _ in wave_start.values())
+        for tid, (al, start, cyc) in wave_start.items():
+            offsets[tid] = round(((al - first) / v - start) % cyc)
+        print(f"  green wave on {a.coordinate}: {len(offsets)} signals, common cycle {C_MAX:.0f} s, platoon {a.wave_speed:.0f} km/h")
+    out = [re.sub(r'offset="@([^@]+)@"', lambda m: f'offset="{offsets.get(m.group(1), 0)}"', l) for l in out]
     out.append("</additional>")
     Path(a.out).write_text("\n".join(out), encoding="utf-8")
     with open(SIM / "timings_estimated.csv", "w", newline="", encoding="utf-8") as fh:
