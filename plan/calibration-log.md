@@ -315,3 +315,16 @@ Each item was re-checked on the current network, which includes review 8; all si
 - Items 6–7: longer weaves and merges. These need road ends moved.
 - Item 8: the double-left and bay lengths at 58 Ave EB, Heritage EB and Macleod SB at 42 Ave.
 - `1560907168`'s kerb lane, which is wired only to the Manhattan slip.
+
+### First scores on the rebuilt network (Dec 23, demand helper, main f72f806, 3 seeds, 2 h, scored 4–5 pm)
+
+| Demand | GEH<5, main's 73 targets | GEH<5, audited targets | GEH<10 (main / audited) | Stuck | Not in |
+|---|---|---|---|---|---|
+| ctrl (main's method) | **38%** (36–40) | 21% | 62 / 53 | 636 | 2,217 |
+| odtp (OD pool, two-pass, thinning) | 28% (26–30) | 29% (27–32) | 49 / 62 | 275 | 2,810 |
+| odtpnt (no thinning) | 13% | 16% | — | 1,186 | 17,358 |
+
+- **The network fixes moved the score up.** Main's method gained 12–15 points (23–26% to 38%) from reviews 3–6 and the aerial lanes. The odtp demand fits the audited targets better.
+- **Rat-running comes from en-route rerouting** (probability 0.5), not from the planned routes. Local streets carry 9–11% of vehicle-km in the planned routes but 16–20% in the simulation. Rerouting at 0.1 and 0 is now being tested.
+- **odtp gates:** entrances within 10% at 9 of 12; local starts 37% (pool 32%); straight share within 5 points at 42% of approaches; Y≥0.9 at 17 signals. `--tmc-ratios` was too slow and was dropped.
+- **Next:** a rebuild on 75c3a22 (reviews 8 and 9) is running, with slip caps raised to 1,200/h and timings estimated from each demand.
