@@ -601,9 +601,18 @@ INTERCHANGE_RAMPS = [
 # is 690, but the Blackfoot SB chain (2,676 arriving from the interchange in 2015,
 # 2,711 at 71 Ave in 2019) has no room for more than the 480 counted in 2015.
 RAMP_LEVEL = {"4814000": 800, "45409574": 480}
-# 71 Ave SE: Blackfoot SB turning left (259 in 2019, plan 0), a turn target.
-B71_TMC = "71 AV SE & BLACKFOOT TR SE"
-B71_MOVES = [("north", "left")]
+# Turning counts added as turn targets: (CalTRACS location, movements or None for
+# every counted one, site whose shape fills 6-7 pm).
+# - 71 Ave SE: Blackfoot SB turning left (259 in 2019, plan 0).
+# - Glenmore & Macleod (Nov 23 2026), review 19 finding 5: fix43 planned 14 and 90
+#   cars/h on the two off-ramp lefts against 541 and 523 counted.
+REVIEW18_TMC_TURNS = [("71 AV SE & BLACKFOOT TR SE", [("north", "left")], ("BLACKF7", "B")),
+                      ("GLENMORE TR SW & MACLEOD TR SW", None, ("MACLEOD17", "S")),
+                      # review 19 finding 5, "the same goes for": refit within GEH 5 of the
+                      # count on 6 of 33 movements at these four junctions
+                      ("BLACKFOOT TR SE & 58 AV SE", None, ("BLACKF5", "B")),
+                      ("MACLEOD TR S & HERITAGE DR SE", None, ("MACLEOD17", "S")),
+                      ("58 AV SW & MACLEOD TR SW", None, ("MACLEOD17", "S"))]
 # Finding 3: Elbow & Sifton, City turning count Sep 4 2026, 4-5 pm (in tmc_turns.EXCLUDE
 # as a long-weekend Friday, so read here directly). Elbow N entrance SB = north
 # straight + right (770), Sifton EB = west left + right (455), Sifton WB leaving =
@@ -715,13 +724,24 @@ def review14_targets(sites: list[dict], ramps18: list | None = None) -> tuple[li
         extra = list(ramps18)   # the ramp table (9608497 included, same share) and 1271429957
         import sumolib as _sl
         from tmc_turns import match
-        rel, _ = match(_sl.net.readNet(str(NET)), locs[B71_TMC])
-        t71 = {rel[k]: f"{k[0]}_{k[1]}" for k in B71_MOVES if k in rel}
-        if len(t71) != len(B71_MOVES):
-            raise SystemExit(f"STOP: 71 Ave SE turn not matched on this network: {rel}")
-        turn_sets.append((B71_TMC, t71, ("BLACKF7", "B")))
-        print(f"  review 18: 71 Ave SE left {list(t71)[0]} as a turn target ({locs[B71_TMC]['h16']['north_left']}/h)")
-        REVIEW18_TURNS.update(t71)
+        net_ = _sl.net.readNet(str(NET))
+        for name, moves, shape in REVIEW18_TMC_TURNS:
+            loc = locs[name]
+            rel, notes = match(net_, loc)
+            want = moves or [k for k in rel if loc["h16"].get(f"{k[0]}_{k[1]}", 0) > 0]
+            tt = {rel[k]: f"{k[0]}_{k[1]}" for k in want if k in rel}
+            if moves and len(tt) != len(moves):
+                raise SystemExit(f"STOP: {name} turns not matched on this network: {rel}")
+            used = {pr for _, t_, _ in turn_sets for pr in t_}
+            dup = [pr for pr in tt if pr in used]
+            if dup:
+                print(f"  review 18: {name.title()}: {len(dup)} turn(s) already a target elsewhere, left out: {dup}")
+                tt = {pr: mv for pr, mv in tt.items() if pr not in used}
+            turn_sets.append((name, tt, shape))
+            REVIEW18_TURNS.update(tt)
+            print(f"  review 18: {name.title()} ({loc['date'][:10]}): {len(tt)} counted turns as targets: "
+                  + ", ".join(f"{mv} {loc['h16'][mv]}" for mv in tt.values())
+                  + (f"; not matched: {'; '.join(notes)}" if notes else ""))
     e_id, cap, sec, d = LANSDOWNE
     extra.append((e_id, {"hourly": {h: round(cap * _hv(by[(sec, d)], h) / _hv(by[(sec, d)], 16)) for h in range(BEGIN_H, END_H)}}))
     lines = ["<data>"]
