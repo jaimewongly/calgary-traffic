@@ -38,6 +38,7 @@ TOOLS = Path(sumo.SUMO_HOME) / "tools"
 
 BEGIN_H, END_H = 15, 19          # simulate 3-7 pm; 3-4 pm is warm-up
 MATCH_M = 45                     # edge must pass this close to the count point
+MIN_INSIDE_M = 150               # skip sections with less than this inside the network
 
 # City section-name prefix -> start of the street name in OpenStreetMap
 PREFIX = {"MACLEOD": "Macleod", "ELBOW": "Elbow", "HERITAGE": "Heritage", "SOUTHL": "Southland",
@@ -107,6 +108,55 @@ def hourly_shares(profiles: dict, lat: float, road: str) -> tuple[dict, str]:
     return {"A": [v / n / 2 for v in avg], "B": [v / n / 2 for v in avg]}, "assumed 50/50, average shape"
 
 
+def match_edges(net, edges, road: str, xy, sec_bearing: float) -> dict:
+    """{"A": edge along the section's drawing direction, "B": edge against it}."""
+    cands = []
+    for e in edges:
+        if not e.getName().lower().startswith(road.lower()) or "link" in e.getType():
+            continue
+        d, b = point_on_edge(net, e, xy)
+        if d < MATCH_M and e.getLength() > 20:
+            diff = abs((b - sec_bearing + 180) % 360 - 180)
+            cands.append((d, "A" if diff < 45 else "B" if diff > 135 else None, e, spans(e, xy)))
+    # A count is on the main carriageway: when a freeway and its frontage
+    # road share a name, keep only the highest road class.
+    rank = lambda e: next((i for i, t in enumerate(("motorway", "trunk", "primary", "secondary", "tertiary"))
+                           if e.getType().startswith("highway." + t)), 9)
+    if cands:
+        top = min(rank(c[2]) for c in cands)
+        cands = [c for c in cands if rank(c[2]) == top]
+    # Prefer a piece that runs past the point (not one that merely ends near
+    # it, on the other side of a junction). Counters sit mid-block, and OSM
+    # cuts a road into short pieces at every driveway, ramp nose and turn bay;
+    # a short piece beside a split carries only part of the flow. So among the
+    # pieces about as close as the nearest one, take the longest.
+    per_dir = {}
+    for side in ("A", "B"):
+        cs = [c for c in cands if c[1] == side]
+        if not cs:
+            continue
+        cs.sort(key=lambda c: (not c[3], c[0]))
+        best = cs[0]
+        near = [c for c in cs if c[3] == best[3] and c[0] <= best[0] + 15]
+        per_dir[side] = max(near, key=lambda c: c[2].getLength())[2]
+    return per_dir
+
+
+def spans(e, xy, margin: float = 5.0) -> bool:
+    """Does the point project onto the inside of the edge, not past its ends?"""
+    shape = e.getShape()
+    pos, best = 0.0, (1e9, 0.0)
+    for (x1, y1), (x2, y2) in zip(shape, shape[1:]):
+        dx, dy = x2 - x1, y2 - y1
+        seg = math.hypot(dx, dy) or 1
+        t = max(0, min(1, ((xy[0] - x1) * dx + (xy[1] - y1) * dy) / (seg * seg)))
+        d = math.dist(xy, (x1 + t * dx, y1 + t * dy))
+        if d < best[0]:
+            best = (d, pos + t * seg)
+        pos += seg
+    return margin < best[1] < pos - margin
+
+
 def count_sites(net) -> list[dict]:
     vols = json.loads((ROOT / "docs" / "data" / "volumes.geojson").read_text(encoding="utf-8"))["features"]
     profiles = json.loads((ROOT / "docs" / "data" / "profiles.json").read_text(encoding="utf-8"))
@@ -122,27 +172,32 @@ def count_sites(net) -> list[dict]:
         inside = [p for p in pts if x0 + 150 < p[0] < x1 - 150 and y0 + 150 < p[1] < y1 - 150]
         if len(inside) < 2:
             continue
-        xy = inside[len(inside) // 2]
-        sec_bearing = bearing(inside[max(0, len(inside) // 2 - 1)], inside[min(len(inside) - 1, len(inside) // 2 + 1)])
-        cands = []
-        for e in edges:
-            if not e.getName().lower().startswith(road.lower()) or "link" in e.getType():
-                continue
-            d, b = point_on_edge(net, e, xy)
-            if d < MATCH_M and e.getLength() > 20:
-                diff = abs((b - sec_bearing + 180) % 360 - 180)
-                cands.append((d, "A" if diff < 45 else "B" if diff > 135 else None, e))
-        # A count is on the main carriageway: when a freeway and its frontage
-        # road share a name, keep only the highest road class.
-        rank = lambda e: next((i for i, t in enumerate(("motorway", "trunk", "primary", "secondary", "tertiary"))
-                               if e.getType().startswith("highway." + t)), 9)
-        if cands:
-            top = min(rank(e) for _, _, e in cands)
-            cands = [c for c in cands if rank(c[2]) == top]
-        per_dir = {}
-        for d, side, e in sorted(cands, key=lambda c: c[0]):
-            if side and side not in per_dir:
-                per_dir[side] = e
+        cum = [0.0]
+        for a, b in zip(inside, inside[1:]):
+            cum.append(cum[-1] + math.dist(a, b))
+        if cum[-1] < MIN_INSIDE_M:
+            continue  # the counted stretch lies (almost) outside the network
+        # Count point: halfway along the section by length. (The middle *vertex*
+        # is not: City polylines bunch their vertices on curves and interchange
+        # loops, which put the point at one end of the section, beside a junction
+        # whose turns change the flow: 58 Av, Glenmore east of Blackfoot.) If the
+        # middle falls on a junction, or where OSM and the City geometry part,
+        # step outwards until both directions match.
+        def at(frac):
+            i = next(k for k in range(1, len(cum)) if cum[k] >= cum[-1] * frac)
+            (ax, ay), (bx, by) = inside[i - 1], inside[i]
+            t = (cum[-1] * frac - cum[i - 1]) / ((cum[i] - cum[i - 1]) or 1)
+            return (ax + t * (bx - ax), ay + t * (by - ay)), bearing((ax, ay), (bx, by))
+
+        best = None
+        for frac in (0.5, 0.45, 0.55, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75, 0.2, 0.8):
+            xy, sec_bearing = at(frac)
+            per_dir = match_edges(net, edges, road, xy, sec_bearing)
+            if best is None or len(per_dir) > len(best[1]):
+                best = (xy, per_dir)
+            if len(per_dir) == 2:
+                break
+        xy, per_dir = best
         if not per_dir:
             continue
         lat = net.convertXY2LonLat(*xy)[1]
@@ -156,7 +211,18 @@ def count_sites(net) -> list[dict]:
                 key = side
             sites.append({"section": sec, "road": road, "edge": e.getID(), "dir": key, "adwt": adwt,
                           "year": f["properties"]["year"], "source": how,
-                          "hourly": {h: round(adwt * shares[key][h]) for h in range(BEGIN_H, END_H)}})
+                          "hourly": {h: round(adwt * shares[key][h]) for h in range(BEGIN_H, END_H)},
+                          "_d": point_on_edge(net, e, xy)[0]})
+    # One edge, one count: a long OSM edge can run past the end of a section
+    # into the next (Glenmore EB across Elbow Dr). Keep the section whose
+    # count point lies on the edge; drop the one that only reaches it.
+    owner = {}
+    for s in sites:
+        if s["edge"] not in owner or s["_d"] < owner[s["edge"]]["_d"]:
+            owner[s["edge"]] = s
+    sites = [s for s in sites if owner[s["edge"]] is s]
+    for s in sites:
+        del s["_d"]
     return sites
 
 
@@ -507,8 +573,19 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--reuse-candidates", action="store_true",
                     help="skip randomTrips/duarouter and sample from the existing candidates.rou.xml")
-    ap.add_argument("--trip-end-cap", type=float, default=1.0,
+    ap.add_argument("--trip-end-cap", type=float, default=0.0,
                     help="scale of the per-cell ceiling on trips starting/ending inside the area (0 = off)")
     ap.add_argument("--out", default="demand.rou.xml", help="also copy the result to this file in sim/macleod")
+    ap.add_argument("--no-street-aliases", action="store_true",
+                    help="leave out sections matched only through SECTION_STREET (for A/B)")
+    ap.add_argument("--sites-only", action="store_true",
+                    help="only rewrite count_sites.json and counts.edgedata.xml (no routing)")
     a_ = ap.parse_args()
-    main(a_.seed, a_.tt_from, a_.reuse_candidates, a_.trip_end_cap, a_.out)
+    if a_.no_street_aliases:
+        SECTION_STREET.clear()
+    if a_.sites_only:
+        sites = count_sites(sumolib.net.readNet(str(NET)))
+        (SIM / "count_sites.json").write_text(json.dumps(sites, indent=1), encoding="utf-8")
+        print(f"{len(sites)} count sites; wrote {write_targets(sites).relative_to(ROOT)}")
+    else:
+        main(a_.seed, a_.tt_from, a_.reuse_candidates, a_.trip_end_cap, a_.out)
