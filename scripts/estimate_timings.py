@@ -11,7 +11,7 @@ For each signal in the network:
      (4 s per phase), clamped to 120-150 s. Effective green is split in
      proportion to y_i, with a minimum green of 7 s, plus 7 s more on phases
      that cross a wide road (walk + flashing don't walk, roughly).
-  5. Amber stays at netconvert's 3-4 s; all-red 2 s.
+  5. Amber stays at netconvert's 3-6 s; no all-red yet (open item).
 
 Results are labelled ESTIMATED everywhere: they replace netconvert's placeholder
 (an equal share of a 120 s cycle for every phase) until real plans are obtained.
@@ -19,7 +19,7 @@ Results are labelled ESTIMATED everywhere: they replace netconvert's placeholder
 Writes sim/macleod/timings_estimated.add.xml and a readable summary
 sim/macleod/timings_estimated.csv.
 
-Run:  .venv/Scripts/python scripts/estimate_timings.py [--hour 16]
+Run:  .venv/Scripts/python scripts/estimate_timings.py   (green waves on Macleod SB and Blackfoot SB by default)
 """
 from __future__ import annotations
 
@@ -39,6 +39,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / "sim" / "macleod"
 SAT, SAT_PERMISSIVE = 1800.0, 1400.0
 LOST_PER_PHASE, MIN_GREEN, PED_EXTRA = 4.0, 7.0, 7.0
+MIN_ARROW = 6.0          # turn-only phases: no pedestrians cross on an arrow (review 6)
+SKIP_ARROW_BELOW = 60.0  # drop an arrow whose lefts are all this light and also yield elsewhere
+DEFAULT_WAVE = "Macleod:S@40,Blackfoot:S@60"   # review 6: make coordination the default, both corridors
 
 # Phase layouts written by hand where netconvert's guess is wrong. Keyed by
 # the start of the signal id. Each phase maps an approach edge to the moves
@@ -69,6 +72,15 @@ HAND_PHASES = {
         {"496322298#0": "*", "478994853#0": "*", "460544410#0": "r", "460544406#0": "r"},
     ],
     # Blackfoot & 71 Ave (T): SB left arrow (review 4: 259/h against ~2,500).
+    # Macleod & 42 Ave: the tightest Macleod signal. Southbound lead (its
+    # through runs under its own left arrow), both through, northbound lag,
+    # then 42 Ave (review 6: SB through 52 s -> about 76 s).
+    "cluster_1412036289_1412036319": [
+        {"464665349#9": "*"},
+        {"464665349#9": "sr~l", "464665343#2": "sr~l"},
+        {"464665343#2": "*"},
+        {"198384138#0": "sr~l", "460895709#0": "sr~l"},
+    ],
     "cluster_30001761_74823429": [
         {"253744928#1": "sr", "495775866": "s~l"},
         {"495775866": "sl"},
@@ -103,18 +115,95 @@ def spec_states(tls, net, spec: list[dict]) -> list[str] | None:
     return out
 
 
+def rebuild_yellows(phases: list) -> list:
+    """Recompute each yellow phase from the greens on either side."""
+    greens = [i for i, p in enumerate(phases) if "y" not in p.state]
+    out = []
+    for i, p in enumerate(phases):
+        if "y" not in p.state:
+            out.append(p)
+            continue
+        prev = max((g for g in greens if g < i), default=greens[-1])
+        nxt = min((g for g in greens if g > i), default=greens[0])
+        a_, b_ = phases[prev].state, phases[nxt].state
+        st = "".join("y" if ca in "Gg" and cb in "rs" else (ca if ca in "Gg" else "r") for ca, cb in zip(a_, b_))
+        out.append(_Phase(st, p.duration))
+    return out
+
+
+def lead_for_shared_arrows(phases, move_of_link, link_dir, link_lane, net) -> list:
+    """An arrow on a lane shared with through traffic only serves a car when a
+    left-turner is first in line (19 such arrows; review 6). Make that phase a
+    lead for the approach: its through goes too, and the opposing left waits."""
+    out = [_Phase(p.state, p.duration) for p in phases]
+    changed = False
+    for p in out:
+        if "y" in p.state:
+            continue
+        st = list(p.state)
+        for idx, ch in enumerate(p.state):
+            if ch != "G" or link_dir.get(idx) != "l":
+                continue
+            lane = link_lane[idx]
+            if not any(link_lane.get(k) == lane and link_dir.get(k) == "s" and p.state[k] == "r" for k in link_lane):
+                continue
+            edge = move_of_link[idx][0]
+            hx, hy = heading(net.getEdge(edge))
+            for k, mv in move_of_link.items():
+                if mv[0] == edge:
+                    st[k] = "G"
+                else:
+                    ox, oy = heading(net.getEdge(mv[0]))
+                    if hx * ox + hy * oy < -0.7 and link_dir.get(k) == "l":
+                        st[k] = "r"
+            changed = True
+        p.state = "".join(st)
+    return rebuild_yellows(out) if changed else phases
+
+
+def drop_light_arrows(phases, move_of_link, link_dir, flows) -> list:
+    """Drop an arrow-only phase whose lefts are all light and also yield in
+    another phase: the yielding green plus a couple of cars per cycle covers
+    them (25 of 39 such arrows weren't needed by the counts; review 6)."""
+    greens = [i for i, p in enumerate(phases) if "y" not in p.state]
+    if len(greens) <= 2:
+        return phases
+    drop = set()
+    for i in greens:
+        st = phases[i].state
+        gl = [k for k, ch in enumerate(st) if ch == "G"]
+        if not gl or any(link_dir.get(k) not in ("l", "r") for k in gl):
+            continue
+        lefts = [k for k in gl if link_dir.get(k) == "l"]
+        if not lefts:
+            continue
+        light = all(flows.get(move_of_link[k], 0.0) < SKIP_ARROW_BELOW for k in lefts)
+        yields = all(any(phases[j].state[k] == "g" for j in greens if j != i) for k in lefts)
+        if light and yields:
+            drop.add(i)
+            j = i + 1
+            while j < len(phases) and "y" in phases[j].state:
+                drop.add(j); j += 1
+    if not drop:
+        return phases
+    return rebuild_yellows([p for i, p in enumerate(phases) if i not in drop])
+
+
 class _Phase:
     def __init__(self, state: str, duration: float):
         self.state, self.duration = state, duration
 
 
 def hand_phases(greens: list[str], yellow: float = 4.0) -> list:
+    """yellow: pass the netconvert program's own yellow (3-6 s by speed)."""
     """Green phases plus a yellow after each: links that lose green go yellow."""
     out = []
     for i, g in enumerate(greens):
         nxt = greens[(i + 1) % len(greens)]
         out.append(_Phase(g, 30.0))
-        out.append(_Phase("".join("y" if c in "Gg" and n == "r" else c for c, n in zip(g, nxt)), yellow))
+        ystate = "".join("y" if c in "Gg" and n == "r" else c for c, n in zip(g, nxt))
+        if "y" in ystate:      # no yellow when nothing loses its green (a lead into both-through)
+            out.append(_Phase(ystate, yellow))
     return out
 C_MIN, C_MAX = 120.0, 150.0  # big Calgary arterials run long PM-peak cycles
 
@@ -170,7 +259,8 @@ def permissive_rate(mv, state, move_of_link, flows, net) -> float:
     return min(SAT_PERMISSIVE, 3600.0 * qs * math.exp(-qs * 4.5) / (1 - math.exp(-qs * 2.5)))
 
 
-def lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, cycle, net=None):
+def lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, cycle, net=None,
+             link_lane=None, lane_flow=None):
     """Green times (s) that maximise the smallest capacity/demand ratio over
     all movements. A movement earns capacity in every phase it is green in,
     full rate when protected (G), reduced when permissive (g), so a left turn
@@ -191,6 +281,15 @@ def lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, c
                 rate = len(lanes_per_move[mv]) * per_lane / 3600.0
                 cap[mv][j] = max(cap[mv][j], rate)
     mvs = [(mv, c, flows.get(mv, 0.0) / 3600.0 * cycle) for mv, c in cap.items() if flows.get(mv, 0.0) > 0]
+    if link_lane and lane_flow:
+        # Each lane must also carry everything that uses it (shared lanes).
+        lcap = defaultdict(lambda: [0.0] * k)
+        for j, i in enumerate(greens):
+            for idx, ch in enumerate(phases[i].state):
+                if ch in "Gg" and idx in link_lane:
+                    lcap[link_lane[idx]][j] = max(lcap[link_lane[idx]][j], (SAT if ch == "G" else SAT_PERMISSIVE) / 3600.0)
+        shared = {l for l in lcap if sum(1 for x in link_lane.values() if x == l) > 1}
+        mvs += [(("lane", l), lcap[l], lane_flow[l] / 3600.0 * cycle) for l in shared if lane_flow.get(l, 0) > 0]
     if not mvs:
         return None
     # Lexicographic max-min ("water-filling"): raise the worst movement's
@@ -238,9 +337,10 @@ def main() -> None:
     ap.add_argument("--split", choices=["webster", "lp"], default="lp",
                     help="webster: share by each phase's critical ratio (counts a movement green in two phases "
                          "twice); lp: choose greens that maximise the worst movement's capacity/demand margin")
-    ap.add_argument("--coordinate", default="",
+    ap.add_argument("--coordinate", default=DEFAULT_WAVE,
                     help="green wave: 'Macleod:S' gives the Macleod signals one common cycle and offsets so "
-                         "the southbound through green starts as a platoon from the signal upstream arrives")
+                         "the southbound through green starts as a platoon from the signal upstream arrives. "
+                         "Comma-separated list, each Road:DIR[@kmh]; '' for none")
     ap.add_argument("--wave-speed", type=float, default=50.0, help="platoon speed for offsets, km/h")
     a = ap.parse_args()
     C_MIN, C_MAX = a.min_cycle, a.max_cycle
@@ -261,10 +361,15 @@ def main() -> None:
     # Corridor coordination: which signals, and which of their links is the
     # peak-direction through movement on the corridor road.
     wave: dict[str, set[int]] = {}
-    if a.coordinate:
-        road, d = a.coordinate.split(":")
+    wave_road: dict[str, tuple[str, tuple[int, int], float]] = {}
+    for spec_ in filter(None, (x.strip() for x in a.coordinate.split(","))):
+        rd, _, sp = spec_.partition("@")
+        road, d = rd.split(":")
+        speed = float(sp) if sp else a.wave_speed
         want = {"S": (0, -1), "N": (0, 1), "E": (1, 0), "W": (-1, 0)}[d]
         for tls in net.getTrafficLights():
+            if tls.getID() in wave:
+                continue
             idxs = set()
             for lin, lout, idx in tls.getConnections():
                 e = lin.getEdge()
@@ -274,23 +379,38 @@ def main() -> None:
                     idxs.add(idx)
             if idxs:
                 wave[tls.getID()] = idxs
+                wave_road[tls.getID()] = (rd, want, speed)
     wave_start: dict[str, tuple[float, float, float]] = {}   # tls -> (position along road, green start in cycle, cycle)
     for tls in net.getTrafficLights():
         conns = tls.getConnections()   # (inLane, outLane, linkIndex)
         # Lanes serving each movement, and the movement of each link
         lanes_per_move = defaultdict(set)
-        move_of_link = {}
+        move_of_link, link_dir, link_lane = {}, {}, {}
         for lin, lout, idx in conns:
             mv = (lin.getEdge().getID(), lout.getEdge().getID())
             lanes_per_move[mv].add(lin.getID())
             move_of_link[idx] = mv
+            link_lane[idx] = lin.getID()
+            d = next((c.getDirection() for c in lin.getOutgoing() if c.getToLane() is lout), "s")
+            link_dir[idx] = {"L": "l", "R": "r"}.get(d, d)
+        # Demand per lane: a shared lane carries every movement that uses it,
+        # split evenly over each movement's lanes (review 6: a shared lane was
+        # counted once per movement, so side streets got too little green).
+        lane_flow = defaultdict(float)
+        for mv, ls in lanes_per_move.items():
+            for l in ls:
+                lane_flow[l] += flows.get(mv, 0.0) / len(ls)
         prog = next(iter(tls.getPrograms().values()))
         phases = prog.getPhases()
         spec = next((v for k, v in HAND_PHASES.items() if tls.getID().startswith(k)), None)
         if spec:
             hand = spec_states(tls, net, spec)
             if hand and len(hand[0]) == len(phases[0].state):
-                phases = hand_phases(hand)
+                ylw = max([p.duration for p in phases if "y" in p.state] or [4.0])
+                phases = hand_phases(hand, ylw)
+        else:
+            phases = lead_for_shared_arrows(phases, move_of_link, link_dir, link_lane, net)
+            phases = drop_light_arrows(phases, move_of_link, link_dir, flows)
         greens = [i for i, p in enumerate(phases) if re.search("[Gg]", p.state) and "y" not in p.state]
         if not greens:
             continue
@@ -301,9 +421,8 @@ def main() -> None:
             for idx, ch in enumerate(state):
                 if ch not in "Gg" or idx not in move_of_link:
                     continue
-                mv = move_of_link[idx]
                 sat = SAT if ch == "G" else SAT_PERMISSIVE
-                y = max(y, flows.get(mv, 0.0) / (len(lanes_per_move[mv]) * sat))
+                y = max(y, lane_flow[link_lane[idx]] / sat)
             y_phase.append(y)
         L = LOST_PER_PHASE * len(greens)
         Y = sum(y_phase)
@@ -314,15 +433,18 @@ def main() -> None:
         # Minimum greens, then share the rest by critical ratio
         mins = []
         for i in greens:
-            n_red_edges = len({move_of_link[k][0] for k, ch in enumerate(phases[i].state) if ch == "r" and k in move_of_link})
-            mins.append(MIN_GREEN + (PED_EXTRA if n_red_edges else 0))
+            st = phases[i].state
+            n_red_edges = len({move_of_link[k][0] for k, ch in enumerate(st) if ch == "r" and k in move_of_link})
+            through = any(ch in "Gg" and link_dir.get(k) == "s" for k, ch in enumerate(st))
+            mins.append(MIN_ARROW if not through else MIN_GREEN + (PED_EXTRA if n_red_edges else 0))
         fixed = sum(p.duration for i, p in enumerate(phases) if i not in greens)
         avail = max(sum(mins), C - fixed)
         spare = avail - sum(mins)
         shares = [yp / Y if Y > 0 else 1 / len(greens) for yp in y_phase]
         durs = [round(m + spare * s) for m, s in zip(mins, shares)]
         if a.split == "lp" and spare > 0:
-            lp = lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, avail + fixed, net if a.gap else None)
+            lp = lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, avail + fixed,
+                          net if a.gap else None, link_lane=link_lane, lane_flow=lane_flow)
             if lp is not None:
                 durs = lp
         # Right turn on red (Alberta): a right-turn link that is red becomes 's'
@@ -336,6 +458,15 @@ def main() -> None:
         def with_ror(state: str) -> str:
             return "".join("s" if (i in ror and ch == "r") else ch for i, ch in enumerate(state))
 
+        if len(greens) == 1 and "r" not in phases[greens[0]].state:
+            # One phase and nothing ever crosses: a permanent green (review 6:
+            # Macleod NB at the Chinook tunnel lost 9 s a cycle to this).
+            out.append(f'  <tlLogic id="{tls.getID()}" type="static" programID="estimated" offset="0">')
+            out.append(f'    <phase duration="{C_MAX:.0f}" state="{phases[greens[0]].state}"/>')
+            out.append("  </tlLogic>")
+            rows.append({"tls": tls.getID(), "phases": 1, "Y": round(Y, 2), "cycle_s": int(C_MAX),
+                         "greens_s": "always green", "oversaturated": False})
+            continue
         out.append(f'  <tlLogic id="{tls.getID()}" type="static" programID="estimated" offset="@{tls.getID()}@">')
         k = 0
         for i, p in enumerate(phases):
@@ -356,18 +487,23 @@ def main() -> None:
                 t += d_
             if start is not None:
                 x, y_ = net.getNode(next(iter(tls.getConnections()))[0].getEdge().getToNode().getID()).getCoord()
-                along = x * want[0] + y_ * want[1]
+                wv = wave_road[tls.getID()][1]
+                along = x * wv[0] + y_ * wv[1]
                 wave_start[tls.getID()] = (along, start, t)
         cycle = sum(durs) + fixed
         rows.append({"tls": tls.getID(), "phases": len(greens), "Y": round(Y, 2), "cycle_s": round(cycle),
                      "greens_s": " / ".join(str(d) for d in durs), "oversaturated": oversat})
     offsets = {}
-    if wave_start:
-        v = a.wave_speed / 3.6
-        first = min(al for al, _, _ in wave_start.values())
-        for tid, (al, start, cyc) in wave_start.items():
+    for rd in sorted({r for r, _, _ in wave_road.values()}):
+        ids = [t for t in wave_start if wave_road[t][0] == rd]
+        if not ids:
+            continue
+        v = wave_road[ids[0]][2] / 3.6
+        first = min(wave_start[t][0] for t in ids)
+        for tid in ids:
+            al, start, cyc = wave_start[tid]
             offsets[tid] = round(((al - first) / v - start) % cyc)
-        print(f"  green wave on {a.coordinate}: {len(offsets)} signals, common cycle {C_MAX:.0f} s, platoon {a.wave_speed:.0f} km/h")
+        print(f"  green wave on {rd}: {len(ids)} signals, common cycle {C_MAX:.0f} s, platoon {wave_road[ids[0]][2]:.0f} km/h")
     out = [re.sub(r'offset="@([^@]+)@"', lambda m: f'offset="{offsets.get(m.group(1), 0)}"', l) for l in out]
     out.append("</additional>")
     Path(a.out).write_text("\n".join(out), encoding="utf-8")
