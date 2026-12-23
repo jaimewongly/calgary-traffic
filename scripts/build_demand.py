@@ -36,6 +36,13 @@ SIM = ROOT / "sim" / "macleod"
 NET = SIM / "macleod.net.xml"
 TOOLS = Path(sumo.SUMO_HOME) / "tools"
 
+# The model's drivers (see plan/driver-behaviour.md). r18 (Dec 23): pushier and more
+# impatient, lcAssertive 1.5 -> 2.5 and impatience 0 -> 0.5 (Jaime: "drivers can be
+# kind of pushy and impatient"); stuck cars -19%. Change driver settings only here.
+DRIVER_VTYPE = ('    <vType id="car" accel="2.6" decel="4.5" sigma="0.2" length="5" minGap="2.5" '
+                'speedFactor="normc(1,0.1,0.8,1.2)" lcStrategic="1" lcCooperative="1" lcSpeedGain="0.5" lcKeepRight="0" '
+                'lcAssertive="2.5" impatience="0.5" jmIgnoreFoeProb="0" jmDriveAfterRedTime="-1"/>\n')
+
 BEGIN_H, END_H = 15, 19          # simulate 3-7 pm; 3-4 pm is warm-up
 MATCH_M = 45                     # edge must pass this close to the count point
 MIN_INSIDE_M = 150               # skip sections with less than this inside the network
@@ -1287,8 +1294,7 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     print(f"  final sample: {len(keep_e)} roads and {len(keep_t)} turns thinned for capacity")
     # A car type with Krauss defaults plus a little driver variety.
     txt = out.read_text(encoding="utf-8")
-    vtype = ('    <vType id="car" accel="2.6" decel="4.5" sigma="0.2" length="5" minGap="2.5" '
-             'speedFactor="normc(1,0.1,0.8,1.2)" lcStrategic="1" lcCooperative="1" lcSpeedGain="0.5" lcKeepRight="0" lcAssertive="1.5" jmIgnoreFoeProb="0" jmDriveAfterRedTime="-1"/>\n')
+    vtype = DRIVER_VTYPE
     txt = txt.replace("<routes", "<routes", 1)
     txt = re.sub(r"(<routes[^>]*>\n)", r"\1" + vtype, txt, count=1)
     # SUMO's generator header records absolute paths, which include the PC's
