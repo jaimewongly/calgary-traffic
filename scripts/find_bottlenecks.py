@@ -25,9 +25,10 @@ def main() -> None:
     ap.add_argument("--run", default="probe3")
     ap.add_argument("--hour", type=int, default=15)
     ap.add_argument("--top", type=int, default=20)
+    ap.add_argument("--ed", help="edgedata file to read instead of runs/<run>/seed1 (e.g. an experiment's ed.xml)")
     a = ap.parse_args()
     net = sumolib.net.readNet(str(SIM / "macleod.net.xml"))
-    txt = (SIM / "runs" / a.run / "seed1" / "edgedata.xml").read_text(encoding="utf-8")
+    txt = (Path(a.ed) if a.ed else SIM / "runs" / a.run / "seed1" / "edgedata.xml").read_text(encoding="utf-8")
     blk = [b for b in re.finditer(r'<interval begin="([\d.]+)"(.*?)</interval>', txt, flags=re.S)
            if int(float(b.group(1)) // 3600) == a.hour][0]
     d = {m.group(1): dict(re.findall(r'(\w+)="([^"]*)"', m.group(2)))

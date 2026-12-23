@@ -20,3 +20,4 @@ tests/saturation/t.*
 sim/**/right_on_red.nod.xml
 sim/**/runs/weave/
 sim/**/runs/exp/
+sim/**/left_bays.*.xml

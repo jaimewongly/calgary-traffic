@@ -277,6 +277,65 @@ def lane_connections(net, widen: dict[str, int]) -> str:
     return "\n".join(out)
 
 
+def left_bays(net, widen: dict[str, int]) -> tuple[dict[str, int], str]:
+    """Left-turn bays OSM leaves out. On a main-road approach to a signal
+    whose leftmost lane carries both through and left traffic, add one lane
+    on the left for left-turners only, stretched upstream (without crossing
+    another signal) to about 60 m of storage. Through lanes are unchanged.
+    Without it one car waiting for a gap to turn left stops a whole through
+    lane: Macleod SB lost 246 of 420 green seconds in its left lane this way."""
+    BAY = 60.0
+    lanes: dict[str, int] = {}
+    out: list[str] = []
+    for e in net.getEdges():
+        t = e.getType().replace("highway.", "")
+        if not t.startswith(("trunk", "primary", "secondary")) or "_link" in t:
+            continue
+        if "traffic" not in e.getToNode().getType() or e.getID() in widen:
+            continue
+        n = e.getLaneNumber()
+        dirs = {c.getDirection() for c in e.getLanes()[n - 1].getOutgoing()}
+        if not ({"l", "s"} <= dirs):
+            continue
+        chain, total, x = [e], e.getLength(), e
+        while total < BAY:
+            ups = [u for u in x.getIncoming() if u.getType() == x.getType() and u.getLaneNumber() == n
+                   and any(c.getDirection() == "s" for c in u.getConnections(x))]
+            if len(ups) != 1:
+                break
+            u = ups[0]
+            if u.getID() in widen or u.getID() in lanes or u in chain or "traffic" in u.getToNode().getType():
+                break
+            chain.insert(0, u); total += u.getLength(); x = u
+        if any(c.getID() in lanes for c in chain) or any(i.getID() in widen for i in chain[0].getIncoming()):
+            continue
+        for c in chain:
+            lanes[c.getID()] = n + 1
+        # into the first piece: keep its links, and let the leftmost feeding lane also reach the bay
+        for u in chain[0].getIncoming():
+            cs = u.getConnections(chain[0])
+            if not cs:
+                continue
+            out.append(f'  <delete from="{u.getID()}" to="{chain[0].getID()}"/>')
+            for c in cs:
+                out.append(f'  <connection from="{u.getID()}" to="{chain[0].getID()}" fromLane="{c.getFromLane().getIndex()}" toLane="{c.getToLane().getIndex()}"/>')
+            top = max(cs, key=lambda c: c.getToLane().getIndex())
+            out.append(f'  <connection from="{u.getID()}" to="{chain[0].getID()}" fromLane="{top.getFromLane().getIndex()}" toLane="{n}"/>')
+        # along the bay and out of it
+        for i, c_e in enumerate(chain):
+            for o, cs in c_e.getOutgoing().items():
+                out.append(f'  <delete from="{c_e.getID()}" to="{o.getID()}"/>')
+                for c in cs:
+                    d = c.getDirection()
+                    if d == "t":
+                        continue
+                    fl = n if (c_e is e and d in ("l", "L")) else c.getFromLane().getIndex()
+                    out.append(f'  <connection from="{c_e.getID()}" to="{o.getID()}" fromLane="{fl}" toLane="{c.getToLane().getIndex()}"/>')
+                if i + 1 < len(chain) and o is chain[i + 1]:
+                    out.append(f'  <connection from="{c_e.getID()}" to="{o.getID()}" fromLane="{n}" toLane="{n}"/>')
+    return lanes, "\n".join(out)
+
+
 def speed_patch(net) -> Path | None:
     """Posted limits from the City; Calgary's 40 km/h default on residential streets."""
     src = ROOT / "data" / "raw" / "speeds.geojson"
@@ -381,6 +440,16 @@ if __name__ == "__main__":
         lc.write_text("<connections>\n" + lane_connections(net, widen) + "\n</connections>\n", encoding="utf-8")
         con_files.append(str(lc))
         print(f"  widening {len(widen)} short stubs and pinches where OSM dropped lanes")
+    bays, bay_con = left_bays(net, widen)
+    if bays:
+        bf = OUT / "left_bays.edg.xml"
+        bf.write_text("<edges>\n" + "".join(f'  <edge id="{k}" numLanes="{v}"/>\n' for k, v in bays.items())
+                      + "</edges>\n", encoding="utf-8")
+        edge_files.append(str(bf))
+        bc = OUT / "left_bays.con.xml"
+        bc.write_text("<connections>\n" + bay_con + "\n</connections>\n", encoding="utf-8")
+        con_files.append(str(bc))
+        print(f"  adding left-turn bays on {len(bays)} pieces of main-road approaches to signals")
     if edge_files:
         extra += ["--edge-files", ",".join(edge_files)]
     if con_files:

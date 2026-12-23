@@ -34,14 +34,19 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("variants", nargs="+", help='"name=--opt val ..." or just "name"')
     ap.add_argument("--hours", type=float, default=1.0)
+    ap.add_argument("--seeds", type=int, default=1, help="run each variant this many times (SUMO --seed 1..N) and average")
     ap.add_argument("--routes", default=str(SIM / "demand.rou.xml"))
     a = ap.parse_args()
     b, e = 15 * 3600, int(15 * 3600 + a.hours * 3600)
     last_h = int((e - 1) // 3600)
     procs = []
+    jobs = []
     for v in a.variants:
         name, _, opts = v.partition("=")
-        out = SIM / "runs" / "exp" / name
+        for k in range(1, a.seeds + 1):
+            jobs.append((name, opts, k))
+    for name, opts, k in jobs:
+        out = SIM / "runs" / "exp" / (name if a.seeds == 1 else f"{name}_s{k}")
         out.mkdir(parents=True, exist_ok=True)
         (out / "o.add.xml").write_text(
             f'<additional><edgeData id="h" period="3600" begin="{b}" file="ed.xml" excludeEmpty="true"/></additional>\n',
@@ -65,11 +70,12 @@ def main() -> None:
                 i = base.index(opt)
                 del base[i:i + (2 if i + 1 < len(base) and not base[i + 1].startswith("--") else 1)]
         args = [str(BIN / "sumo"), "-n", net, "-r", routes, "-a", ",".join(adds),
-                "-b", str(b), "-e", str(e), *base, "--statistic-output", str(out / "stats.xml"), *extra]
-        procs.append((name, out, subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)))
+                "-b", str(b), "-e", str(e), "--seed", str(k), *base, "--statistic-output", str(out / "stats.xml"), *extra]
+        procs.append(((name, k), out, subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)))
     sites = json.loads((SIM / "count_sites.json").read_text(encoding="utf-8"))
     print(f"{'variant':<14} {'GEH<5':>6} {'GEH<10':>7} {'sim/count':>9} {'trips':>7} {'stuck':>6} {'not in':>7}")
-    for name, out, p in procs:
+    res: dict[str, list] = {}
+    for (name, k), out, p in procs:
         _, err = p.communicate()
         if p.returncode:
             print(f"{name:<14} FAILED: {err.strip().splitlines()[-1] if err.strip() else p.returncode}")
@@ -88,9 +94,13 @@ def main() -> None:
             g.append(math.sqrt(2 * (m - c) ** 2 / (m + c)) if m + c else 0)
             sm += m; sc += c
         r = ET.parse(out / "stats.xml").getroot()
-        print(f"{name:<14} {100 * sum(x < 5 for x in g) / len(g):5.0f}% {100 * sum(x < 10 for x in g) / len(g):6.0f}% "
-              f"{sm / sc:9.2f} {r.find('vehicleTripStatistics').get('count'):>7} "
-              f"{r.find('teleports').get('total'):>6} {r.find('vehicles').get('waiting'):>7}")
+        res.setdefault(name, []).append((100 * sum(x < 5 for x in g) / len(g), 100 * sum(x < 10 for x in g) / len(g),
+                                         sm / sc, int(r.find('vehicleTripStatistics').get('count')),
+                                         int(r.find('teleports').get('total')), int(r.find('vehicles').get('waiting'))))
+    for name, rows in res.items():
+        m = [sum(c) / len(rows) for c in zip(*rows)]
+        spread = f"  (GEH<5 range {min(x[0] for x in rows):.0f}-{max(x[0] for x in rows):.0f}%)" if len(rows) > 1 else ""
+        print(f"{name:<14} {m[0]:5.0f}% {m[1]:6.0f}% {m[2]:9.2f} {m[3]:7.0f} {m[4]:6.0f} {m[5]:7.0f}{spread}")
 
 
 if __name__ == "__main__":
