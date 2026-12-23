@@ -39,6 +39,41 @@ ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / "sim" / "macleod"
 SAT, SAT_PERMISSIVE = 1800.0, 1400.0
 LOST_PER_PHASE, MIN_GREEN, PED_EXTRA = 4.0, 7.0, 7.0
+
+# Phase layouts written by hand where netconvert's guess is wrong. Keyed by
+# the start of the signal id; each entry is the green states in order (yellow
+# phases are added automatically). The LP still sizes every phase.
+#
+# Glenmore & Macleod: netconvert ran Macleod's two directions in separate
+# phases (southbound alone 44 s, northbound alone 27 s, ramps 67 s), so
+# southbound got 29% of the cycle and could never pass its count (reviews 2b
+# and 3). Standard interchange plan: Macleod through both ways (lefts
+# yielding), Macleod left arrows both ways, then the ramp lefts.
+# Links: 0-5 inner pieces (always green); 6-7 WB ramp left onto Macleod S;
+# 8-11 Macleod NB through, 12 NB left; 13-14 EB ramp left onto Macleod N;
+# 15-18 Macleod SB through, 19 SB left.
+HAND_PHASES = {
+    "joinedS_2103349249_485359384": [
+        "GGGGGG" "rr" "GGGGg" "rr" "GGGGg",
+        "GGGGGG" "rr" "rrrrG" "rr" "rrrrG",
+        "GGGGGG" "GG" "rrrrr" "GG" "rrrrr",
+    ],
+}
+
+
+class _Phase:
+    def __init__(self, state: str, duration: float):
+        self.state, self.duration = state, duration
+
+
+def hand_phases(greens: list[str], yellow: float = 4.0) -> list:
+    """Green phases plus a yellow after each: links that lose green go yellow."""
+    out = []
+    for i, g in enumerate(greens):
+        nxt = greens[(i + 1) % len(greens)]
+        out.append(_Phase(g, 30.0))
+        out.append(_Phase("".join("y" if c in "Gg" and n == "r" else c for c, n in zip(g, nxt)), yellow))
+    return out
 C_MIN, C_MAX = 120.0, 150.0  # big Calgary arterials run long PM-peak cycles
 
 
@@ -209,6 +244,12 @@ def main() -> None:
             move_of_link[idx] = mv
         prog = next(iter(tls.getPrograms().values()))
         phases = prog.getPhases()
+        hand = next((v for k, v in HAND_PHASES.items() if tls.getID().startswith(k)), None)
+        if hand:
+            if len(hand[0]) != len(phases[0].state):
+                print(f"  ! hand phases for {tls.getID()[:30]} don't match its {len(phases[0].state)} links; kept netconvert's")
+            else:
+                phases = hand_phases(hand)
         greens = [i for i, p in enumerate(phases) if re.search("[Gg]", p.state) and "y" not in p.state]
         if not greens:
             continue

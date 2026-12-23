@@ -22,3 +22,5 @@ sim/**/runs/weave/
 sim/**/runs/exp/
 sim/**/left_bays.*.xml
 .claude/worktrees/
+sim/**/left_bays_late.*.xml
+sim/**/netconvert_pass4.log

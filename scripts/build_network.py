@@ -12,6 +12,7 @@ Run:  .venv/Scripts/python scripts/build_network.py
 from __future__ import annotations
 
 import json
+import re
 import math
 import subprocess
 import sys
@@ -172,6 +173,39 @@ def fixes(net) -> tuple[list[str], list[str], list[str]]:
     to_unset = [tid for tid, ll in sim
                 if not any(metres(ll, c["ll"]) < MATCH_M and c["type"] in FULL_SIGNAL_TYPES for c in city)]
     return sorted(set(to_set)), to_unset, unplaced
+
+
+def late_bays() -> None:
+    """Pass 4: run the left-bay rule again on the finished network. Pass 2's
+    bay rule sees the network from pass 1, and some approaches only qualify
+    after the later passes (Heritage & Macleod had no left lane on any of its
+    four approaches, so no left arrows either; review 2b). netconvert's
+    warnings for this pass go to sim/macleod/netconvert_pass4.log."""
+    net = sumolib.net.readNet(str(NET))
+    widen = {}
+    lf = OUT / "lanes.edg.xml"
+    if lf.exists():
+        widen = {k: int(v) for k, v in re.findall(r'edge id="([^"]+)" numLanes="(\d+)"', lf.read_text(encoding="utf-8"))}
+    bays, con = left_bays(net, widen)
+    if not bays:
+        return
+    ef, cf = OUT / "left_bays_late.edg.xml", OUT / "left_bays_late.con.xml"
+    ef.write_text("<edges>\n" + "".join(f'  <edge id="{k}" numLanes="{v}"/>\n' for k, v in bays.items())
+                  + "</edges>\n", encoding="utf-8")
+    cf.write_text("<connections>\n" + con + "\n</connections>\n", encoding="utf-8")
+    tmp = NET.with_suffix(".pass3.xml")
+    NET.replace(tmp)
+    with open(OUT / "netconvert_pass4.log", "w", encoding="utf-8") as log:
+        r = subprocess.run([str(Path(sumo.SUMO_HOME) / "bin" / "netconvert"), "--sumo-net-file", str(tmp),
+                            "--edge-files", str(ef), "--connection-files", str(cf), "--output-file", str(NET),
+                            "--output.street-names", "true", "--no-turnarounds.except-deadend"],
+                           stdout=log, stderr=subprocess.STDOUT)
+    if r.returncode != 0:
+        tmp.replace(NET)
+        print("  (late left bays could not be applied; network left without them)")
+        return
+    tmp.unlink()
+    print(f"  late left-turn bays on {len(bays)} more pieces (warnings in netconvert_pass4.log)")
 
 
 def right_on_red() -> None:
@@ -380,6 +414,11 @@ def speed_patch(net) -> Path | None:
         hits = [(dist_to_line(mid, pts), kmh) for first, kmh, pts in segs
                 if name and first == name[0].lower()]
         hits = [h for h in hits if h[0] < 35]  # divided roads sit ~15-30 m off the City centreline
+        if "motorway" in e.getType() and not e.getType().endswith("_link"):
+            # A freeway only takes a freeway-like City limit; a 50 km/h match is a
+            # frontage road or ramp of the same name (Glenmore Trail SW ran at
+            # 50 km/h for 1.9 km; reviews 2b and 3).
+            hits = [h for h in hits if h[1] >= 70]
         if hits:
             kmh = min(hits)[1]
             posted += 1
@@ -480,4 +519,5 @@ if __name__ == "__main__":
                         "--no-warnings", *extra], check=True)
         tmp.unlink()
     right_on_red()
+    late_bays()
     report(sumolib.net.readNet(str(NET)))
