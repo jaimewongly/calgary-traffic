@@ -41,48 +41,66 @@ SAT, SAT_PERMISSIVE = 1800.0, 1400.0
 LOST_PER_PHASE, MIN_GREEN, PED_EXTRA = 4.0, 7.0, 7.0
 
 # Phase layouts written by hand where netconvert's guess is wrong. Keyed by
-# the start of the signal id; each entry is the green states in order (yellow
-# phases are added automatically). The LP still sizes every phase.
-#
-# Glenmore & Macleod: netconvert ran Macleod's two directions in separate
-# phases (southbound alone 44 s, northbound alone 27 s, ramps 67 s), so
-# southbound got 29% of the cycle and could never pass its count (reviews 2b
-# and 3). Standard interchange plan: Macleod through both ways (lefts
-# yielding), Macleod left arrows both ways, then the ramp lefts.
-# Links (after the lane fixes from the review on branch review-3, 18 links):
-# 0-5 inner pieces (always green); 6-7 WB ramp left onto Macleod N;
-# 8-10 Macleod NB through, 11 NB left (own lane); 12-13 EB ramp left onto
-# Macleod S; 14-16 Macleod SB through, 17 SB left (own lane). The two ramp
-# lefts cross inside the junction (netconvert: "Intersecting left turns"),
-# so they get separate phases.
+# the start of the signal id. Each phase maps an approach edge to the moves
+# that are green on it: s through, l left (incl. sharp), r right (incl.
+# sharp), * every move; a "~" before a letter makes that move permissive
+# (yield, "g"). Moves not listed are red (red rights become right-on-red
+# later). Written by movement, not link index, so rebuilds don't break them.
+# The LP still sizes every phase; yellows are added automatically.
+_INNER_GM = {"217179248": "*", "464635539": "*"}   # short pieces inside Glenmore & Macleod
 HAND_PHASES = {
+    # Glenmore & Macleod: netconvert ran Macleod's two directions in separate
+    # phases (SB got 29% of the cycle; reviews 2b, 3). Macleod through both
+    # ways, Macleod lefts, then each off-ramp alone (their lefts cross inside
+    # the junction: netconvert "Intersecting left turns").
     "joinedS_2103349249_485359384": [
-        "GGGGGG" "rr" "GGGg" "rr" "GGGg",
-        "GGGGGG" "rr" "rrrG" "rr" "rrrG",
-        "GGGGGG" "GG" "rrrr" "rr" "rrrr",
-        "GGGGGG" "rr" "rrrr" "GG" "rrrr",
+        {**_INNER_GM, "460544434#0": "sr~l", "200345607#0": "sr~l"},
+        {**_INNER_GM, "460544434#0": "lr", "200345607#0": "lr"},
+        {**_INNER_GM, "458089290#0": "*"},
+        {**_INNER_GM, "464635541#0": "*"},
     ],
-    # Blackfoot & 58 Ave (force-joined in 82dce05). netconvert built six
-    # phases with Blackfoot SB through green in one (review 4). Links: 0-1
-    # WB link road left; 2-4 Blackfoot NB through, 5-6 NB left lanes; 7-10
-    # 58 Ave EB (right, through x2, left); 11-12 EB link road left (conflicts
-    # with SB through); 13-15 Blackfoot SB through; 16 SB left lane; 17-20
-    # 58 Ave WB (right, through x2, left).
+    # Blackfoot & 58 Ave (force-joined). netconvert built six phases with
+    # Blackfoot SB through green in one (review 4). The 58 Ave double lefts
+    # run on their own roadways (496322298#0 EB, 478994853#0 WB).
     "GS_cluster_2600328343": [
-        "GGGGG" "rr" "rrrr" "rr" "GGG" "r" "rrrr",     # Blackfoot through both ways
-        "rrrrr" "GG" "Grrr" "rr" "rrr" "G" "Grrr",     # Blackfoot lefts both ways
-        "rrrrr" "rr" "GGGg" "rr" "rrr" "r" "GGGg",     # 58 Ave both ways
-        "GGGGG" "rr" "Grrr" "GG" "rrr" "r" "rrrr",     # EB link road with NB through
+        {"460544410#0": "sr", "460544406#0": "sr"},
+        {"460544410#0": "lr", "478994859#0": "*", "460544403#0": "r", "460544413#0": "r"},
+        {"460544403#0": "sr~l", "460544413#0": "sr~l"},
+        {"496322298#0": "*", "478994853#0": "*", "460544410#0": "r", "460544406#0": "r"},
     ],
-    # Blackfoot & 71 Ave (T). No left arrow for Blackfoot SB onto 71 Ave
-    # (review 4: 259/h against ~2,500 opposing). Links: 0-2 71 Ave WB;
-    # 3 NB right, 4-6 NB through; 7-11 SB through; 12 SB left (lane 4 shared).
+    # Blackfoot & 71 Ave (T): SB left arrow (review 4: 259/h against ~2,500).
     "cluster_30001761_74823429": [
-        "rrr" "GGGG" "GGGGG" "g",
-        "rrr" "rrrr" "GGGGG" "G",
-        "GGG" "Grrr" "rrrrr" "r",
+        {"253744928#1": "sr", "495775866": "s~l"},
+        {"495775866": "sl"},
+        {"-202727239": "*", "253744928#1": "r"},
     ],
 }
+
+
+def spec_states(tls, net, spec: list[dict]) -> list[str] | None:
+    """Turn movement specs into state strings for this signal's links."""
+    links = sorted(tls.getConnections(), key=lambda c: c[2])
+    n = max(c[2] for c in links) + 1
+    info = {}
+    for lin, lout, i in links:
+        d = next((c.getDirection() for c in lin.getOutgoing() if c.getToLane() is lout), "s")
+        info[i] = (lin.getEdge().getID(), {"s": "s", "l": "l", "L": "l", "r": "r", "R": "r"}.get(d, d))
+    edges = {e for e, _ in info.values()}
+    if any(e not in edges for ph in spec for e in ph):
+        missing = sorted({e for ph in spec for e in ph if e not in edges})
+        print(f"  ! hand phases for {tls.getID()[:30]} name approaches it doesn't have: {missing}; kept netconvert's")
+        return None
+    out = []
+    for ph in spec:
+        st = ["r"] * n
+        for i, (e, d) in info.items():
+            moves = ph.get(e, "")
+            if "*" in moves or (d in moves and "~" + d not in moves):
+                st[i] = "G"
+            elif "~" + d in moves:
+                st[i] = "g"
+        out.append("".join(st))
+    return out
 
 
 class _Phase:
@@ -268,11 +286,10 @@ def main() -> None:
             move_of_link[idx] = mv
         prog = next(iter(tls.getPrograms().values()))
         phases = prog.getPhases()
-        hand = next((v for k, v in HAND_PHASES.items() if tls.getID().startswith(k)), None)
-        if hand:
-            if len(hand[0]) != len(phases[0].state):
-                print(f"  ! hand phases for {tls.getID()[:30]} don't match its {len(phases[0].state)} links; kept netconvert's")
-            else:
+        spec = next((v for k, v in HAND_PHASES.items() if tls.getID().startswith(k)), None)
+        if spec:
+            hand = spec_states(tls, net, spec)
+            if hand and len(hand[0]) == len(phases[0].state):
                 phases = hand_phases(hand)
         greens = [i for i, p in enumerate(phases) if re.search("[Gg]", p.state) and "y" not in p.state]
         if not greens:

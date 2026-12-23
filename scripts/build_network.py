@@ -115,19 +115,20 @@ def join_file() -> Path:
     return f
 
 
-def netconvert(src: list[str], extra: list[str] | None = None) -> None:
+def netconvert(src: list[str], extra: list[str] | None = None, out: Path | None = None,
+               turn_lanes: bool = True) -> None:
     exe = Path(sumo.SUMO_HOME) / "bin" / "netconvert"
     w, s, e, n = CORRIDOR_BBOX
     args = [
         str(exe), *src,
-        "--output-file", str(NET),
+        "--output-file", str(out or NET),
         "--geometry.remove", "--roundabouts.guess", "--ramps.guess",
         "--junctions.join", "--tls.guess-signals", "--tls.discard-simple", "--tls.join",
         "--tls.default-type", "static",
         "--tls.cycle.time", "120",          # placeholder until timings are estimated
         "--edges.join", "--remove-edges.isolated", "--keep-edges.components", "1",
         "--keep-edges.in-geo-boundary", f"{w - PAD},{s - PAD},{e + PAD},{n + PAD}",
-        "--osm.turn-lanes", "true",
+        "--osm.turn-lanes", "true" if turn_lanes else "false",
         "--default.junctions.radius", "8",
         "--no-turnarounds.except-deadend",
         "--output.street-names", "true",
@@ -357,6 +358,81 @@ def osm_way_tags() -> dict[str, str]:
 
 def untagged_ways() -> set[str]:
     return {k for k, w in osm_way_tags().items() if 'k="lanes"' not in w}
+
+
+# Double-left turning roadways at the two force-joined Blackfoot junctions:
+# each carries two left-turn lanes onto the cross street and nothing else
+# (aerial check, review-5: they were wired to the U-turn, to the opposite
+# cross street, or to every direction). Edge -> the one edge it feeds.
+DOUBLE_LEFTS = {
+    "453229265#0": "453229250#0",   # Blackfoot SB -> 42 Ave EB
+    "453229266#0": "453229247#0",   # Blackfoot NB -> 42 Ave WB
+    "496322298#0": "460544412#0",   # 58 Ave EB -> Blackfoot NB
+    "478994853#0": "460544400#0",   # 58 Ave WB -> Blackfoot SB
+}
+
+
+# Right turns at the force-joined junctions the aerial check found missing
+# (kerb lane to kerb lane).
+JOINED_RIGHTS = [
+    ("460895719#0", "460895718#0"),   # 42 Ave EB -> Blackfoot SB (slip)
+    ("460544406#0", "460544404#0"),   # Blackfoot SB -> 58 Ave WB (slip)
+]
+
+
+def double_lefts(net) -> list[str]:
+    out = [f'  <connection from="{a}" to="{b}" fromLane="0" toLane="0"/>'
+           for a, b in JOINED_RIGHTS if net.hasEdge(a) and net.hasEdge(b)]
+    for e_id, to in DOUBLE_LEFTS.items():
+        if not (net.hasEdge(e_id) and net.hasEdge(to)):
+            print(f"  ! double-left roadway {e_id} or {to} not in the network")
+            continue
+        e, t = net.getEdge(e_id), net.getEdge(to)
+        out += [f'  <delete from="{e_id}" to="{o.getID()}"/>' for o in e.getOutgoing()]
+        m = t.getLaneNumber()
+        out += [f'  <connection from="{e_id}" to="{to}" fromLane="{i}" toLane="{min(i, m - 1)}"/>'
+                for i in range(e.getLaneNumber())]
+    return out
+
+
+def restored_turns(net) -> str:
+    """Turns that OSM turn:lanes tags leave out. Mappers often tag the lane
+    arrows without the right turn from the kerb lane, and netconvert then
+    builds no right turn at all: 0 of 37 turns the aerial check found
+    missing exist with the tags, 36 with them off (review-5). The tags are
+    still right about turn-only lanes, so keep them and add back each
+    movement the untagged build has and the tagged one lacks: everywhere at
+    signals, and from main roads elsewhere. Turn bans (OSM restriction
+    relations) apply in both builds, so none comes back. U-turns are skipped."""
+    alt = OUT / "pass1_noturnlanes.net.xml"
+    netconvert(["--osm-files", ",".join(str(f) for f in osm_files()), "--node-files", str(join_file())],
+               ["--no-warnings"], out=alt, turn_lanes=False)
+    F = sumolib.net.readNet(str(alt))
+    MAIN = ("trunk", "primary", "secondary", "tertiary")
+    out, n = [], 0
+    for e in F.getEdges():
+        if not net.hasEdge(e.getID()) or e.getID() in DOUBLE_LEFTS:
+            continue
+        et = net.getEdge(e.getID())
+        if any(nid in et.getToNode().getID() for j in FORCED_JOINS for nid in j.split()):
+            continue    # force-joined clusters: wired explicitly (DOUBLE_LEFTS)
+        signal = "traffic_light" in et.getToNode().getType()
+        if not signal and not e.getType().replace("highway.", "").startswith(MAIN):
+            continue
+        for o, cs in e.getOutgoing().items():
+            if not net.hasEdge(o.getID()) or cs[0].getDirection() in "tT":
+                continue
+            ot = net.getEdge(o.getID())
+            if et.getConnections(ot):
+                continue
+            n += 1
+            for c in cs:
+                fl, tl = c.getFromLane().getIndex(), c.getToLane().getIndex()
+                if fl < et.getLaneNumber() and tl < ot.getLaneNumber():
+                    out.append(f'  <connection from="{e.getID()}" to="{o.getID()}" fromLane="{fl}" toLane="{tl}"/>')
+    alt.unlink()
+    print(f"  restoring {n} turns that OSM lane tags left out; rewiring {len(DOUBLE_LEFTS)} double-left roadways")
+    return "\n".join(out + double_lefts(net))
 
 
 def lane_connections(net, widen: dict[str, int]) -> str:
@@ -606,6 +682,8 @@ if __name__ == "__main__":
         lc.write_text("<connections>\n" + lane_connections(net, widen) + "\n</connections>\n", encoding="utf-8")
         con_files.append(str(lc))
         print(f"  widening {len(widen)} short stubs and pinches where OSM dropped lanes")
+    rt = OUT / "restored_turns.con.xml"
+    rt.write_text("<connections>\n" + restored_turns(net) + "\n</connections>\n", encoding="utf-8")
     bays, bay_con = left_bays(net, widen)
     if bays:
         bf = OUT / "left_bays.edg.xml"
@@ -616,6 +694,7 @@ if __name__ == "__main__":
         bc.write_text("<connections>\n" + bay_con + "\n</connections>\n", encoding="utf-8")
         con_files.append(str(bc))
         print(f"  adding left-turn bays on {len(bays)} pieces of main-road approaches to signals")
+    con_files.append(str(rt))      # last, after the lane rewiring
     if edge_files:
         extra += ["--edge-files", ",".join(edge_files)]
     if con_files:

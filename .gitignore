@@ -27,3 +27,4 @@ sim/**/netconvert_pass4.log
 sim/**/backup_pre_*/
 sim/**/joins.nod.xml
 sim/**/netconvert_pass1.log
+sim/**/restored_turns.con.xml
