@@ -1,0 +1,114 @@
+"""Where the cars come from: one picture for the progress page.
+
+Circles at the map-edge entrances, sized by planned cars per hour (4-5 pm), with a
+red ring and a number where cars had to wait off the map because the first road
+was full. Trips that start inside the map (side streets, parking lots) are small
+grey dots.
+
+Run:  .venv/Scripts/python scripts/entrances_map.py r17_len_s1
+Writes sim/macleod/runs/entrances_<run>.png
+"""
+import argparse
+import collections
+import math
+import re
+import sys
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sumolib  # noqa: E402
+from jam_map import basemap, BASEMAP_ALPHA, BASEMAP_CREDIT, SIM  # noqa: E402
+from run_reader import Run  # noqa: E402
+
+H0, H1 = 57600, 61200          # 4-5 pm, the scored hour
+MERGE_M = 350                  # entrances this close together are drawn as one
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("run")
+    a = ap.parse_args()
+    run = Run(SIM / "runs" / "exp" / a.run)
+    net = sumolib.net.readNet(str(run.net_path))
+    starts = collections.Counter()
+    veh = re.compile(r'<vehicle [^>]*depart="([\d.]+)"')
+    edges = re.compile(r'edges="([^"]+)"')
+    dep = None
+    for line in open(run.routes_path, encoding="utf-8"):
+        m = veh.search(line)
+        if m:
+            dep = float(m.group(1))
+        m2 = edges.search(line)
+        if m2 and dep is not None:
+            if H0 <= dep < H1:
+                starts[m2.group(1).split()[0]] += 1
+            dep = None
+    waiting = collections.Counter(c.entrance for c in run.never if c.entrance)
+
+    def is_entrance(eid: str) -> bool:
+        e = net.getEdge(eid)
+        return not e.getFromNode().getIncoming()
+
+    groups: list[dict] = []
+    inside = []
+    for eid, n in starts.most_common():
+        x, y = net.getEdge(eid).getShape()[0]
+        if not is_entrance(eid):
+            inside.append((x, y, n))
+            continue
+        for g in groups:
+            if math.hypot(g["x"] - x, g["y"] - y) < MERGE_M:
+                g["n"] += n; g["wait"] += waiting[eid]
+                break
+        else:
+            groups.append({"x": x, "y": y, "n": n, "wait": waiting[eid], "name": net.getEdge(eid).getName() or ""})
+    # cars waiting at inside starts count too, at their nearest group if close
+    big = [g for g in groups if g["n"] >= 40]
+
+    fig, ax = plt.subplots(figsize=(5.4, 9.4), dpi=150)
+    bm = basemap(net)
+    if bm is not None:
+        img, ext = bm
+        ax.imshow(img, extent=ext, cmap="gray", alpha=BASEMAP_ALPHA, zorder=0)
+    for e in net.getEdges():
+        if e.getFunction() == "internal":
+            continue
+        xs, ys = zip(*e.getShape())
+        ax.plot(xs, ys, color="#9aa3ad", lw=0.35 + 0.35 * min(e.getLaneNumber(), 4), zorder=1, solid_capstyle="round")
+    if inside:
+        ax.scatter([p[0] for p in inside], [p[1] for p in inside], s=[max(2, p[2] * 0.25) for p in inside],
+                   color="#6b7280", alpha=0.55, lw=0, zorder=2)
+    for g in big:
+        r = 30 + g["n"] * 0.55
+        ax.scatter([g["x"]], [g["y"]], s=r, color="#2563eb", alpha=0.85, edgecolor="white", lw=1.2, zorder=3)
+        if g["wait"] >= 50:
+            ax.scatter([g["x"]], [g["y"]], s=r * 1.9, facecolor="none", edgecolor="#d00000", lw=2.2, zorder=4)
+        label = f"{g['n']:,}/h"
+        if g["wait"] >= 50:
+            label += f"\n{g['wait']:,} waiting"
+        ax.annotate(label, (g["x"], g["y"]), xytext=(9, 7), textcoords="offset points", fontsize=8.5,
+                    fontweight="bold", color="#b00000" if g["wait"] >= 50 else "#1e3a8a", zorder=5,
+                    bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.8))
+    (x0, y0), (x1, y1) = net.getBBoxXY()
+    ax.set_xlim(x0 - 250, x1 + 250); ax.set_ylim(y0 - 250, y1 + 250)
+    ax.set_aspect("equal"); ax.axis("off")
+    total = sum(starts.values()); at_edge = sum(g["n"] for g in groups)
+    ax.set_title(f"Where the cars come from, 4–5 pm\n{at_edge:,}/h at the map's edge (blue)\n"
+                 f"{total - at_edge:,}/h from side streets and inside (grey)", fontsize=11, loc="left")
+    fig.text(0.02, 0.012, "Circle size = planned cars per hour. Red ring = cars that never\ngot onto the map in the 3–5 pm run: "
+             "the first piece of road was full.\n" + BASEMAP_CREDIT, fontsize=7.2, color="#444")
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    out = SIM / "runs" / f"entrances_{a.run}.png"
+    fig.savefig(out, dpi=150)
+    print(f"wrote {out.relative_to(SIM.parents[1])}: {len(big)} entrances, {at_edge} at edge, {total - at_edge} inside, "
+          f"{sum(waiting.values())} never in")
+    for g in sorted(big, key=lambda g: -g["n"])[:14]:
+        print(f"  {g['name'][:28]:28} {g['n']:6}/h  waiting {g['wait']}")
+
+
+if __name__ == "__main__":
+    main()

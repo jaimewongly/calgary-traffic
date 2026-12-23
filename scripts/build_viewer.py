@@ -42,6 +42,7 @@ CEILING = (70, 78)   # realistic ceiling from the count audit
 
 # newest first: (when, what changed, in plain words)
 CHANGES = [
+    ("Dec 23, afternoon", "New on this page: where the cars come from, with a map of the entrances."),
     ("Dec 23, noon", "Drivers are now pushier and more impatient, as you described: 54% of counted roads match, up from 51%, "
                      "and fewer cars get stuck."),
     ("Dec 23, 10 am", "Your answers so far: drivers merge late (all the way to the end), sometimes run reds, and are pushy and impatient. "
@@ -189,6 +190,8 @@ QUESTIONS = [
      "The model's drivers stop and wait for a gap. This causes 47 of the 192 cars that get stuck for 5 minutes."),
     ("How fast do people really drive on Macleod and Glenmore at 4-5 pm when it's moving: at the limit, or 10-15 km/h over?",
      "The model's drivers average the limit, give or take 10%."),
+    ("Around 4–5 pm, does southbound Elbow Drive back up north from Sifton Blvd toward the river? If so, roughly how far?",
+     "If it does, the model is right to keep cars waiting there; if not, it's sending too many."),
     ("On a left turn on a green ball, do one or two cars usually go on the yellow?",
      "This changes how many lefts get through at Macleod's big intersections."),
 ]   # filled in when the pushier-driver test is scored
@@ -281,6 +284,28 @@ PAGE = """<!DOCTYPE html>
   <a href="jam_map.gif"><img src="jam_map.gif" alt="Animated map of traffic speeds and queues, 3 to 5 pm" loading="lazy"></a>
   <p class="small">Green is free-flowing, yellow slow, orange crawling, red jammed. Tags at the edge count the cars
   waiting to get onto the map. <a href="jam_map.png">Full-size still</a></p>
+</section>
+
+<section class="card">
+  <h2>Where the cars come from</h2>
+  <a href="entrances.png"><img src="entrances.png" alt="Map of the entrances, sized by cars per hour; red rings where cars wait to get in" loading="lazy"></a>
+  <p><b>Where trips start and end.</b> About two-thirds of the cars drive in at the edge of the map: 11 main entrances,
+  led by Glenmore from both sides and Macleod from the north and south. The other third start on side streets
+  or inside the map, at homes, offices and malls. In all, trips start on about 800 different roads. They end the same way,
+  leaving at an edge or stopping inside.</p>
+  <p><b>How many cars go where.</b> The model first lists every reasonable trip: through trips (for example Glenmore end to end),
+  trips coming in, trips going out, and local ones. Each gets a sensible route. A SUMO tool then chooses how many cars take each one,
+  so the totals on every counted road match the City's traffic counts (2019–2024) and, at some intersections, the City's turning counts.
+  Daily counts become 4–5 pm numbers using the hour-by-hour shape from Macleod's permanent counter.</p>
+  <p><b>When they leave.</b> The table is filled hour by hour, and within each hour departures are spread at random,
+  about 7,300–8,200 cars every 15 minutes, highest around 4:15–4:30. There's no rush of cars all at once at 3 pm.</p>
+  <p><b>"Waiting to get in."</b> When a car's departure time comes, it appears on its first road. If that road is full of queued
+  cars, it waits off the map until there's room. Those cars are real demand that can't get onto the map.</p>
+  <p><b>Too few cars vs. cars stuck outside.</b> On <b>Blackfoot</b> the problem is the plan itself. Going south, the City's
+  counters jump by about 800 cars an hour between two counts, so cars must be joining from Glenmore. But the trip list has
+  almost no Glenmore-to-Blackfoot trips, so the fit can't add them, and Blackfoot gets too few cars. At <b>Elbow Drive</b> the cars
+  exist, about 870 an hour, but the first stretch inside the map backs up from the Sifton signal, so they wait outside
+  (1,323 over the 2-hour run). A new trip table being tested sends a more realistic number there, and almost none have to wait.</p>
 </section>
 
 <section class="card">
@@ -430,7 +455,8 @@ def main() -> None:
     run = SIM / "runs" / "exp" / a.run
     OUT.mkdir(parents=True, exist_ok=True)
     files = {run / "jam_map.gif": "jam_map.gif", run / "jam_map.png": "jam_map.png",
-             SIM / "runs" / f"trips_{a.run}.html": "drive.html", ROOT / "plan" / "site_causes.png": "site_causes.png"}
+             SIM / "runs" / f"trips_{a.run}.html": "drive.html", ROOT / "plan" / "site_causes.png": "site_causes.png",
+             SIM / "runs" / f"entrances_{a.run}.png": "entrances.png"}
     private = re.compile(rb"[A-Za-z]:[\\/]+Users[\\/]", re.I)
     for src, name in files.items():
         if not src.exists():
