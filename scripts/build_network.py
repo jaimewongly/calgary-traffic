@@ -398,37 +398,6 @@ AERIAL_CONS += [
     ("127619001#3", "198384138#0", [(1, 0), (1, 1), (2, 2)]),
 ]
 
-# Review 14 (aerial, Jul-Aug 2025), sections 2a and 3b.
-# Macleod & Southland: the kerb lane leaves on the slip before the bar, so the
-# old layouts made lane 0 a fourth (NB) or third (EB) through lane.
-AERIAL_LANES.update({
-    "459807829#0": "s|s|s|l",      # Macleod NB at Southland: 3 through + left
-    "459807827#0": "s|s|l|l",      # Southland EB at Macleod: 2 through + 2 left
-})
-AERIAL_NUMLANES.update({"459807814": 5,                          # Southland EB, 60-128 m: 5 lanes, not 6
-                        "1443991191#6": 4, "1443991191#4": 4})   # Macleod SB kerb lane runs back past 300 m
-AERIAL_CONS += [
-    ("1269875223", "459807829#0", [(1, 0), (2, 1), (3, 2), (4, 3)]),   # lane 0 keeps the slip 52559303
-    ("459807814", "52559296", [(0, 0)]),
-    ("459807814", "459807827#0", [(1, 0), (2, 1), (3, 2), (4, 3)]),
-]
-# Elbow Dr west jug-handle (2 lanes, ~55 m): the outer lane runs on to the SB
-# merge and Lansdowne west, the inner lane goes to the stop bar. The net had
-# every movement from Elbow on lane 1.
-AERIAL_NUMLANES.update({"39596528#0": 1})
-AERIAL_CONS += [
-    ("464891509#1", "464891509#2", [(0, 0), (0, 1)]),
-    ("39596522", "464891509#2", [(0, 0), (0, 1)]),          # Riverdale EB into the loop
-    ("464891509#2", "39596528#0", [(0, 0)]),
-    ("464891509#2", "464891514#0", [(1, 0)]),
-    ("39596528#0", "32097788", [(0, 0)]),
-    ("39596528#0", "39596528#1", [(0, 0)]),
-]
-AERIAL_LANES.update({
-    "471673168#1": "r|l",          # Sifton Blvd EB at Elbow: right lane and left lane, last ~30 m
-    "465120934#0": "rs|s",         # Elbow SB at Sifton: 2 lanes; lane 2 was a U-turn-only lane
-})
-
 
 def aerial_lanes() -> None:
     """Pass 5: apply AERIAL_SPLITS, then AERIAL_LANES (lane counts and per-lane moves)."""
