@@ -54,7 +54,9 @@ LABELS = [  # (match on edge name, label text)
 # Side streets: hide below this many cars/h (a few stopped cars on an empty
 # street read as "jammed" by speed alone); draw as cut-through traffic when
 # busy and almost no trip starts or ends there (Jaime's question, Dec 23).
-SIDE_MIN_PER_H, CUT_MIN_PER_H, CUT_MAX_ENDS = 40.0, 150.0, 0.2
+# "Present" is the mean number of cars on the street (review 8: a standing
+# queue has few cars entering, so a cars/h filter hid the worst queues).
+SIDE_MIN_PRESENT, CUT_MIN_PER_H, CUT_MAX_ENDS = 1.5, 150.0, 0.2
 CUT = "#7b3fbf"
 
 
@@ -92,6 +94,7 @@ def merge(blocks: list[dict]) -> dict:
         out[eid] = {"sampledSeconds": a["w"], "speed": a["speed"] / a["w"] if a["w"] else 0.0,
                     "occupancy": a["occupancy"] / len(blocks), "entered": a["entered"],
                     "per_hour": a["entered"] / hours if hours else 0.0,
+                    "present": a["w"] / (hours * 3600) if hours else 0.0,
                     "ends_share": a["ends"] / a["entered"] if a["entered"] else 1.0}
     return out
 
@@ -178,13 +181,15 @@ class Map:
             val = x["speed"] / e.getSpeed() if metric == "speed" else x["occupancy"]
             k = badness(val, metric)
             if not self.major(e):
-                if x.get("per_hour", 1e9) < SIDE_MIN_PER_H:
-                    continue  # near-empty street: a couple of stopped cars is not a jam
+                if x.get("present", 1e9) < SIDE_MIN_PRESENT:
+                    continue  # near-empty street: a car or two at a stop sign is not a jam
                 if x.get("per_hour", 0) >= CUT_MIN_PER_H and x.get("ends_share", 1) < CUT_MAX_ENDS:
                     cut.append(e.getShape())   # cut-through: busy, and almost nobody starts or ends here
                     continue
                 if k < 3 or x["occupancy"] < 25 or e.getLength() < 60:
                     continue  # side streets only when there is a real queue (not just a stop sign)
+            if self.major(e) and k == 3 and e.getLength() < 60 and "traffic_light" in e.getToNode().getType():
+                continue  # a short stop-line piece is red whenever its light is (review 8)
             segs[k].append(e.getShape())
             widths[k].append((0.9 + 0.55 * min(e.getLaneNumber(), 4)) * lw_scale if self.major(e) else 1.0 * lw_scale)
         for k, col in enumerate([GOOD, FAIR, POOR, BAD]):  # worst drawn on top

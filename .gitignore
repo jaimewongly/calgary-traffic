@@ -30,3 +30,5 @@ sim/**/netconvert_pass1.log
 sim/**/restored_turns.con.xml
 sim/**/aerial.*.xml
 sim/**/netconvert_pass5.log
+continuity.con.xml
+netconvert_pass6.log

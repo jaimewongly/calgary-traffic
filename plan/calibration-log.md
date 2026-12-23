@@ -278,3 +278,17 @@ All four are done and checked lane by lane on the rebuilt network; signal plans 
 **New check for each run:** local-street share of vehicle-km at or below about 15%.
 
 **Route choice like a navigation app (Jaime's idea, Dec 23).** Long trips stay on main roads and use side streets only near their start or end. Passed to the demand helper as a variant: routeSampler candidates come from duarouter with residential, unclassified and living_street edges costed about ×3–5, except a trip's first and last edges. It's measured by the local-street share of vehicle-km (target ≤15%, old demand 25%) and by GEH. A local OSRM or GraphHopper router is held back unless the penalty doesn't work. Result: pending.
+
+### Review 8 (Dec 23, branch `review-8`, `plan/independent-review-8.md`): what was done
+
+Each claim was checked on main before acting.
+- **No turn bans: fixed.** `macleod.osm.xml` had 0 relations. I fetched the 169 restriction relations for the same bounding box and merged them in without re-downloading, so road IDs are unchanged; the download query now includes them. The network honours them in both builds, so restore-turns no longer re-adds banned turns (46 restored connections, was 59 before this fix).
+- **Lane widening undone on runs, and new lanes unfed: fixed** with a new pass 6, `lane_continuity()`. At non-signal junctions it wires every lane that has no exit, or nothing feeding it, straight on to the next piece, repeating until nothing changes. It added 43 lane links. Now every lane has a feed and an exit on `200876378#0/#1` (Blackfoot north entry), `460544443#0` (Macleod NB at 71 Ave) and `460544426#0` (Blackfoot NB at 46 Ave).
+- **Interchanges cut by the map crop: partly fixed.** `build_demand.py` now accepts as trip ends the ramps whose far end the crop cuts off (11 pieces, e.g. `1570331000`). The demand helper's pipeline needs the same fix.
+- **Signal plan:** must be re-sized from the new demand before any scored run (Blackfoot gets 14 of 150 s at 58 Ave on the old one). It's now a required step.
+- **Jam map:**
+  - Side streets are now filtered on cars present (at least 1.5 on average), not cars entering. A standing queue has few cars entering, so the old filter hid the worst queues.
+  - Short main-road stop-line pieces (under 60 m) are no longer drawn red only because their light is red.
+- **Correction to the residential-red answer:** it's both (b) and (a). Cut-through routes put the cars on those streets, and the late-hour red is real standing queues (spillback) once the main roads jam. Very few trips start there.
+- **With the demand helper:** turn bans, crop ramps as trip ends, its capacity thinning capping the two new slips at 630/h (counts 891 and 732), its stale signal plan, and 75 scored sites against main's 73.
+- **Scoring notes from the review:** about 7 sites sit on entrance edges and so measure the demand file, not the simulation, and failed seeds drop silently. Results should report both.

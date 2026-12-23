@@ -49,6 +49,10 @@ def download_osm() -> None:
 );
 (._;>;);
 out body;
+// Turn bans (review 8: the first download had none, so netconvert allowed
+// every banned movement). Output as relations only: members are above.
+relation["type"="restriction"]({box});
+out body;
 """
     print("Downloading OpenStreetMap roads...")
     mirrors = ["https://overpass-api.de/api/interpreter",
@@ -330,6 +334,66 @@ def aerial_lanes() -> None:
         return
     tmp.unlink()
     print(f"  aerial lane layouts on {len(AERIAL_LANES)} approaches ({len(edges)} lane-count changes)")
+
+
+def lane_continuity(max_rounds: int = 5) -> None:
+    """Pass 6 (review 8). Earlier passes widen pieces of road, but on a run of
+    two or more widened pieces, or a widened stop-line piece, some lanes end
+    up with no exit (a dead lane on a 201 m piece works as no lane at all) or
+    with nothing feeding them (a 7 m stop-line piece can't be reached by a
+    lane change). At non-signal junctions, wire each such lane straight on to
+    the next piece. Repeats until nothing changes, since a run of pieces
+    fixes one link per round."""
+    total = 0
+    for rnd in range(max_rounds):
+        net = sumolib.net.readNet(str(NET))
+        cons = []
+        for e in net.getEdges():
+            if e.getFunction() == "internal" or e.getToNode().getType().startswith("traffic_light"):
+                continue
+            outs = e.getOutgoing()
+            straight = [t for t, cs in outs.items() if any(c.getDirection() == "s" for c in cs)]
+            if len(straight) != 1:
+                continue
+            t = straight[0]
+            have = {(c.getFromLane().getIndex(), c.getToLane().getIndex()) for c in outs[t]}
+            new = set()
+            ne, nt = e.getLaneNumber(), t.getLaneNumber()
+            # lanes of e with no exit at all
+            used = {c.getFromLane().getIndex() for cs in outs.values() for c in cs}
+            for i in range(ne):
+                if i not in used and e.getLanes()[i].allows("passenger"):
+                    new.add((i, round(i * (nt - 1) / (ne - 1)) if ne > 1 else 0))
+            # lanes of t that nothing feeds
+            fed = {c.getToLane().getIndex() for inc in t.getIncoming() for c in inc.getOutgoing().get(t, [])}
+            from_lanes = sorted({fl for fl, _ in have | new})
+            for j in range(nt):
+                if j not in fed and t.getLanes()[j].allows("passenger") and from_lanes:
+                    new.add((min(from_lanes, key=lambda fl: abs(fl - j)), j))
+            new -= have
+            if not new:
+                continue
+            cons.append(f'  <delete from="{e.getID()}" to="{t.getID()}"/>')
+            cons += [f'  <connection from="{e.getID()}" to="{t.getID()}" fromLane="{fl}" toLane="{tl}"/>'
+                     for fl, tl in sorted(have | new)]
+            total += len(new)
+        if not cons:
+            break
+        cf = OUT / "continuity.con.xml"
+        cf.write_text("<connections>\n" + "\n".join(cons) + "\n</connections>\n", encoding="utf-8")
+        tmp = NET.with_suffix(".pass5.xml")
+        NET.replace(tmp)
+        with open(OUT / "netconvert_pass6.log", "w", encoding="utf-8") as log:
+            r = subprocess.run([str(Path(sumo.SUMO_HOME) / "bin" / "netconvert"), "--sumo-net-file", str(tmp),
+                                "--connection-files", str(cf), "--output-file", str(NET),
+                                "--output.street-names", "true", "--no-turnarounds.except-deadend"],
+                               stdout=log, stderr=subprocess.STDOUT)
+        if r.returncode != 0:
+            tmp.replace(NET)
+            print(f"  ! lane continuity round {rnd + 1} failed; see netconvert_pass6.log")
+            return
+        tmp.unlink()
+    print(f"  lane continuity: {total} lane links added")
 
 
 def right_on_red() -> None:
@@ -822,4 +886,5 @@ if __name__ == "__main__":
     right_on_red()
     late_bays()
     aerial_lanes()
+    lane_continuity()
     report(sumolib.net.readNet(str(NET)))
