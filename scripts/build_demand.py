@@ -949,6 +949,10 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
              'speedFactor="normc(1,0.1,0.8,1.2)" lcStrategic="1" lcCooperative="1" lcSpeedGain="0.5" lcKeepRight="0" lcAssertive="1.5" jmIgnoreFoeProb="0" jmDriveAfterRedTime="-1"/>\n')
     txt = txt.replace("<routes", "<routes", 1)
     txt = re.sub(r"(<routes[^>]*>\n)", r"\1" + vtype, txt, count=1)
+    # SUMO's generator header records absolute paths, which include the PC's
+    # user folder; keep them repo-relative (review 13: the repo is public).
+    txt = re.sub(r'[A-Za-z]:[\\/]+Users[\\/]+[^\\/"]+[\\/]+code[\\/]+calgary-traffic[\\/]+'
+                 r'(\.claude[\\/]+worktrees[\\/]+[^\\/"]+[\\/]+)?', "", txt)
     out.write_text(txt, encoding="utf-8")
     gates = demand_gates(out, net, sites, fringe_src, fringe_dst, cand_routes)
     (SIM / "demand_gates.json").write_text(json.dumps(gates, indent=1), encoding="utf-8")

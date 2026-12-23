@@ -2,10 +2,10 @@
 
 <!-- generated on 2026-12-23 02:19:00.164533 by Eclipse SUMO routeSampler.py v1.29.0
 <configuration>
-    <route-files value="C:\Users\USER\code\calgary-traffic\.claude\worktrees\agent-aac24dbd5f058f1f3\sim\macleod\candidates.through.rou.xml"/>
-    <edgedata-files value="C:\Users\USER\code\calgary-traffic\.claude\worktrees\agent-aac24dbd5f058f1f3\sim\macleod\counts.edgedata.xml"/>
-    <output-file value="C:\Users\USER\code\calgary-traffic\.claude\worktrees\agent-aac24dbd5f058f1f3\sim\macleod\demand.through.rou.xml"/>
-    <mismatch-output value="C:\Users\USER\code\calgary-traffic\.claude\worktrees\agent-aac24dbd5f058f1f3\sim\macleod\sampler_mismatch.xml"/>
+    <route-files value="sim\macleod\candidates.through.rou.xml"/>
+    <edgedata-files value="sim\macleod\counts.edgedata.xml"/>
+    <output-file value="sim\macleod\demand.through.rou.xml"/>
+    <mismatch-output value="sim\macleod\sampler_mismatch.xml"/>
     <prefix value="a"/>
     <attributes value="departLane=&quot;free&quot; departSpeed=&quot;max&quot; type=&quot;car&quot;"/>
     <write-flows value="number"/>
