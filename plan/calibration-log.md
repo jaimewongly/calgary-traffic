@@ -124,3 +124,18 @@ Old demand (after the cap fix), network before the fixes above, 1 seed, 2 h, rer
 It already jams between 0.6 and 0.7. That fits the reviews: the demand asks for far more turning than real traffic does. Stopped there, since the demand is being rebuilt.
 
 **Latest honest score at full demand (4–5 pm, 3 seeds): 23% within GEH 5, 49% within 10 (keep-clear round, old demand).** Unchanged until the new demand lands.
+
+### Network review (Dec 23, branch `review-3`, `plan/independent-review.md`): what was done (82dce05)
+
+All checked on the rebuilt network with sumolib.
+
+- **F1, Blackfoot at 42 Ave and at 58 Ave unsignalised: fixed.** Both clusters are force-joined in pass 1 (`FORCED_JOINS`, `joins.nod.xml`) and are now 21-link signals. `report()` also flags main roads that meet without a signal near a City signal; on the new network the only flag is a false positive (42 Ave SW/SE name change). Pass 1's warnings now go to `netconvert_pass1.log`.
+- **F2, F6, turn lanes and slip lanes rewired as through lanes: fixed.** The pinch rule counts lanes that go straight on, not all lanes. Widened pieces dropped from 81 to 32, and the late-bay pass now finds 3 pieces, not 33. The review's examples all match OSM again: Macleod NB at 61 Ave `s|s|s|s|l`, SB at 42 Ave and at Heritage `s|s|s|l`, Heritage WB `s|s|l`. 5 main-road signal approaches still have a shared left/through leftmost lane, all on widened mid-block pieces, as intended.
+- **F3, cross streets with a left turn from every lane: fixed.** `lane_connections()` rewires only the feeder that goes straight on. Southland WB at Macleod is now `s|s|l|l`, EB `s|s|s|l|l`.
+- **F4, left-only lanes on widened pieces:** the leftmost lane is left-only only on a stop-line stub (30 m or shorter) whose feeding lane didn't go straight. Blackfoot NB at 46 Ave is now 3 lanes, `rs|s|ls`.
+- **F5, Blackfoot at 50 km/h: fixed.** OSM `maxspeed` tags are kept. Blackfoot is now 3.3 km at 80, 5.1 km at 70 and 0.95 km at 50.
+- **F7, untagged ways at one lane: fixed by rule.** These take the lane count of the nearest tagged piece of the same road. Blackfoot's north entrance (`200876378`) went from 1 to 3 lanes; 42 Ave SE and 58 Ave SE pieces from 1 to 2; Macleod NB at 71 Ave from 2 to 3. 42 Ave still needs an aerial check.
+- **F8, the Glenmore & Macleod ramp lefts that cross each other:** the hand phases were re-derived for the new 18 links (Macleod now has its own left lanes). There are now four phases: Macleod through, Macleod lefts, WB ramp, EB ramp.
+- **Not done:** `--ramps.guess` on arterials and the short acceleration lanes (F8, passed to the interchange helper); the `fixes()` candidate test (F8).
+- Two signals have pre-existing "incompatible program" warnings (right-on-red `s` against a protected left). These were there before this change.
+- **The old demand does not load on this network**, because inner edges at the joined junctions are gone. All 73 count-site edges still exist. The demand helper rebuilds on 82dce05.
