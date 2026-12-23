@@ -1,0 +1,161 @@
+"""Rebuild the scored model from scratch, with hard stops (review 16).
+
+    python scripts/rebuild.py                 # check inputs, build, re-route, plan, check outputs
+    python scripts/rebuild.py --update-lock   # accept new inputs/outputs and rewrite the lock
+
+Steps:
+  1. The three inputs that are not in the repo (git-ignored, fetched once) must
+     be present and match the hashes in data/inputs.lock.json. Without them the
+     build used to carry on quietly: 50/50 targets with no tmc.json, no City
+     speed limits with no speeds.geojson, no turn bans with no OSM relations.
+     The OSM download is not repeatable (Overpass returns today's map), so the
+     lock is what pins it: keep a copy of the file whose hash is in the lock.
+  2. build_network.py. Any "  !" line it prints stops the rebuild.
+  3. Re-route the committed demand onto the new network (duarouter --repair,
+     with warnings on) and report how many vehicles' routes it had to change.
+     A large share means the demand needs refitting on this network, not repair.
+  4. estimate_timings.py, then SUMO's own check for signal conflicts.
+  5. Hash the network, demand and signal plan and compare with the lock.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import sumo
+
+ROOT = Path(__file__).resolve().parents[1]
+SIM = ROOT / "sim" / "macleod"
+PY = sys.executable
+BIN = Path(sumo.SUMO_HOME) / "bin"
+LOCK = ROOT / "data" / "inputs.lock.json"
+INPUTS = {   # path -> what it is for and how to get it
+    "sim/macleod/macleod.osm.xml": "OSM map with turn restrictions (build_network.py --download; pinned by hash)",
+    "data/raw/speeds.geojson": "City speed limits (fetch_data.py)",
+    "data/raw/tmc.json": "CalTRACS turning counts for direction splits (fetch_tmc.py)",
+}
+DEMAND_SRC = SIM / "variants" / "demand_odtp.rou.xml"   # committed fitted demand
+OUTPUTS = ["sim/macleod/macleod.net.xml", "sim/macleod/demand.rou.xml", "sim/macleod/timings_estimated.add.xml"]
+
+
+def sha(p: Path) -> str:
+    """Hash of the file; for SUMO outputs, without the 'generated on <date>' header comment."""
+    h = hashlib.sha256()
+    with p.open("rb") as f:
+        head = f.read(4096)
+        if p.suffix == ".xml" and b"<!-- generated on" in head:
+            i = head.find(b"<!-- generated on")
+            j = head.find(b"\n", i)
+            head = head[:i] + head[j + 1:]
+        h.update(head)
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def stop(msg: str) -> None:
+    print(f"STOP: {msg}")
+    sys.exit(1)
+
+
+def routes_of(path: Path) -> dict[str, tuple[str, int]]:
+    """id -> (route edges, vehicles). duarouter writes each flow out as vehicles 'flowid.N'."""
+    out = {}
+    for _, el in ET.iterparse(path):
+        if el.tag in ("vehicle", "flow"):
+            r = el.find("route")
+            if r is not None:
+                out[el.get("id")] = (r.get("edges"), int(float(el.get("number", 1))))
+            el.clear()
+    return out
+
+
+def run(args: list[str], what: str) -> str:
+    r = subprocess.run(args, capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        stop(f"{what} failed:\n{(r.stdout + r.stderr)[-2000:]}")
+    return r.stdout + r.stderr
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--update-lock", action="store_true", help="write the current hashes to the lock")
+    ap.add_argument("--max-repair", type=float, default=0.25,
+                    help="stop if duarouter --repair changes more than this share of routes (default 0.25)")
+    a = ap.parse_args()
+    lock = json.loads(LOCK.read_text(encoding="utf-8")) if LOCK.exists() else {"inputs": {}, "outputs": {}}
+
+    print("1. inputs")
+    for rel, why in INPUTS.items():
+        p = ROOT / rel
+        if not p.exists():
+            stop(f"{rel} is missing: {why}")
+        h = sha(p)
+        want = lock["inputs"].get(rel)
+        if want and want != h and not a.update_lock:
+            stop(f"{rel} differs from the locked copy ({h[:12]} vs {want[:12]}). "
+                 "Restore the locked file, or pass --update-lock to accept it")
+        print(f"   ok  {rel}  {h[:12]}")
+        lock["inputs"][rel] = h
+
+    print("2. network")
+    log = run([PY, "scripts/build_network.py"], "build_network.py")
+    bad = [ln for ln in log.splitlines() if ln.lstrip().startswith("!")]
+    if bad:
+        stop("build_network.py reported problems:\n" + "\n".join(bad))
+
+    print("3. demand: re-route onto this network")
+    out = SIM / "demand.rou.xml"
+    rlog = run([str(BIN / "duarouter"), "-n", str(SIM / "macleod.net.xml"), "--route-files", str(DEMAND_SRC),
+                "--repair", "--weights.priority-factor", "3", "-o", str(out), "--no-step-log"], "duarouter")
+    (SIM / "macleod.rou.alt.xml").unlink(missing_ok=True)
+    (SIM / "demand.rou.alt.xml").unlink(missing_ok=True)
+    before, after = routes_of(DEMAND_SRC), routes_of(out)
+    n_before = sum(n for _, n in before.values())
+    lost = n_before - len(after)
+    changed = sum(1 for k, (edges, _) in after.items()
+                  if before.get(k.rsplit(".", 1)[0], before.get(k, ("", 0)))[0] != edges)
+    share = changed / max(1, n_before)
+    warns = sum(1 for ln in rlog.splitlines() if ln.startswith("Warning"))
+    print(f"   {n_before} vehicles; repair changed {changed} routes ({100 * share:.1f}%), dropped {lost}; "
+          f"{warns} warnings")
+    if lost:
+        stop(f"duarouter dropped {lost} flows")
+    if share > a.max_repair:
+        stop(f"repair changed {100 * share:.0f}% of routes: refit the demand on this network")
+
+    print("4. signal plans")
+    tlog = run([PY, "scripts/estimate_timings.py"], "estimate_timings.py")
+    if any(ln.lstrip().startswith("!") for ln in tlog.splitlines()):
+        stop("estimate_timings.py reported problems:\n" + tlog[-2000:])
+    chk = run([str(BIN / "sumo"), "-n", str(SIM / "macleod.net.xml"), "-a", str(SIM / "timings_estimated.add.xml"),
+               "-e", "1", "--no-step-log"], "sumo check")
+    if "'estimated'" in chk:
+        stop("SUMO reports conflicts in the estimated plans:\n" + chk[-2000:])
+
+    print("5. outputs")
+    same = True
+    for rel in OUTPUTS:
+        h = sha(ROOT / rel)
+        want = lock["outputs"].get(rel)
+        tag = "same" if want == h else ("new" if not want else "DIFFERENT")
+        same &= tag != "DIFFERENT"
+        print(f"   {tag:<9} {rel}  {h[:12]}")
+        if a.update_lock or not want:
+            lock["outputs"][rel] = h
+    lock["repair_changed_share"] = round(share, 4)
+    if a.update_lock or not LOCK.exists():
+        LOCK.write_text(json.dumps(lock, indent=1) + "\n", encoding="utf-8")
+        print(f"   lock written: {LOCK.relative_to(ROOT)}")
+    if not same:
+        stop("outputs differ from the lock: the build is not reproducing the scored model")
+    print("rebuild ok")
+
+
+if __name__ == "__main__":
+    main()

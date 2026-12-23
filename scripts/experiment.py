@@ -198,6 +198,8 @@ def main() -> None:
     failed: dict[str, int] = {}
     print(f"{'variant':<14} {'GEH<5':>6} {'GEH<10':>7} {'sim/count':>9} {'trips':>7} {'stuck':>6} {'not in':>7}")
     res: dict[str, list] = {}
+    site_flows: dict[str, dict[int, list]] = {}   # variant -> seed -> flow per site (review 16)
+    counts = None
     for (name, k), out, p, slot in procs:
         _, err = p.communicate()
         try:
@@ -215,14 +217,19 @@ def main() -> None:
                 d = {m.group(1): dict(re.findall(r'(\w+)="([^"]*)"', m.group(2)))
                      for m in re.finditer(r'<edge id="([^"]+)"([^>]*)/>', blk.group(2))}
         g, g_in, sm, sc = [], [], 0.0, 0.0
+        fl, cs = [], []
         for s in sites:
             c = s["hourly"][str(last_h)] * scale_of.get(name, 1.0)
             x = d.get(s["edge"], {})
             m = float(x.get("entered", 0)) + float(x.get("departed", 0))
+            fl.append(m); cs.append(c)
             g.append(math.sqrt(2 * (m - c) ** 2 / (m + c)) if m + c else 0)
             if s["edge"] not in entrance:
                 g_in.append(g[-1])
             sm += m; sc += c
+        site_flows.setdefault(name, {})[k] = fl
+        counts = counts or {}
+        counts[name] = cs
         r = ET.parse(out / "stats.xml").getroot()
         res.setdefault(name, []).append((100 * sum(x < 5 for x in g) / len(g), 100 * sum(x < 10 for x in g) / len(g),
                                          sm / sc, int(r.find('vehicleTripStatistics').get('count')),
@@ -237,6 +244,15 @@ def main() -> None:
         print(f"{name:<14} {m[0]:5.0f}% {m[1]:6.0f}% {m[2]:9.2f} {m[3]:7.0f} {m[4]:6.0f} {m[5]:7.0f}{spread}"
               f"  [without {len(entrance)} entrance sites: {m[6]:.0f}%]"
               + (f"  ** {failed[name]} seed(s) FAILED and are not in the average **" if failed.get(name) else ""))
+        # Review 16: seed noise. Sites passing in every seed, GEH<5 on the seed-mean flow, mean GEH.
+        sf = site_flows[name]; cs = counts[name]
+        geh = lambda m_, c_: math.sqrt(2 * (m_ - c_) ** 2 / (m_ + c_)) if m_ + c_ else 0.0
+        every = sum(all(geh(sf[k_][i], c) < 5 for k_ in sf) for i, c in enumerate(cs))
+        meanf = [sum(sf[k_][i] for k_ in sf) / len(sf) for i in range(len(cs))]
+        on_mean = sum(geh(f_, c) < 5 for f_, c in zip(meanf, cs))
+        mean_geh = sum(geh(f_, c) for f_, c in zip(meanf, cs)) / len(cs)
+        print(f"{'':<14} sites passing in every seed: {every}/{len(cs)}; on the seed-mean flow: {on_mean}/{len(cs)} "
+              f"({100 * on_mean / len(cs):.0f}%); mean GEH {mean_geh:.2f}")
         table = SIM / "runs" / "results.csv"
         new = not table.exists()
         with table.open("a", newline="", encoding="utf-8") as fh:
@@ -248,7 +264,23 @@ def main() -> None:
             w.writerow([dt.datetime.now().isoformat(timespec="minutes"), name, len(rows), a.hours, f"{last_h}:00",
                         f"{m[0]:.1f}", f"{min(x[0] for x in rows):.1f}", f"{max(x[0] for x in rows):.1f}",
                         f"{m[1]:.1f}", f"{m[2]:.3f}", round(m[3]), round(m[4]), round(m[5]), opts,
-                        (a.note + f" | sites={Path(a.sites).name} geh5_no_entrance={m[6]:.1f} failed={failed.get(name, 0)}").strip(" |")])
+                        (a.note + f" | sites={Path(a.sites).name} geh5_no_entrance={m[6]:.1f} failed={failed.get(name, 0)}"
+                         f" every_seed={every} on_mean={on_mean} mean_geh={mean_geh:.2f}").strip(" |")])
+    # Review 16 decision rule, against the first variant, seed by seed (same seeds = common random numbers)
+    names = list(res)
+    if len(names) > 1:
+        ref = names[0]
+        g5 = lambda name_, k_: 100 * sum(geh(f_, c) < 5 for f_, c in zip(site_flows[name_][k_], counts[name_])) / len(counts[name_])
+        for name in names[1:]:
+            ks = sorted(set(site_flows[ref]) & set(site_flows[name]))
+            dif = [g5(name, k_) - g5(ref, k_) for k_ in ks]
+            if not dif:
+                continue
+            mean = sum(dif) / len(dif)
+            same = all(x_ > 0 for x_ in dif) or all(x_ < 0 for x_ in dif)
+            verdict = ("better" if mean > 0 else "worse") if same and abs(mean) >= 4 else \
+                      "neutral on the score: decide on the target sites' flows"
+            print(f"{name} vs {ref}: GEH<5 per seed {', '.join(f'{x_:+.0f}' for x_ in dif)} (mean {mean:+.1f}) -> {verdict}")
 
 
 if __name__ == "__main__":

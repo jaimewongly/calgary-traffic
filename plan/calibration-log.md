@@ -619,12 +619,45 @@ Review 15 is the first lane-level review, built from `--diag` on `r14_net_s1`.
 | Variant | GEH<5 | GEH<10 | Not inserted |
 |---|---|---|---|
 | `r15_net`, with the review's 39 Ave NB lag | 47% (44–51) | 72% | 2,338 |
-| **`r15_nolag`**, NB left back on yield | **50% (47–53)** | **73%** | **2,268** (lowest yet) |
+| **`r15_nolag`**, NB left back on yield | **50% (47–53)** | **73%** | **2,268** |
 
 - **What `r15_net` showed:** NB MACLEOD14 N, 13 N, 12 N and 58AVS2A/2B A all pass (GEH 0–2), so the 4 St fix works. But the lag took 18 s from SB through, and all five SB Macleod sites lost about 100/h.
+- **Correction (review 16):**
+  - The lag's cost rests mostly on seed 1; in seeds 2–3 it cost SB only about 10/h.
+  - 2,268 not inserted is within noise of earlier runs, not a clear "lowest".
+  - The NB pass list is the seed mean, not every seed.
+  - **New regression:** MACLEOD13A N went from passing in 3/3 seeds to failing in 3/3 (1,794 against 1,561). The 363/h that the demand planned through the deleted 4 St left now turn left at 53 Ave. The deletion is right for the PM model (OSM: no left Mon–Fri 15:30–18:00). The demand needs refitting.
+  - A 5-seed rerun is pending; see review 16.
 - **Adopted:** `r15_nolag`. It keeps the NB gains and puts SB back. MACLEOD12 N passes without the lag (GEH 2.0).
 - **Not done yet:**
   - item 4: size arrows from max(plan, count); 58 Ave lead–lag;
   - the drive-it and jam-map readers for tripinfo and unfinished trips;
   - the dead phases at Macleod & 61 Ave and Blackfoot & 58 Ave, and Heritage EB.
 - **Still failing:** MACLEOD16 S (1,157 against 2,290) and MACLEOD17 S. These are the Southland SB queue, which the helper is working on.
+
+### Review 16 (Dec 23, `review-16`, `plan/independent-review-16.md`): what was done
+
+- **Seed rule, now in `experiment.py`:**
+  - Each run also prints sites passing in every seed, GEH<5 on the seed-mean flow, and mean GEH.
+  - With 2+ variants it prints each variant's per-seed difference from the first.
+  - A variant is "better" only if every seed moves the same way and the mean is at least ±4 points. Otherwise it is neutral, and the decision goes to the target sites.
+- **39 Ave NB lag, rerun on 5 seeds with `--diag`:**
+
+  | Variant | GEH<5 | GEH<10 | Not inserted | Sites passing in every seed | Mean GEH |
+  |---|---|---|---|---|---|
+  | `r16_nolag` | 50% (47–53) | 73% | 2,268 | 33/73 | 8.88 |
+  | `r16_lag` | 49% (44–52) | 72% | 2,253 | 31/73 | 9.01 |
+
+  - The lag's per-seed differences are −7, −5, +4, −1, +1, so it is neutral on the score.
+  - On the target sites: the lag's target, MACLEOD12 N, passes in 5/5 seeds either way. With the lag, SB loses 55–90/h at MACLEOD12–15 S, and those sites pass in fewer seeds (12 S 4/5, 13 S 4/5, 13A S 4/5, 15 S 2/5, against 5/5, 5/5, 5/5, 4/5 without).
+  - No-lag stays. The headline is now 5 seeds: 50% (47–53), 73%.
+- **`scripts/rebuild.py`:**
+  - It hard-stops on any missing or changed input (OSM, `speeds.geojson`, `tmc.json`), on any `!` line from the build, on duarouter dropping vehicles, and on SUMO signal conflicts.
+  - It reports the repair share and checks output hashes. Hashes skip SUMO's dated header comment.
+  - `data/inputs.lock.json` pins the inputs by hash. Overpass can't re-serve an old map, so keep the locked OSM file.
+  - Run twice from the current inputs, it reproduced byte for byte.
+  - Repair changes 23,817 of 115,471 vehicles (20.6%), confirming review 16. The fix is a refit on the current network, which is with the demand helper.
+- **For the helper:**
+  - the refit;
+  - MACLEOD13A N, which needs the 363/h moved by the 4 St deletion (OSM bans that left Mon–Fri 15:30–18:00);
+  - 42 Ave EB, where the Macleod SB left at 42 Ave (count 296) should be a turn target.
