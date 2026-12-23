@@ -26,3 +26,8 @@ GEH < 5 is the share of the 70 counted road-directions within GEH 5. The target 
   - Measure saturation flow at a Macleod signal in SUMO against the 1,800 cars/h/lane textbook value (the "known-answer" test).
   - Check lane counts against reality (aerial imagery or City data).
   - Look at the Glenmore ↔ Blackfoot merges.
+| — | **Known-answer test** (`tests/saturation/run_test.py`): one isolated signal, endless queue | — | — | — | — | A SUMO lane discharges about **2,140 cars per hour of green** (textbook 1,800–1,900). So lanes aren't too weak in general; Macleod's losses come from specific junctions. Watching Macleod & 71 Ave: moving lanes discharge about 2,100/h, but a shared through/left lane loses 123 of 192 green seconds behind left-turners, and Macleod gets only 32% of the cycle. |
+| 8 | Movement ceilings by priority: side street into a bigger road 350/lane, main-road lefts 450, rights 600 (was a flat 550) | Macleod & 71 Ave, side streets | 17% | 30% | 3,185 | No real change vs round 6 (16% / 30%). Side-street turns weren't the main limit. |
+| 9 | **Right turn on red** at all 74 signals (Alberta rule; SUMO's default doesn't allow it) | All signals | 17% | — | 2,680 | Clean A/B on round 8 demand: GEH unchanged, slightly fewer stuck cars (3,185 → 2,680) and cars not getting in (8,717 → 8,105). Realistic, so it stays. |
+
+**Next suspect:** junction blocking. At the Glenmore → Centre St ramp signal, left-turners with a protected green lose most of it waiting for cross-street cars stuck *inside* the junction. The same pattern showed up at Blackfoot and Macleod, so it's worth testing network-wide (e.g. faster junction-blocker relief, keep-clear markings).
