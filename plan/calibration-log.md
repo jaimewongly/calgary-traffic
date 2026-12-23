@@ -79,3 +79,5 @@ Checked all 70 count directions against the network and the kc_s1 run (`runs/exp
 | Same 69 sites, new edges | 20.3% | 46.4% |
 
 Not a fair A/B yet: kc_s1's demand was fitted by routeSampler to the *old* edges, so moving a target to another piece of the same section loses that fit (e.g. GLENMORE8 EB 198245754 5,764 → 45409785 4,943, the piece before the on-ramp merge). Needs `build_demand.py` rerun on the new targets and a 3-seed experiment before merging.
+
+**Merged (Dec 23, early): count-site audit** (helper branch `count-audit`). Mapping is mostly right: directions, units, hours and years all check out. The big misses are real congestion/demand, not wrong targets. Fixed by rule: count point at the section midpoint *by length* (it had been the middle vertex, which slid onto ramps and junctions: 58AVS2B, GLENMORE10, HERITAGE5), three directions with no edge now matched, pieces that run past the point preferred over short pieces at splits, BLACKF2 dropped (only 66 m inside), one target per edge. 70 → 73 sites. **Scores from here on use the new targets**, so the demand must be rebuilt on them before comparing with earlier rows.
