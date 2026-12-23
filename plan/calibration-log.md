@@ -147,3 +147,80 @@ All checked on the rebuilt network with sumolib.
 - **Design hour:** `estimate_timings.py` now designs for 4–5 pm (`--hour 16`), the scored hour.
 - **`--ignore-route-errors` removed** from experiment, calibrate, diagnose_jams and watch_signal, so disconnected routes fail loudly. (Unknown edges already stopped SUMO even with the flag.)
 - **Open:** sizing the signal plans from the City turning counts instead of the sampled demand (F2 fix 3), once the helper's turning-count mapping is fixed. Rerouting is still 0.5 by default; it gets re-tested on the new demand (review 1 F7).
+
+### Aerial check (Dec 23, branch `review-5`, `plan/aerial-check.md`): topology acted on, lane counts waiting for `review-5b`
+
+- **Missing turns (37 at signals): the cause is OSM `turn:lanes`.** Pass 1 built with the tags has 0 of the 37; built without them it has 36. Mappers tag lane arrows without the kerb-lane right, and netconvert then builds no right turn. **Fix:** `restored_turns()` builds pass 1 a second time without the tags and adds back every movement the tagged build lacks, at signals and from main roads. 59 movements were restored. Turn bans come from restriction relations and apply in both builds. Now 36 of 37 are connected; the one left is a left turn at Heritage & Bonaventure that the check didn't photograph.
+- **Blackfoot & 42 Ave and & 58 Ave double lefts (items 1–3): fixed.** `DOUBLE_LEFTS` wires each turning roadway to its cross street only, from both lanes. `JOINED_RIGHTS` adds the two missing slip rights there. Turns aren't restored automatically at these two joined clusters, because the untagged build guessed U-turn-like moves there.
+- **Hand phases are now written by movement** (approach edge plus s/l/r), not link index. Restoring rights changed the link counts and had silently dropped the index-based ones. Glenmore & Macleod, Blackfoot & 58 Ave and Blackfoot & 71 Ave all apply. SUMO shows no new conflicts; only the 2 old right-on-red warnings remain.
+- **Lane counts (Southland at Macleod, 42 Ave WB, Manhattan, Macleod NB at 71 Ave, the Glenmore off-ramp at Blackfoot, 46 Ave, 61 Ave Chinook exit, 39 Ave): waiting for the blind second reader on `review-5b`.**
+
+### Review 6 (Dec 23, branch `review-6`, `plan/independent-review-6.md`): what was done
+
+- **F1, Blackfoot left bays wired as U-turns:** already fixed in ec01181 (aerial check). Two reviews found it independently. Blackfoot & 42 Ave now gets a sensible netconvert layout on the rewired junction (Blackfoot through, Blackfoot double lefts, 42 Ave, 42 Ave arrows), so it has no hand plan.
+- **F2a, shared lanes counted once per movement: fixed.** Y and the LP size each shared lane on its total load.
+- **F2b, 14 s minimum on arrows: fixed.** Arrow-only phases get 6 s. Arrows whose lefts are all under 60/h and also yield in another phase are dropped. 14 signals now have fewer phases.
+- **F4a, a lead phase at Macleod & 42 Ave:** a hand plan with SB lead, both through, NB lag, then 42 Ave. Its greens come from the old demand until the new demand lands; 42 Ave is over-fed there now.
+- **F4b, arrows blocked by a through car in a shared lane: fixed by rule.** Such an arrow phase becomes a lead for that approach.
+- **F5a, b, coordination: now the default.** `--coordinate` defaults to `Macleod:S@40,Blackfoot:S@60`, with both corridors on 150 s (7 Blackfoot signals). A plain rerun keeps the waves. F5c, the cost to northbound Macleod (about 6 min end to end), is the known price of a one-way wave.
+- **F6, signals stopping one stream for nothing: fixed.** One-phase plans with nothing red are permanent green: Chinook tunnel `4588754037`, `485359333`, `485359341` and `GS_767282626`.
+- **F7, yellows:** hand plans take netconvert's yellow, not a flat 4 s.
+- **Open:**
+  - `--flows tmc` (size plans from the City turning counts; the reviewer's heading-based matcher maps 84–100% at 47 of 53 signals, scripts in the hub scratchpad `r6\`);
+  - re-test `--gap` together with the counts;
+  - shorter cycles off the corridors (F5d);
+  - all-red;
+  - actuated control off the corridors only;
+  - the 5-lane stop-line piece at Blackfoot & 71 Ave and the three heavy rights onto Blackfoot SB (aerial).
+- After this, 16 signals show Y ≥ 0.95 on the **old** demand, because shared lanes are now counted. Re-read this on the new demand.
+
+### Macleod southbound, signal by signal (Dec 23, branch `macleod-sb`)
+
+Walked the 17 southbound Macleod signals (structure, phase plans, on-paper flow per approach, `watch_signal.py` at 90 Ave and 71 Ave).
+
+| Mechanism | Where | Status |
+|---|---|---|
+| Pinch rule counted a left-only lane as road width, widened the piece past the stop line and wired the left lane straight on: OSM-tagged `left\|through\|through\|through` became `s\|s\|s\|ls` | 42 Ave (51.0162), Glenmore ramps (50.9944), Heritage (50.9797), 99 Ave (50.9611); 45 cases network-wide | Found independently; fixed on main in 82dce05 (same rule) before this branch could merge |
+| Left-bay rule skipped `L` (a left at an angle), so the approach kept a shared through/left lane | 75 Ave (50.9861), the MACLEOD15 site (3,042/h) | **Fixed here**: `left_bays()` lower-cases the direction. Adds one piece (`460544438#3`, 3 → 4 lanes); nothing else changes |
+| Low-volume legs held a 14 s minimum + yellow each cycle | 71 Ave slip leg (33/h, own phase), 39 Ave (0/h phase), 46/86/94/99 Ave side streets | Arrows handled on main (review 6). Side-street phases: **opt-in `--sparse`** here (busiest movement < 100/h → 7 s, no walk). Gives SB through +3–7 s at 39, 46, 86, 99 Ave |
+| 90 Ave: through lanes empty most of their green (180 of ~415 s); left lane lost 81 s to a left-turner stuck in the junction | 50.9724 | Starved from upstream, not the limit |
+| 71 Ave: SB through 804/h; lanes lose green "waiting to change lane" on a 5 m approach into a 5-leg cluster | 50.9898 | Main's hand phases changed this since; re-watch on the new demand |
+| On-paper SB through exceeds green capacity | Glenmore ramps (2,324/h at 50 s), 71 Ave (2,831/h at 60 s) | Interchange helper / hand phases |
+
+A/B on the 3289b3d demand (old network, 3 seeds, 2 h, 4–5 pm): main 25% (21–27) GEH<5, 37% (34–40) GEH<10; the straight-lane pinch rule applied to every road 19% (18–21), 37% (36–38). It cost Blackfoot and 42 Ave their widened pieces. Main's 82dce05 version is scoped differently. Earlier runs on the pre-fix demand were void (demand file overwritten mid-run). **The `L` bay and `--sparse` are not scored yet:** the old demand doesn't load on 82dce05, and the log says no scoring on it. A/B both when the new demand lands.
+
+### Aerial lane layouts (Dec 23, review-5 + blind re-check review-5b)
+
+The second reader agreed with 38 of 42 claims; neither disagreement was about lanes, turns or islands. **Done:** `AERIAL_LANES` in `build_network.py` (pass 5) sets the lane count and the per-lane moves at 18 stop-line approaches. All 18 were checked on the rebuilt network against the spec, and all 73 count edges still exist. Readings that were ambiguous, and the layout chosen:
+- 42 Ave WB at Macleod: `rs|s|l`.
+- 58 Ave EB and WB at Blackfoot: `rs|s|s` and `rs|s`, with their lefts on the double-left roadways.
+- Macleod SB at 39 Ave: `rs|s|s|l`.
+
+**Not done:**
+- turn-lane lengths (the Macleod SB turn lanes at Southland, about 85 m per 5b; the bays in item 11);
+- folding `235371190` into Macleod NB at 71 Ave;
+- removing the Glenmore mini-signals and stray pieces (item 10; the mini-signals are permanent green now);
+- the 39 Ave driveways in the signal;
+- bus-only lanes on Heritage at Blackfoot;
+- the Southland EB kerb lane.
+
+**Signal plans are now conflict-free.**
+- Two G links into one lane: the turn yields.
+- Right-on-red only where nothing green enters the same road.
+- A last step asks SUMO itself and drops right-on-red from any phase it flags (13 links).
+- SUMO reports no conflicts in any estimated plan, including the two long-standing warnings.
+- Every wave signal is exactly 150 s.
+
+### Count audit (Dec 23, branch `review-7`, `plan/count-audit.md`): what was done, and a realistic goal
+
+**Headline:** bad targets explain only about 4 of the 55 misses in the keep-clear run. The real gap is missing cars: 52 of 55 misses are under target, at a median of 63%. **But the targets cap the score.** A perfect model would score about 48% on main's targets (before today) and about 78% with split-corrected targets. With single-day counts good to about GEH 3, **the realistic ceiling is about 70–78% GEH<5**, not 85%.
+
+- **F4, dead station days: fixed.** `fetch_profiles()` drops days with a zero bin between 7 am and 9 pm, plus 2019 holidays, and can rebuild offline from the raw downloads. Heritage station shares are now N 2.77% and S 4.94%, matching the audit's 2.77 and 4.96. MACLEOD15 S went from 3,042 to 2,885 (station 2,855–2,875), MACLEOD16 S from 2,780 to 2,636, and MACLEOD17 S from 2,832 to 2,686.
+- **F1, per-road 4–5 pm share: fixed.** `ROAD_PEAK_SHARE` in `build_demand.py`. Targets moved by road: Heritage ×1.19, Blackfoot ×1.15, Elbow ×1.12, 42 Ave ×1.08, Sifton ×1.07, Southland and 58 Ave ×0.99, Fairmount ×0.97, Glenmore ×0.97, Macleod ×0.95–1.00.
+- **With the demand helper:**
+  - F2, direction splits from turning counts (done on its branch: 52–54 targets move);
+  - F5, MACLEOD16 and 17 overrides from the turning counts at the target edge;
+  - F6, exclude 14 turning counts (COVID, long weekends, construction, an incident, hail), with 2022 counts reading 7% low;
+  - F8, Glenmore at 53/47 EB;
+  - GLENMORE8 at the 2022–24 mean.
+- **Scoring:** treat each target as good to about GEH 3. Report GEH<5 alongside the ceiling, not against 85%.

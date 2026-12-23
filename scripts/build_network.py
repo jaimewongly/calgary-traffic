@@ -115,19 +115,20 @@ def join_file() -> Path:
     return f
 
 
-def netconvert(src: list[str], extra: list[str] | None = None) -> None:
+def netconvert(src: list[str], extra: list[str] | None = None, out: Path | None = None,
+               turn_lanes: bool = True) -> None:
     exe = Path(sumo.SUMO_HOME) / "bin" / "netconvert"
     w, s, e, n = CORRIDOR_BBOX
     args = [
         str(exe), *src,
-        "--output-file", str(NET),
+        "--output-file", str(out or NET),
         "--geometry.remove", "--roundabouts.guess", "--ramps.guess",
         "--junctions.join", "--tls.guess-signals", "--tls.discard-simple", "--tls.join",
         "--tls.default-type", "static",
         "--tls.cycle.time", "120",          # placeholder until timings are estimated
         "--edges.join", "--remove-edges.isolated", "--keep-edges.components", "1",
         "--keep-edges.in-geo-boundary", f"{w - PAD},{s - PAD},{e + PAD},{n + PAD}",
-        "--osm.turn-lanes", "true",
+        "--osm.turn-lanes", "true" if turn_lanes else "false",
         "--default.junctions.radius", "8",
         "--no-turnarounds.except-deadend",
         "--output.street-names", "true",
@@ -223,6 +224,85 @@ def late_bays() -> None:
         return
     tmp.unlink()
     print(f"  late left-turn bays on {len(bays)} more pieces (warnings in netconvert_pass4.log)")
+
+
+# Stop-line lane layouts read from the City's 2025 aerial photos (review-5,
+# confirmed by a blind second reader on review-5b, 95% agreement). Lanes are
+# listed right to left; each lane gets the moves named (r right, s through,
+# l left). Applied last, so they override everything the rules above guessed.
+AERIAL_LANES = {
+    "1425971197#0": "r|s|s|s|l",    # Macleod SB at Southland
+    "459807827#0":  "r|s|s|l|l",    # Southland EB at Macleod
+    "460544443#0":  "r|s|s|s|l",    # Macleod NB at 71 Ave (left bay, 3 through, right)
+    "202727237":    "l|l",          # Glenmore off-ramp at Blackfoot: two lefts
+    "198384138#0":  "rs|s|l",       # 42 Ave WB at Macleod: 3 lanes (photo: slip + lefts; through layout assumed)
+    "232815437#1":  "rs|s",         # 42 Ave EB leaving Macleod: 2 lanes
+    "198384136#7":  "r|s|s",        # 42 Ave EB at Manhattan: slip lane + 2 through
+    "198384137#4":  "rs|ls",        # 42 Ave WB at Manhattan
+    "460544426#0":  "r|s|s|s|l",    # Blackfoot NB at 46 Ave: left bay, 3 through, right
+    "460544424#0":  "r|s|s|l",      # Manhattan Rd EB at Blackfoot
+    "460544417#0":  "r|s|s|l",      # 46 Ave WB at Blackfoot
+    "464665350#1":  "rs|s|s|l",     # Macleod NB at 39 Ave (median lane went to a parking lot)
+    "464665346#1":  "rs|s|s|l",     # Macleod SB at 39 Ave: 4 lanes, no right-only lane
+    "463680489#0":  "r|s|l",        # Chinook exit at 61 Ave: 3 lanes
+    "460895719#0":  "rs|s|l",       # 42 Ave EB at Blackfoot: middle lane through only
+    "453229248#0":  "s|s|l",        # 42 Ave WB at Blackfoot
+    "460544403#0":  "rs|s|s",       # 58 Ave EB at Blackfoot: lefts use the turning roadway
+    "460544413#0":  "rs|s",         # 58 Ave WB at Blackfoot: lefts use the turning roadway
+}
+
+
+def aerial_lanes() -> None:
+    """Pass 5: apply AERIAL_LANES (lane counts and per-lane moves)."""
+    net = sumolib.net.readNet(str(NET))
+    edges, cons = [], []
+    for eid, spec in AERIAL_LANES.items():
+        if not net.hasEdge(eid):
+            print(f"  ! aerial lane fix: {eid} not in the network")
+            continue
+        e = net.getEdge(eid)
+        lanes = [set(x) for x in spec.split("|")]
+        n = len(lanes)
+        if n != e.getLaneNumber():
+            edges.append(f'  <edge id="{eid}" numLanes="{n}"/>')
+        targets = {}
+        for o, cs in e.getOutgoing().items():
+            d = cs[0].getDirection()
+            d = {"L": "l", "R": "r"}.get(d, d)
+            if d in "lrs":
+                targets[o.getID()] = (d, o.getLaneNumber())
+        avail = {d for d, _ in targets.values()}
+        for i, ls in enumerate(lanes):       # a lane whose moves don't exist here goes straight
+            if not (ls & avail):
+                lanes[i] = {"s"} if "s" in avail else set(avail)
+        cons += [f'  <delete from="{eid}" to="{o}"/>' for o in targets]
+        for o, (d, m) in targets.items():
+            use = [i for i, ls in enumerate(lanes) if d in ls]
+            k = len(use)
+            for j, i in enumerate(use):
+                if d == "s":
+                    to = 0 if k == 1 else min(m - 1, round(j * (m - 1) / (k - 1)))
+                elif d == "l":
+                    to = max(0, m - k + j)
+                else:
+                    to = min(j, m - 1)
+                cons.append(f'  <connection from="{eid}" to="{o}" fromLane="{i}" toLane="{to}"/>')
+    ef, cf = OUT / "aerial.edg.xml", OUT / "aerial.con.xml"
+    ef.write_text("<edges>\n" + "\n".join(edges) + "\n</edges>\n", encoding="utf-8")
+    cf.write_text("<connections>\n" + "\n".join(cons) + "\n</connections>\n", encoding="utf-8")
+    tmp = NET.with_suffix(".pass4.xml")
+    NET.replace(tmp)
+    with open(OUT / "netconvert_pass5.log", "w", encoding="utf-8") as log:
+        r = subprocess.run([str(Path(sumo.SUMO_HOME) / "bin" / "netconvert"), "--sumo-net-file", str(tmp),
+                            "--edge-files", str(ef), "--connection-files", str(cf), "--output-file", str(NET),
+                            "--output.street-names", "true", "--no-turnarounds.except-deadend"],
+                           stdout=log, stderr=subprocess.STDOUT)
+    if r.returncode != 0:
+        tmp.replace(NET)
+        print("  ! aerial lane fixes could not be applied; see netconvert_pass5.log")
+        return
+    tmp.unlink()
+    print(f"  aerial lane layouts on {len(AERIAL_LANES)} approaches ({len(edges)} lane-count changes)")
 
 
 def right_on_red() -> None:
@@ -359,6 +439,81 @@ def untagged_ways() -> set[str]:
     return {k for k, w in osm_way_tags().items() if 'k="lanes"' not in w}
 
 
+# Double-left turning roadways at the two force-joined Blackfoot junctions:
+# each carries two left-turn lanes onto the cross street and nothing else
+# (aerial check, review-5: they were wired to the U-turn, to the opposite
+# cross street, or to every direction). Edge -> the one edge it feeds.
+DOUBLE_LEFTS = {
+    "453229265#0": "453229250#0",   # Blackfoot SB -> 42 Ave EB
+    "453229266#0": "453229247#0",   # Blackfoot NB -> 42 Ave WB
+    "496322298#0": "460544412#0",   # 58 Ave EB -> Blackfoot NB
+    "478994853#0": "460544400#0",   # 58 Ave WB -> Blackfoot SB
+}
+
+
+# Right turns at the force-joined junctions the aerial check found missing
+# (kerb lane to kerb lane).
+JOINED_RIGHTS = [
+    ("460895719#0", "460895718#0"),   # 42 Ave EB -> Blackfoot SB (slip)
+    ("460544406#0", "460544404#0"),   # Blackfoot SB -> 58 Ave WB (slip)
+]
+
+
+def double_lefts(net) -> list[str]:
+    out = [f'  <connection from="{a}" to="{b}" fromLane="0" toLane="0"/>'
+           for a, b in JOINED_RIGHTS if net.hasEdge(a) and net.hasEdge(b)]
+    for e_id, to in DOUBLE_LEFTS.items():
+        if not (net.hasEdge(e_id) and net.hasEdge(to)):
+            print(f"  ! double-left roadway {e_id} or {to} not in the network")
+            continue
+        e, t = net.getEdge(e_id), net.getEdge(to)
+        out += [f'  <delete from="{e_id}" to="{o.getID()}"/>' for o in e.getOutgoing()]
+        m = t.getLaneNumber()
+        out += [f'  <connection from="{e_id}" to="{to}" fromLane="{i}" toLane="{min(i, m - 1)}"/>'
+                for i in range(e.getLaneNumber())]
+    return out
+
+
+def restored_turns(net) -> str:
+    """Turns that OSM turn:lanes tags leave out. Mappers often tag the lane
+    arrows without the right turn from the kerb lane, and netconvert then
+    builds no right turn at all: 0 of 37 turns the aerial check found
+    missing exist with the tags, 36 with them off (review-5). The tags are
+    still right about turn-only lanes, so keep them and add back each
+    movement the untagged build has and the tagged one lacks: everywhere at
+    signals, and from main roads elsewhere. Turn bans (OSM restriction
+    relations) apply in both builds, so none comes back. U-turns are skipped."""
+    alt = OUT / "pass1_noturnlanes.net.xml"
+    netconvert(["--osm-files", ",".join(str(f) for f in osm_files()), "--node-files", str(join_file())],
+               ["--no-warnings"], out=alt, turn_lanes=False)
+    F = sumolib.net.readNet(str(alt))
+    MAIN = ("trunk", "primary", "secondary", "tertiary")
+    out, n = [], 0
+    for e in F.getEdges():
+        if not net.hasEdge(e.getID()) or e.getID() in DOUBLE_LEFTS:
+            continue
+        et = net.getEdge(e.getID())
+        if any(nid in et.getToNode().getID() for j in FORCED_JOINS for nid in j.split()):
+            continue    # force-joined clusters: wired explicitly (DOUBLE_LEFTS)
+        signal = "traffic_light" in et.getToNode().getType()
+        if not signal and not e.getType().replace("highway.", "").startswith(MAIN):
+            continue
+        for o, cs in e.getOutgoing().items():
+            if not net.hasEdge(o.getID()) or cs[0].getDirection() in "tT":
+                continue
+            ot = net.getEdge(o.getID())
+            if et.getConnections(ot):
+                continue
+            n += 1
+            for c in cs:
+                fl, tl = c.getFromLane().getIndex(), c.getToLane().getIndex()
+                if fl < et.getLaneNumber() and tl < ot.getLaneNumber():
+                    out.append(f'  <connection from="{e.getID()}" to="{o.getID()}" fromLane="{fl}" toLane="{tl}"/>')
+    alt.unlink()
+    print(f"  restoring {n} turns that OSM lane tags left out; rewiring {len(DOUBLE_LEFTS)} double-left roadways")
+    return "\n".join(out + double_lefts(net))
+
+
 def lane_connections(net, widen: dict[str, int]) -> str:
     """Connections for widened stubs (netconvert keeps the old lane-to-lane
     links when a .net.xml is patched, so they are rewritten here): lane i to
@@ -429,7 +584,9 @@ def left_bays(net, widen: dict[str, int]) -> tuple[dict[str, int], str]:
         if "traffic" not in e.getToNode().getType() or e.getID() in widen:
             continue
         n = e.getLaneNumber()
-        dirs = {c.getDirection() for c in e.getLanes()[n - 1].getOutgoing()}
+        # lower(): netconvert marks a left at an angle "L" (Macleod SB at 75 Ave
+        # had a shared through/left lane and no bay because of it)
+        dirs = {c.getDirection().lower() for c in e.getLanes()[n - 1].getOutgoing()}
         if not ({"l", "s"} <= dirs):
             continue
         chain, total, x = [e], e.getLength(), e
@@ -606,6 +763,8 @@ if __name__ == "__main__":
         lc.write_text("<connections>\n" + lane_connections(net, widen) + "\n</connections>\n", encoding="utf-8")
         con_files.append(str(lc))
         print(f"  widening {len(widen)} short stubs and pinches where OSM dropped lanes")
+    rt = OUT / "restored_turns.con.xml"
+    rt.write_text("<connections>\n" + restored_turns(net) + "\n</connections>\n", encoding="utf-8")
     bays, bay_con = left_bays(net, widen)
     if bays:
         bf = OUT / "left_bays.edg.xml"
@@ -616,6 +775,7 @@ if __name__ == "__main__":
         bc.write_text("<connections>\n" + bay_con + "\n</connections>\n", encoding="utf-8")
         con_files.append(str(bc))
         print(f"  adding left-turn bays on {len(bays)} pieces of main-road approaches to signals")
+    con_files.append(str(rt))      # last, after the lane rewiring
     if edge_files:
         extra += ["--edge-files", ",".join(edge_files)]
     if con_files:
@@ -634,4 +794,5 @@ if __name__ == "__main__":
         tmp.unlink()
     right_on_red()
     late_bays()
+    aerial_lanes()
     report(sumolib.net.readNet(str(NET)))

@@ -33,3 +33,7 @@ sim/**/counts.residual.xml
 sim/**/turns*.xml
 sim/**/demand_gates.json
 sim/**/d_*.rou.xml
+sim/**/restored_turns.con.xml
+sim/**/aerial.*.xml
+sim/**/netconvert_pass5.log
+sim/**/turn_ratios.xml
