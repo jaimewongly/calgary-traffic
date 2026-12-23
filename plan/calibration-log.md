@@ -45,3 +45,12 @@ New tool, `scripts/experiment.py`: runs variants side by side on the *same* dema
 | 11 | **Lane pinches**: short stretches narrower than the road on both sides (e.g. 42 Ave SE goes 2 → 1 → 2 lanes for 27 m at a signal; first jam of the afternoon formed there at 3:04 pm). 61 stubs and pinches widened. | 28% (3-seed) | 55% | | | Kept (1-seed read 33%; 3-seed baseline for the next test). |
 | 12 | **Left-turn bays** OSM leaves out: on main-road approaches to signals where the leftmost lane is shared through/left, add a left-only lane with ~60 m storage. 53 pieces. Watching Macleod SB at 50.9724 showed the left lane losing 246 of 420 green s behind one car waiting to turn left. | **34%** (3-seed, 30–36) | **60%** | | | Kept. |
 | 13 | **Green splits by linear program** instead of Webster's ratio share. Webster charged a left turn with both an arrow and a permissive green to *both* phases, starving Macleod's through phase (71 Ave: Macleod SB through got 32% of the cycle). The LP picks greens that maximise the worst movement's capacity/demand margin (lexicographic max-min, "water-filling"), counting each movement once. | **38%** (3-seed, 37–39) | **62%** | 333 | 1,812 | Kept as default (`--split lp`). Delivered/count 0.73 → 0.78. |
+| 14a | Cycle range 90–120 / 100–130 / 150–180 s (vs 120–150) | 37 / 35 / 38% | 61 / 61 / 58% | | | No better; 120–150 kept (delivers the most cars). |
+| 14b | Gap-acceptance rate for permissive lefts in the LP (q e^(−q·4.5) / (1 − e^(−q·2.5))) | 27% | 58% | | | Worse: moves green from Macleod through traffic to left arrows. Opt-in only (`--gap`). Left-turn demand is uncounted, so may be too high. |
+
+**Scoring change: from here on the score is 4–5 pm after a 3–5 pm run.** Queues build all afternoon, so the 3–4 pm hour flatters every variant. The full run for round 12 (Webster timing) scored 16% at 4–5 pm against 34% at 3–4 pm.
+
+| Round | Change (2 h, 3 seeds, scored 4–5 pm) | GEH<5 | GEH<10 | Stuck | Not in | Verdict |
+|---|---|---|---|---|---|---|
+| 15 | Baseline: Webster timing / LP timing | 16% / **20%** | 34% / **43%** | 2,906 / 2,609 | 9,397 / 8,234 | LP holds up over 2 h. |
+| 16 | **Green wave on Macleod southbound**: 17 signals on one 150 s cycle, offsets so each southbound through green starts when the platoon from upstream arrives (checked in SUMO: offsets line up to the second). 50 / 40 km/h platoon. | 20 / **22%** | 45 / 45% | 2,644 / 2,545 | 8,130 / 8,157 | 40 km/h kept. |

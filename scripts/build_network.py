@@ -180,10 +180,20 @@ def right_on_red() -> None:
     would wait for a green it doesn't need in real life."""
     net = sumolib.net.readNet(str(NET))
     tls_nodes = [n for n in net.getNodes() if n.getType() == "traffic_light"]
+    # Queues on main roads block driveways and side streets in real life.
+    # SUMO's keep-clear rule makes a queued car stop short of every junction
+    # it can't fully cross, so a queue through ten driveways in 150 m (Macleod
+    # north of 42 Ave) is full of gaps and the signal ahead starves.
+    MAJOR_T = ("highway.motorway", "highway.trunk", "highway.primary", "highway.secondary", "highway.tertiary")
+    clear_off = [n for n in net.getNodes() if n.getType() not in ("traffic_light", "dead_end")
+                 and any(e.getType().startswith(MAJOR_T) for e in n.getIncoming())]
     nod = OUT / "right_on_red.nod.xml"
     nod.write_text("<nodes>\n" + "".join(
         f'  <node id="{n.getID()}" x="{n.getCoord()[0]:.2f}" y="{n.getCoord()[1]:.2f}" type="traffic_light_right_on_red"/>\n'
-        for n in tls_nodes) + "</nodes>\n", encoding="utf-8")
+        for n in tls_nodes) + "".join(
+        f'  <node id="{n.getID()}" x="{n.getCoord()[0]:.2f}" y="{n.getCoord()[1]:.2f}" type="{n.getType()}" keepClear="false"/>\n'
+        for n in clear_off) + "</nodes>\n", encoding="utf-8")
+    print(f"  keep-clear off at {len(clear_off)} unsignalised junctions on main roads (queues may block driveways)")
     tmp = NET.with_suffix(".pass2.xml")
     NET.replace(tmp)
     r = subprocess.run([str(Path(sumo.SUMO_HOME) / "bin" / "netconvert"), "--sumo-net-file", str(tmp),
