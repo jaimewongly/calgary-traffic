@@ -226,8 +226,9 @@ def count_sites(net) -> list[dict]:
     return sites
 
 
-def write_targets(sites: list[dict]) -> Path:
-    """Hourly count targets for routeSampler."""
+def write_targets(sites: list[dict], extra: list[tuple[str, dict]] = ()) -> Path:
+    """Hourly count targets for routeSampler. `extra`: (edge, site) pairs that
+    take that site's count as their own target too (main entrances)."""
     out = SIM / "counts.edgedata.xml"
     lines = ["<data>"]
     for h in range(BEGIN_H, END_H):
@@ -238,6 +239,10 @@ def write_targets(sites: list[dict]) -> Path:
                 continue  # one target per edge
             seen.add(s["edge"])
             lines.append(f'    <edge id="{s["edge"]}" entered="{s["hourly"][h]}"/>')
+        for e_id, s in extra:
+            if e_id not in seen:
+                seen.add(e_id)
+                lines.append(f'    <edge id="{e_id}" entered="{s["hourly"][h]}"/>')
         lines.append("  </interval>")
     lines.append("</data>")
     out.write_text("\n".join(lines), encoding="utf-8")
@@ -365,6 +370,208 @@ def tt_args(run: str | None) -> list[str]:
     return ["--duarouter-weight-files", str(f), "--duarouter-weight-attribute", "traveltime"]
 
 
+# Structured candidate pool. Independent origin and destination draws (what
+# randomTrips does) left almost no through traffic: of 2,832 planned cars on
+# Macleod at the south end, 43 had entered at the north end, and 59% of all
+# trips started on local streets (reviews 2 and 3, Dec 23). Here a trip is first
+# given a kind, then its ends:
+#   through   fringe entrance -> fringe exit (Macleod, Glenmore, Blackfoot ...)
+#   inbound   fringe entrance -> a street inside (PM peak: people coming home)
+#   outbound  a street inside -> fringe exit
+#   local     inside -> inside
+# Entrances and exits are weighted by road class and lane count; inside ends by
+# the length of local street in each 500 m cell, with a mild distance decay
+# (gravity). These shares are assumptions for a PM-peak arterial corridor, not
+# data; routeSampler still decides how many of each it keeps.
+OD_SHARE = {"through": 0.45, "inbound": 0.25, "outbound": 0.18, "local": 0.12}
+OD_DECAY_M = 4000.0
+OD_TRIPS = 96000                 # same pool size as the old randomTrips call (4 h at 0.15 s)
+ZONE_TYPES = {"residential": 1.0, "unclassified": 1.0, "tertiary": 0.7, "living_street": 1.0, "service": 0.5}
+
+
+def write_od_pool(net, fringe_src: set, fringe_dst: set, seed: int, cand: Path, tt_from: str | None) -> None:
+    rng = random.Random(seed)
+
+    def kind(e) -> str:
+        return e.getType().replace("highway.", "").split("|")[0]
+
+    def fw(e) -> float:
+        return FRINGE_W.get(kind(e).replace("_link", ""), 0.5) * e.getLaneNumber()
+
+    src = [net.getEdge(i) for i in sorted(fringe_src)]
+    dst = [net.getEdge(i) for i in sorted(fringe_dst)]
+    zone = [e for e in net.getEdges() if e.getFunction() != "internal" and e.allows("passenger")
+            and kind(e) in ZONE_TYPES and e.getID() not in fringe_src and e.getID() not in fringe_dst
+            and e.getLength() > 20]
+    zw = [ZONE_TYPES[kind(e)] * e.getLength() for e in zone]
+    mid = lambda e: e.getShape()[len(e.getShape()) // 2]
+
+    def pick_zone(near=None):
+        if near is None:
+            return rng.choices(zone, zw)[0]
+        for _ in range(50):     # rejection sampling for the distance decay
+            z = rng.choices(zone, zw)[0]
+            if rng.random() < math.exp(-math.dist(mid(z), near) / OD_DECAY_M):
+                return z
+        return z
+
+    kinds = list(OD_SHARE)
+    lines = ['<routes>']
+    b, e_ = BEGIN_H * 3600, END_H * 3600
+    trips = []
+    while len(trips) < OD_TRIPS:
+        k = rng.choices(kinds, [OD_SHARE[x] for x in kinds])[0]
+        if k == "through":
+            o, d = rng.choices(src, [fw(x) for x in src])[0], rng.choices(dst, [fw(x) for x in dst])[0]
+        elif k == "inbound":
+            o = rng.choices(src, [fw(x) for x in src])[0]; d = pick_zone(mid(o))
+        elif k == "outbound":
+            d = rng.choices(dst, [fw(x) for x in dst])[0]; o = pick_zone(mid(d))
+        else:
+            o = pick_zone(); d = pick_zone(mid(o))
+        if o is d or math.dist(mid(o), mid(d)) < 1200:
+            continue
+        trips.append((rng.uniform(b, e_), o.getID(), d.getID()))
+    trips.sort()
+    for i, (t, o, d) in enumerate(trips):
+        lines.append(f'    <trip id="{i}" depart="{t:.2f}" from="{o}" to="{d}"/>')
+    lines.append('</routes>')
+    tf = SIM / "candidates.trips.xml"
+    tf.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # A random factor on edge costs gives each trip of the same OD its own
+    # plausible route, so the pool holds several routes per OD.
+    w = tt_args(tt_from)
+    w = ["--weight-files", w[1], "--weight-attribute", w[3]] if w else []
+    subprocess.run([str(Path(sumo.SUMO_HOME) / "bin" / "duarouter"), "-n", str(NET), "-r", str(tf), "-o", str(cand),
+                    "--ignore-errors", "--no-warnings", "--no-step-log", "--remove-loops", "--routing-threads", "8",
+                    "--weights.priority-factor", "3", "--weights.random-factor", "2", "--seed", str(seed),
+                    "--alternatives-output", "NUL", *w], check=True, stdout=subprocess.DEVNULL)
+
+
+def entrance_sites(net, sites: list[dict], fringe_src: set) -> list[tuple[str, dict]]:
+    """Main entrances (fringe sources on secondary or bigger roads) and the first
+    counted section downstream on the same street (straight on, within 3 km)."""
+    by_edge = {s_["edge"]: s_ for s_ in sites}
+    main_types = ("motorway", "trunk", "primary", "secondary")
+    out = []
+    for src in sorted(fringe_src):
+        e0 = net.getEdge(src)
+        if not any(e0.getType().startswith("highway." + t) for t in main_types) or not e0.getName():
+            continue
+        name = e0.getName().split()[0]
+        cur, dist = e0, 0.0
+        while cur is not None and dist < 3000:
+            if cur.getID() in by_edge:
+                out.append((src, by_edge[cur.getID()]))
+                break
+            nxt = [o for o in cur.getOutgoing() if (o.getName() or "").startswith(name)
+                   and cur.getConnections(o) and cur.getConnections(o)[0].getDirection() in "sS"]
+            cur = max(nxt, key=lambda x: x.getLaneNumber()) if nxt else None
+            dist += cur.getLength() if cur else 0
+    return out
+
+
+LOCAL_START = ("residential", "unclassified", "tertiary", "living_street", "service")
+
+
+def demand_gates(routes: Path, net, sites: list[dict], fringe_src: set, fringe_dst: set,
+                 pool_routes: list[list[str]], hour: int = 16) -> dict:
+    """Shape checks on a sampled demand (independent review 3). Prints and returns them.
+    1. each main entrance (fringe source on a secondary or bigger road whose first
+       counted edge downstream is on the same road) within 10% of that count;
+    2. share of through trips (fringe entrance to fringe exit) on the first counted
+       edge in from each Macleod and Glenmore entrance, > 40% (a first guess);
+    3. share of trips starting on local streets no higher than in the candidate pool;
+    4. no single-lane ramp above 1,500/h. (Signal Y < 0.9 is checked on the
+       timings estimated from this demand; see timings_estimated.csv.)"""
+    import xml.etree.ElementTree as ET
+    b, e = hour * 3600, (hour + 1) * 3600
+    flows = []
+    for f in ET.parse(routes).getroot().iter("flow"):
+        fb, fe = float(f.get("begin")), float(f.get("end"))
+        ov = max(0.0, min(e, fe) - max(b, fb))
+        if ov:
+            flows.append((float(f.get("number")) * ov / (fe - fb), f.find("route").get("edges").split()))
+    by_edge = {s_["edge"]: s_ for s_ in sites}
+    is_local = lambda eid: net.getEdge(eid).getType().replace("highway.", "").split("|")[0] in LOCAL_START
+    res: dict = {"entrances": [], "through": []}
+    for src, site in entrance_sites(net, sites, fringe_src):
+        e0 = net.getEdge(src)
+        planned = sum(n for n, r in flows if r[0] == src)
+        on_site = [(n, r) for n, r in flows if site["edge"] in r]
+        tot = sum(n for n, _ in on_site)
+        thru = sum(n for n, r in on_site if r[0] in fringe_src and r[-1] in fringe_dst)
+        c = site["hourly"][str(hour)] if str(hour) in site["hourly"] else site["hourly"][hour]
+        res["entrances"].append({"entrance": src, "road": e0.getName(), "section": site["section"],
+                                 "planned": round(planned), "count": c, "ok": abs(planned - c) <= 0.1 * c})
+        if (e0.getName() or "").startswith(("Macleod", "Glenmore")):
+            res["through"].append({"road": e0.getName(), "section": site["section"],
+                                   "share": round(thru / tot, 2) if tot else 0.0, "ok": tot > 0 and thru / tot > 0.4})
+    tot = sum(n for n, _ in flows)
+    res["local_start"] = round(sum(n for n, r in flows if is_local(r[0])) / tot, 3) if tot else 0
+    res["local_start_pool"] = round(sum(is_local(r[0]) for r in pool_routes) / len(pool_routes), 3)
+    ramp: dict[str, float] = {}
+    for n, r in flows:
+        for x in r:
+            ex = net.getEdge(x)
+            if "_link" in ex.getType() and ex.getLaneNumber() == 1:
+                ramp[x] = ramp.get(x, 0.0) + n
+    res["ramps_over_1500"] = {k: round(v) for k, v in ramp.items() if v > 1500}
+    ok = (all(x["ok"] for x in res["entrances"]) and all(x["ok"] for x in res["through"])
+          and res["local_start"] <= res["local_start_pool"] + 0.02 and not res["ramps_over_1500"])
+    res["pass"] = ok
+    print(f"Demand gates at {hour}-{hour + 1} h ({'PASS' if ok else 'FAIL'}):")
+    for x in res["entrances"]:
+        print(f"  entrance {x['road'][:22]:22} -> {x['section']:10} planned {x['planned']:5} count {x['count']:5}  {'ok' if x['ok'] else 'OFF'}")
+    for x in res["through"]:
+        print(f"  through share {x['road'][:22]:22} at {x['section']:10} {x['share']:4.0%}  {'ok' if x['ok'] else 'LOW'}")
+    print(f"  local-street starts {res['local_start']:.0%} (pool {res['local_start_pool']:.0%})")
+    print(f"  single-lane ramps over 1,500/h: {res['ramps_over_1500'] or 'none'}")
+    return res
+
+
+def residual_targets(done: Path, edge_t: Path, turn_t: Path | None) -> tuple[Path, Path | None]:
+    """Counts left over after the routes in `done`: target minus what they carry (>= 0)."""
+    import xml.etree.ElementTree as ET
+    from tmc_turns import MAX_GAP
+    flows = []
+    for f in ET.parse(done).getroot().iter("flow"):
+        flows.append((float(f.get("begin")), float(f.get("end")), float(f.get("number")),
+                      f.find("route").get("edges").split()))
+
+    def carried(b: float, e: float):
+        per_e: dict[str, float] = {}
+        per_t: dict[tuple[str, str], float] = {}
+        for fb, fe, n, r in flows:
+            ov = max(0.0, min(e, fe) - max(b, fb))
+            if not ov:
+                continue
+            k = n * ov / (fe - fb)
+            for i, x in enumerate(r):
+                per_e[x] = per_e.get(x, 0.0) + k
+                for j in range(i + 1, min(len(r), i + 2 + MAX_GAP)):
+                    per_t[(x, r[j])] = per_t.get((x, r[j]), 0.0) + k
+        return per_e, per_t
+
+    out_e = edge_t.with_name("counts.residual.xml")
+    root = ET.parse(edge_t).getroot()
+    for iv in root.iter("interval"):
+        pe, _ = carried(float(iv.get("begin")), float(iv.get("end")))
+        for ed in iv.iter("edge"):
+            ed.set("entered", str(max(0, round(float(ed.get("entered")) - pe.get(ed.get("id"), 0.0)))))
+    ET.ElementTree(root).write(out_e, encoding="utf-8")
+    if not turn_t:
+        return out_e, None
+    out_t = turn_t.with_name("turns.residual.xml")
+    root = ET.parse(turn_t).getroot()
+    for iv in root.iter("interval"):
+        _, pt = carried(float(iv.get("begin")), float(iv.get("end")))
+        for rel in iv.iter("edgeRelation"):
+            rel.set("count", str(max(0, round(float(rel.get("count")) - pt.get((rel.get("from"), rel.get("to")), 0.0)))))
+    ET.ElementTree(root).write(out_t, encoding="utf-8")
+    return out_e, out_t
+
+
 def trip_ends(routes: Path, net, fringe_src: set, fringe_dst: set) -> dict:
     """{hour: (interior starts per cell, interior ends per cell)} from a sampled demand file."""
     import xml.etree.ElementTree as ET
@@ -388,7 +595,9 @@ def trip_ends(routes: Path, net, fringe_src: set, fringe_dst: set) -> dict:
 
 
 def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
-         trip_end_cap: float = 0.0, out_name: str = "demand.rou.xml") -> None:
+         trip_end_cap: float = 0.0, out_name: str = "demand.rou.xml", tmc: bool = False,
+         thin: bool = True, tmc_moves: str = "left,straight,right", od_pool: bool = False,
+         entrance_targets: bool = False, minimize_vehicles: float = 0.0, two_pass: bool = False) -> None:
     net = sumolib.net.readNet(str(NET))
     sites = count_sites(net)
     (SIM / "count_sites.json").write_text(json.dumps(sites, indent=1), encoding="utf-8")
@@ -400,11 +609,21 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     print(f"  Macleod with measured direction split: {sum('measured' in s['source'] for s in sites)}; "
           f"others 50/50: {sum('assumed' in s['source'] for s in sites)}")
     targets = write_targets(sites)
+    prefix, fringe_src, fringe_dst = write_weights(net)
+    if entrance_targets:
+        # Boundary flows first: each main entrance must carry the count of the
+        # first counted section downstream (the sampler otherwise fills those
+        # counts with short trips that start on side streets just upstream).
+        ent = entrance_sites(net, sites, fringe_src)
+        targets = write_targets(sites, ent)
+        print(f"  {len(ent)} main entrances get the downstream section's count as a target")
 
     cand = SIM / "candidates.rou.xml"
-    prefix, fringe_src, fringe_dst = write_weights(net)
     if reuse and cand.exists():
         print("Candidate routes: reusing candidates.rou.xml")
+    elif od_pool:
+        print("Candidate routes (structured OD pool: through, in, out, local; several routes per OD)...")
+        write_od_pool(net, fringe_src, fringe_dst, seed, cand, tt_from)
     else:
       print("Candidate routes (random trips, routed)...")
       subprocess.run([sys.executable, str(TOOLS / "randomTrips.py"), "-n", str(NET),
@@ -498,18 +717,61 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
         filtered.write_text(head + "".join(kept) + "</routes>\n", encoding="utf-8")
         return len(kept)
 
+    # City turning-movement counts (CalTRACS) as turn targets: they pin the
+    # left/right shares where the City counted, which the random candidates
+    # otherwise get wrong (Macleod lefts were planned at 2-4x the counted ones).
+    turn_args: list[str] = []
+    if tmc:
+        from tmc_turns import write_turns, MAX_GAP
+        tf = write_turns(net, moves=tuple(tmc_moves.split(",")))
+        turn_args = ["--turn-files", str(tf), "--turn-max-gap", str(MAX_GAP)]
+        counted_turns = set(re.findall(r'from="([^"]+)" to="([^"]+)"', tf.read_text(encoding="utf-8")))
+        for mv in counted_turns:       # a counted movement needs no capacity guess
+            turn_lanes.pop(mv, None)
+        print(f"  {len(counted_turns)} counted turning movements as targets ({tf.name})")
+
     n_kept = len(blocks)
-    for rnd in range(1, 9):
+    for rnd in range(1, 9 if thin else 2):
         if rnd > 1:
             n_kept = write_filtered()
         print(f"routeSampler round {rnd}: picking routes to match the counts from {n_kept:,} candidates"
               + (f" ({len(keep_e)} roads and {len(keep_t)} turns thinned)" if rnd > 1 else "") + "...")
-        subprocess.run([sys.executable, str(TOOLS / "routeSampler.py"), "-r", str(cand if rnd == 1 else filtered),
-                        "--edgedata-files", str(targets), "-o", str(out),
-                        "--attributes", 'departLane="best" departSpeed="max" type="car"',
-                        "--prefix", "c", "--seed", str(seed),
-                        "--write-flows", "number", "--mismatch-output", str(SIM / "sampler_mismatch.xml")],
-                       check=True, stdout=subprocess.DEVNULL)
+        def sample(routes_in: Path, edge_t: Path, turn_t: list[str], dest: Path, pfx: str) -> None:
+            subprocess.run([sys.executable, str(TOOLS / "routeSampler.py"), "-r", str(routes_in),
+                            "--edgedata-files", str(edge_t), *turn_t, "-o", str(dest),
+                            *(["--minimize-vehicles", str(minimize_vehicles)] if minimize_vehicles else []),
+                            "--attributes", 'departLane="best" departSpeed="max" type="car"',
+                            "--prefix", pfx, "--seed", str(seed),
+                            "--write-flows", "number", "--mismatch-output", str(SIM / "sampler_mismatch.xml")],
+                           check=True, stdout=subprocess.DEVNULL)
+
+        src_file = cand if rnd == 1 else filtered
+        if not two_pass:
+            sample(src_file, targets, turn_args, out, "c")
+        else:
+            # Through traffic first: sample only entrance-to-exit candidates
+            # against the counts, then fill what is left with everything else.
+            # (One pass with all candidates fills counts with short local hops,
+            # because a long route is blocked as soon as any count on it is full.)
+            txt_ = src_file.read_text(encoding="utf-8")
+            head_ = txt_[:txt_.index("<vehicle")]
+            vb = re.findall(r"    <vehicle .*?</vehicle>\n", txt_, flags=re.S)
+            is_ff = lambda b_: (lambda r: r[0] in fringe_src and r[-1] in fringe_dst)(
+                re.search(r'edges="([^"]+)"', b_).group(1).split())
+            ffile, rfile = SIM / "candidates.through.rou.xml", SIM / "candidates.rest.rou.xml"
+            ff_blocks = [b_ for b_ in vb if is_ff(b_)]
+            ffile.write_text(head_ + "".join(ff_blocks) + "</routes>\n", encoding="utf-8")
+            rfile.write_text(head_ + "".join(b_ for b_ in vb if not is_ff(b_)) + "</routes>\n", encoding="utf-8")
+            out_a, out_b = SIM / "demand.through.rou.xml", SIM / "demand.rest.rou.xml"
+            print(f"  pass 1: {len(ff_blocks):,} through candidates; pass 2: the other {len(vb) - len(ff_blocks):,}")
+            sample(ffile, targets, turn_args, out_a, "a")
+            res_e, res_t = residual_targets(out_a, targets, Path(turn_args[1]) if turn_args else None)
+            sample(rfile, res_e, (["--turn-files", str(res_t), *turn_args[2:]] if res_t else []), out_b, "b")
+            ta, tb = out_a.read_text(encoding="utf-8"), out_b.read_text(encoding="utf-8")
+            fl = re.findall(r"    <flow .*?</flow>\n", ta, flags=re.S) + re.findall(r"    <flow .*?</flow>\n", tb, flags=re.S)
+            fl.sort(key=lambda x: float(re.search(r'begin="([\d.]+)"', x).group(1)))   # SUMO wants departures in order
+            head_o = ta[:ta.index(">", ta.index("<routes")) + 1] + "\n"
+            out.write_text(head_o + "".join(fl) + "</routes>\n", encoding="utf-8")
         new = 0
         worst_e: dict[str, float] = {}
         worst_t: dict[tuple[str, str], float] = {}
@@ -567,6 +829,8 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     txt = txt.replace("<routes", "<routes", 1)
     txt = re.sub(r"(<routes[^>]*>\n)", r"\1" + vtype, txt, count=1)
     out.write_text(txt, encoding="utf-8")
+    gates = demand_gates(out, net, sites, fringe_src, fringe_dst, cand_routes)
+    (SIM / "demand_gates.json").write_text(json.dumps(gates, indent=1), encoding="utf-8")
     if out_name != out.name:
         (SIM / out_name).write_text(txt, encoding="utf-8")
         out = SIM / out_name
@@ -583,6 +847,18 @@ if __name__ == "__main__":
     ap.add_argument("--trip-end-cap", type=float, default=0.0,
                     help="scale of the per-cell ceiling on trips starting/ending inside the area (0 = off)")
     ap.add_argument("--out", default="demand.rou.xml", help="also copy the result to this file in sim/macleod")
+    ap.add_argument("--tmc", action="store_true", help="add CalTRACS turning counts (data/raw/tmc.json) as targets")
+    ap.add_argument("--tmc-moves", default="left,straight,right",
+                    help="which counted movements become targets (e.g. left,right)")
+    ap.add_argument("--entrance-targets", action="store_true",
+                    help="main entrances get the first downstream count as a target")
+    ap.add_argument("--minimize-vehicles", type=float, default=0.0,
+                    help="routeSampler --minimize-vehicles (prefer routes that serve many counts)")
+    ap.add_argument("--two-pass", action="store_true",
+                    help="sample entrance-to-exit candidates first, then the rest against the leftover counts")
+    ap.add_argument("--od-pool", action="store_true",
+                    help="structured candidate pool (through/inbound/outbound/local) instead of randomTrips")
+    ap.add_argument("--no-thin", action="store_true", help="one routeSampler pass, no capacity thinning")
     ap.add_argument("--no-street-aliases", action="store_true",
                     help="leave out sections matched only through SECTION_STREET (for A/B)")
     ap.add_argument("--sites-only", action="store_true",
@@ -595,4 +871,5 @@ if __name__ == "__main__":
         (SIM / "count_sites.json").write_text(json.dumps(sites, indent=1), encoding="utf-8")
         print(f"{len(sites)} count sites; wrote {write_targets(sites).relative_to(ROOT)}")
     else:
-        main(a_.seed, a_.tt_from, a_.reuse_candidates, a_.trip_end_cap, a_.out)
+        main(a_.seed, a_.tt_from, a_.reuse_candidates, a_.trip_end_cap, a_.out, a_.tmc, not a_.no_thin, a_.tmc_moves, a_.od_pool,
+             a_.entrance_targets, a_.minimize_vehicles, a_.two_pass)
