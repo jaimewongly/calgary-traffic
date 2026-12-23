@@ -842,3 +842,11 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
   - Kept opt-in: it's correct, but it barely changes the plans.
   - `DEBUG_TLS=<id>` prints a signal's per-link flows.
 - **75 Ave side legs:** 39 s of the cycle for about 100 cars/h comes from the four-phase plan's minimum greens. Merging the frontage-road phase into the 75 Ave phase would give Macleod about 14 s more. Not done: Macleod there already passes 5/5.
+
+### r24: `departLane="best"` for every car (review 22, finding 3), Dec 23
+
+- **r24_best against r24_base** (= r23_join5): 62% (62–63) against 59%, GEH<10 78% against 74%, every seed 44 against 42/73, stuck 112 against 163.
+  - Per seed +3, +5, +1, +4 and +3 (mean +3.3): neutral by the rule, though all five moved up.
+- **Target:** wrong-lane teleports in seed 1 fell from 43 to 17. Elbow N waiting fell from 1,309 to 969, and the 2.4 m link `39596528#0` from 251 to 0.
+- **The catch:** not-inserted rose from 1,856 to 2,096. The Glenmore east entrance `217100822` went from 0 to 717 waiting, because "best" puts every car on one lane, as the review warned for freeway entries.
+- **r25:** "best" except where a route starts on a motorway or trunk edge (77,341 best, 38,130 free).
