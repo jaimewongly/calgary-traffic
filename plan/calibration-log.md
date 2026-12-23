@@ -57,3 +57,25 @@ New tool, `scripts/experiment.py`: runs variants side by side on the *same* dema
 | 17 | **Keep-clear off** at 818 unsignalised main-road junctions. Macleod SB north of 42 Ave: the queue stopped short of each of ~10 driveways in 150 m, so when 42 Ave went green the front car often wasn't at the line (lane 0: 14 s of green with a car at the line in 10 min). Real queues do block driveways. | **23%** (20–26) | **49%** | 2,419 | 8,266 | Kept. |
 
 **Parallel helpers started (Dec 22, ~9 pm)**, each on its own branch (briefs in the hub notes folder, `traffic-sim-side-briefs.md`): `interchange-geometry` (Glenmore/Blackfoot), `demand-uncounted` (uncounted turns and ramps, City turning counts), `holdout-validation` (travel-time checks we don't fit to). Their winners get merged here.
+
+### Count-site audit (branch `count-audit`, Dec 22)
+
+Checked all 70 count directions against the network and the kc_s1 run (`runs/exp/kc_s1/ed.xml`, 4–5 pm).
+
+- **Direction, units, hour: no errors.** Every edge's heading matches its `dir` (Macleod N/S by heading; A/B pairs are opposite carriageways, on the right-hand side of divided roads). City ADWT is two-way on one centreline, so halving (or the measured Macleod N/S split) is right. The 15-minute station data is labelled by interval start (00:00–23:45, 96 a day, 365 days), so `hourly["16"]` = 16:00–17:00 and the scorer reads the 57600–61200 interval. Counts are average-weekday (ADWT; profile uses weekdays only). Years: Glenmore 2024, all else 2019, profile shape 2019.
+- **The big misses are not mapping errors.** Glenmore WB (GLENMORE7/8/10 B), Blackfoot SB (BLACKF3/4/5/6 B), 58 Av, 42 Av and Macleod SB are low *along the whole section* and upstream; the chosen edge sits in the same flow. That is under-delivery (jams upstream / demand), not a misplaced counter.
+- **Real mapping defects (fixed by rule in `count_sites`):**
+  1. Count point was the middle *vertex*, not the middle by length. City polylines bunch vertices on curves and interchange loops, so the point slid to one end (58AVS2B sat on the Blackfoot ramps; GLENMORE10 188 m off; HERITAGE5 132 m). Now: midpoint by length; if no match there (junction, or OSM and City geometry part), step outwards up to 20–80% of the section.
+  2. Missing directions: GLENMORE10 EB (carriageway 81 m from the old point), 42AVS2A EB, SOUTHL8 WB now matched.
+  3. Edge choice: prefer a piece that runs past the point, and among pieces about as close as the nearest, the longest (a short piece beside a split carries part of the flow, e.g. Southland WB after the ramp split).
+  4. BLACKF2 dropped: only 66 m of it lies inside the network (sink edge; BLACKF2A covers the same road). Sections need ≥150 m inside.
+  5. One edge, one count: Glenmore EB 200363292 runs 766 m across the GLENMORE6/7 boundary; GLENMORE6 would have claimed it with a different target. The section whose point lies on the edge keeps it.
+- Result: 73 directions (was 70). Regenerate with `build_demand.py --sites-only`.
+
+| Scoring kc_s1/ed.xml (1 seed, 4–5 pm) | GEH<5 | GEH<10 |
+|---|---|---|
+| Old mapping (70) | 20.0% | 50.0% |
+| New mapping (73) | 19.2% | 45.2% |
+| Same 69 sites, new edges | 20.3% | 46.4% |
+
+Not a fair A/B yet: kc_s1's demand was fitted by routeSampler to the *old* edges, so moving a target to another piece of the same section loses that fit (e.g. GLENMORE8 EB 198245754 5,764 → 45409785 4,943, the piece before the on-ramp merge). Needs `build_demand.py` rerun on the new targets and a 3-seed experiment before merging.
