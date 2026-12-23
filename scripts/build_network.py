@@ -135,7 +135,9 @@ FORCED_JOINS = [
     "2600328343 2600328388 74823699 74823691 4721615160 4721615163 4721615167 4721615173 4721615175",  # Blackfoot & 58 Ave
     # Review 18: the frontage road joined 75 Ave SW at a give-way junction just before the
     # Macleod signal; red queues stood across it and side-street cars drove through them.
-    "172682787 13151607091 13151607092",                                               # Macleod & 75 Ave SW
+    # Review 19: 13151619503 sits 1.8 m from 172682787; leaving it out made 75 Ave loop
+    # out and back in through two stop lines, and MACLEOD15 S fell from 2,728 to 1,592.
+    "172682787 13151619503 13151607091 13151607092",                                   # Macleod & 75 Ave SW
 ]
 
 
@@ -400,6 +402,9 @@ AERIAL_CONS += [
     ("235371190", "464635538#0", []), ("235371190", "-460544437#2", []), ("235371190", "460544438#0", []),
     # 42 Ave WB at Macleod: 3 lanes for the last 90 m (review 5), kerb lane to the slip, two to the bar
     ("127619001#2", "127619001#3", [(0, 0), (1, 1), (2, 2)]),
+    # Review 19: Elbow NB at 50 Ave, the median lane fed only the left bay, so all through
+    # traffic used one lane (857 cars/h against about 885 capacity, a 350 m queue).
+    ("460544449#8", "1475145921#0", [(0, 0), (1, 1), (1, 2)]),
     ("127619001#3", "132985468", [(0, 0)]),
     ("127619001#3", "198384138#0", [(1, 0), (1, 1), (2, 2)]),
 ]
