@@ -61,10 +61,24 @@ def _alive(pid: int) -> bool:
     return bool(ok) and code.value == 259              # STILL_ACTIVE
 
 
+def running_sumo() -> int:
+    """SUMO processes running on this PC, whoever started them."""
+    if os.name != "nt":
+        r = subprocess.run(["pgrep", "-c", "-x", "sumo"], capture_output=True, text=True)
+        return int(r.stdout.strip() or 0)
+    r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq sumo.exe", "/NH"], capture_output=True, text=True)
+    return sum(1 for l in r.stdout.splitlines() if l.lower().startswith("sumo.exe"))
+
+
 def take_slot() -> Path:
-    """Block until one of the shared slots is free; return its lock file."""
+    """Block until one of the shared slots is free (and fewer than SLOTS SUMO
+    processes are running in total, counting ones started outside this
+    queue); return its lock file."""
     SLOT_DIR.mkdir(exist_ok=True)
     while True:
+        if running_sumo() >= SLOTS:
+            time.sleep(10)
+            continue
         for i in range(SLOTS):
             f = SLOT_DIR / f"slot{i:02d}.lock"
             try:
@@ -95,6 +109,8 @@ def main() -> None:
     ap.add_argument("--seeds", type=int, default=1, help="run each variant this many times (SUMO --seed 1..N) and average")
     ap.add_argument("--routes", default=str(SIM / "demand.rou.xml"))
     ap.add_argument("--note", default="", help="free text for the results table")
+    ap.add_argument("--max-parallel", type=int, default=6,
+                    help="most SUMO jobs this run holds at once (leaves slots for other threads)")
     a = ap.parse_args()
     b, e = 15 * 3600, int(15 * 3600 + a.hours * 3600)
     last_h = int((e - 1) // 3600)
@@ -130,6 +146,8 @@ def main() -> None:
                 del base[i:i + (2 if i + 1 < len(base) and not base[i + 1].startswith("--") else 1)]
         args = [str(BIN / "sumo"), "-n", net, "-r", routes, "-a", ",".join(adds),
                 "-b", str(b), "-e", str(e), "--seed", str(k), *base, "--statistic-output", str(out / "stats.xml"), *extra]
+        while sum(1 for *_, q, _s in procs if q.poll() is None) >= a.max_parallel:
+            time.sleep(5)
         slot = take_slot()
         p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         mark_slot(slot, p.pid)
