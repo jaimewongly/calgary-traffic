@@ -210,3 +210,17 @@ The second reader agreed with 38 of 42 claims; neither disagreement was about la
 - A last step asks SUMO itself and drops right-on-red from any phase it flags (13 links).
 - SUMO reports no conflicts in any estimated plan, including the two long-standing warnings.
 - Every wave signal is exactly 150 s.
+
+### Count audit (Dec 23, branch `review-7`, `plan/count-audit.md`): what was done, and a realistic goal
+
+**Headline:** bad targets explain only about 4 of the 55 misses in the keep-clear run. The real gap is missing cars: 52 of 55 misses are under target, at a median of 63%. **But the targets cap the score.** A perfect model would score about 48% on main's targets (before today) and about 78% with split-corrected targets. With single-day counts good to about GEH 3, **the realistic ceiling is about 70–78% GEH<5**, not 85%.
+
+- **F4, dead station days: fixed.** `fetch_profiles()` drops days with a zero bin between 7 am and 9 pm, plus 2019 holidays, and can rebuild offline from the raw downloads. Heritage station shares are now N 2.77% and S 4.94%, matching the audit's 2.77 and 4.96. MACLEOD15 S went from 3,042 to 2,885 (station 2,855–2,875), MACLEOD16 S from 2,780 to 2,636, and MACLEOD17 S from 2,832 to 2,686.
+- **F1, per-road 4–5 pm share: fixed.** `ROAD_PEAK_SHARE` in `build_demand.py`. Targets moved by road: Heritage ×1.19, Blackfoot ×1.15, Elbow ×1.12, 42 Ave ×1.08, Sifton ×1.07, Southland and 58 Ave ×0.99, Fairmount ×0.97, Glenmore ×0.97, Macleod ×0.95–1.00.
+- **With the demand helper:**
+  - F2, direction splits from turning counts (done on its branch: 52–54 targets move);
+  - F5, MACLEOD16 and 17 overrides from the turning counts at the target edge;
+  - F6, exclude 14 turning counts (COVID, long weekends, construction, an incident, hail), with 2022 counts reading 7% low;
+  - F8, Glenmore at 53/47 EB;
+  - GLENMORE8 at the 2022–24 mean.
+- **Scoring:** treat each target as good to about GEH 3. Report GEH<5 alongside the ceiling, not against 85%.
