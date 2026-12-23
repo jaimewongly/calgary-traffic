@@ -109,6 +109,8 @@ def main() -> None:
     ap.add_argument("--seeds", type=int, default=1, help="run each variant this many times (SUMO --seed 1..N) and average")
     ap.add_argument("--routes", default=str(SIM / "demand.rou.xml"))
     ap.add_argument("--note", default="", help="free text for the results table")
+    ap.add_argument("--detail", action="store_true",
+                    help="also write 15-minute edge data (ed15.xml), used by validate.py")
     ap.add_argument("--max-parallel", type=int, default=6,
                     help="most SUMO jobs this run holds at once (leaves slots for other threads)")
     a = ap.parse_args()
@@ -123,8 +125,10 @@ def main() -> None:
     for name, opts, k in jobs:
         out = SIM / "runs" / "exp" / (name if a.seeds == 1 else f"{name}_s{k}")
         out.mkdir(parents=True, exist_ok=True)
+        q = (f'<edgeData id="q" period="900" begin="{b}" file="ed15.xml" excludeEmpty="true"/>'
+             if a.detail else "")
         (out / "o.add.xml").write_text(
-            f'<additional><edgeData id="h" period="3600" begin="{b}" file="ed.xml" excludeEmpty="true"/></additional>\n',
+            f'<additional><edgeData id="h" period="3600" begin="{b}" file="ed.xml" excludeEmpty="true"/>{q}</additional>\n',
             encoding="utf-8")
         extra = shlex.split(opts)
         routes = a.routes
