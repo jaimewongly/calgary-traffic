@@ -44,7 +44,17 @@ PREFIX = {"MACLEOD": "Macleod", "ELBOW": "Elbow", "HERITAGE": "Heritage", "SOUTH
           "GLENMORE": "Glenmore", "BLACKF": "Blackfoot", "SIFTON": "Sifton", "FAIRMOUNT": "Fairmount"}
 
 
+# Sections whose City name differs from the OSM street name at the count point.
+# FAIRMOUNT1 runs from Fairmount Dr north across the Glenmore interchange to
+# 61 Ave SE; OSM calls that stretch Centre Street S. It is the only count on the
+# Centre St / Fairmount Dr crossing of Glenmore, so it bounds the (uncounted)
+# ramp traffic there.
+SECTION_STREET = {"FAIRMOUNT1": "Centre Street"}
+
+
 def street_for(section: str) -> str | None:
+    if section in SECTION_STREET:
+        return SECTION_STREET[section]
     m = re.match(r"(\d+)AV", section)
     if m:
         return f"{m.group(1)} Avenue"
@@ -182,7 +192,8 @@ INTERIOR_W = {"motorway": 0.0, "trunk": 0.0, "primary": 0.0, "secondary": 0.0, "
               "unclassified": 0.04, "residential": 0.03, "service": 0.06}
 
 
-def write_weights(net) -> str:
+def write_weights(net) -> tuple[str, set, set]:
+    """Write trip-end weights; return the prefix and the fringe source and sink edges."""
     def kind(e):
         t = e.getType().replace("highway.", "").split("|")[0]
         return t.replace("_link", "") if "_link" in t else t
@@ -201,6 +212,8 @@ def write_weights(net) -> str:
         return min(x - xmin, xmax - x, y - ymin, ymax - y) < 250
 
     src, dst = [], []
+    fringe_src: set[str] = set()
+    fringe_dst: set[str] = set()
     for e in net.getEdges():
         if e.getFunction() == "internal" or not e.allows("passenger"):
             continue
@@ -214,12 +227,49 @@ def write_weights(net) -> str:
         w_in = INTERIOR_W.get(k, 0.02)
         src.append((e.getID(), FRINGE_W.get(k, 0.5) if is_source else w_in))
         dst.append((e.getID(), FRINGE_W.get(k, 0.5) if is_sink else w_in))
+        if is_source:
+            fringe_src.add(e.getID())
+        if is_sink:
+            fringe_dst.add(e.getID())
     prefix = SIM / "weights"
     for suffix, rows in (("src", src), ("dst", dst)):
         body = "\n".join(f'    <edge id="{i}" value="{w}"/>' for i, w in rows)
         Path(f"{prefix}.{suffix}.xml").write_text(
             f'<edgedata>\n  <interval begin="0" end="86400">\n{body}\n  </interval>\n</edgedata>\n', encoding="utf-8")
-    return str(prefix)
+    return str(prefix), fringe_src, fringe_dst
+
+
+# Trips that start or end inside the area (not at its edge) come from homes,
+# shops and offices. Without a limit, routeSampler piles them up wherever they
+# help fill a count: short trips from the streets right beside a Glenmore ramp
+# fill Glenmore's counts while loading only the (uncounted) ramp. In the round-16
+# demand, Fairview alone sent 2,290 cars/h up its two Glenmore ramps (Fairmount
+# Dr carries 694/h per direction) and the cells beside Glenmore sent out 2-3
+# times as many cars as came home, the reverse of a PM peak.
+# Ceiling per 500 m cell, cars per hour per km of local street (residential,
+# unclassified, tertiary): ITE Trip Generation land use 210 (single-family
+# detached), PM peak hour 0.99 trips per dwelling, 63% in / 37% out; about 130
+# dwellings per km of street (15 m lots on both sides). That gives ~48 out and
+# ~82 in per km; --trip-end-cap scales both (shops and offices generate more).
+TRIP_END_RATE = {"out": 48.0, "in": 82.0}
+CELL_M = 500.0
+LOCAL = ("residential", "unclassified", "tertiary", "living_street")
+
+
+def local_km_per_cell(net) -> dict[tuple[int, int], float]:
+    km: dict[tuple[int, int], float] = {}
+    for e in net.getEdges():
+        t = e.getType().replace("highway.", "").split("|")[0]
+        if e.getFunction() == "internal" or t not in LOCAL or e.getID().startswith("-"):
+            continue  # count a two-way street once (OSM's reverse direction is "-id")
+        c = cell_of(e.getFromNode())
+        km[c] = km.get(c, 0.0) + e.getLength() / 1000
+    return km
+
+
+def cell_of(node) -> tuple[int, int]:
+    x, y = node.getCoord()
+    return int(x // CELL_M), int(y // CELL_M)
 
 
 # Practical hourly capacity per lane by road type, for the guards. Lower than
@@ -249,7 +299,30 @@ def tt_args(run: str | None) -> list[str]:
     return ["--duarouter-weight-files", str(f), "--duarouter-weight-attribute", "traveltime"]
 
 
-def main(seed: int = 42, tt_from: str | None = None) -> None:
+def trip_ends(routes: Path, net, fringe_src: set, fringe_dst: set) -> dict:
+    """{hour: (interior starts per cell, interior ends per cell)} from a sampled demand file."""
+    import xml.etree.ElementTree as ET
+    res: dict = {h: ({}, {}) for h in range(BEGIN_H, END_H)}
+    for f in ET.parse(routes).getroot().iter("flow"):
+        fb, fe = float(f.get("begin")), float(f.get("end"))
+        ed = f.find("route").get("edges").split()
+        for h in range(BEGIN_H, END_H):
+            ov = max(0.0, min((h + 1) * 3600, fe) - max(h * 3600, fb))
+            if not ov:
+                continue
+            n = float(f.get("number")) * ov / (fe - fb)
+            o_, d_ = res[h]
+            if ed[0] not in fringe_src:
+                c = cell_of(net.getEdge(ed[0]).getFromNode())
+                o_[c] = o_.get(c, 0.0) + n
+            if ed[-1] not in fringe_dst:
+                c = cell_of(net.getEdge(ed[-1]).getToNode())
+                d_[c] = d_.get(c, 0.0) + n
+    return res
+
+
+def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
+         trip_end_cap: float = 0.0, out_name: str = "demand.rou.xml") -> None:
     net = sumolib.net.readNet(str(NET))
     sites = count_sites(net)
     (SIM / "count_sites.json").write_text(json.dumps(sites, indent=1), encoding="utf-8")
@@ -263,14 +336,18 @@ def main(seed: int = 42, tt_from: str | None = None) -> None:
     targets = write_targets(sites)
 
     cand = SIM / "candidates.rou.xml"
-    print("Candidate routes (random trips, routed)...")
-    subprocess.run([sys.executable, str(TOOLS / "randomTrips.py"), "-n", str(NET),
-                    "-r", str(cand), "-o", str(SIM / "candidates.trips.xml"),
-                    "-b", str(BEGIN_H * 3600), "-e", str(END_H * 3600), "-p", "0.15",
-                    "--weights-prefix", write_weights(net), "--min-distance", "1200", "--seed", str(seed),
-                    "--validate", "--remove-loops", "--duarouter-weights.priority-factor", "3",
-                    *tt_args(tt_from)],
-                   check=True, stdout=subprocess.DEVNULL)
+    prefix, fringe_src, fringe_dst = write_weights(net)
+    if reuse and cand.exists():
+        print("Candidate routes: reusing candidates.rou.xml")
+    else:
+      print("Candidate routes (random trips, routed)...")
+      subprocess.run([sys.executable, str(TOOLS / "randomTrips.py"), "-n", str(NET),
+                      "-r", str(cand), "-o", str(SIM / "candidates.trips.xml"),
+                      "-b", str(BEGIN_H * 3600), "-e", str(END_H * 3600), "-p", "0.15",
+                      "--weights-prefix", prefix, "--min-distance", "1200", "--seed", str(seed),
+                      "--validate", "--remove-loops", "--duarouter-weights.priority-factor", "3",
+                      *tt_args(tt_from)],
+                     check=True, stdout=subprocess.DEVNULL)
 
     # Sample, then thin out routes through anything the sampler overloaded, and
     # sample again. routeSampler treats every number it is given as a target to
@@ -327,13 +404,22 @@ def main(seed: int = 42, tt_from: str | None = None) -> None:
             turn_lanes.setdefault(mv, set()).add(lin.getID())
             turn_cap[mv] = cap
 
+    # Interior trip ends per cell (see TRIP_END_RATE).
+    cell_km = local_km_per_cell(net)
+    keep_o: dict[tuple[int, int], float] = {}   # cell -> share of interior-start routes to keep
+    keep_d: dict[tuple[int, int], float] = {}
+    r_cells = [(None if r[0] in fringe_src else cell_of(net.getEdge(r[0]).getFromNode()),
+                None if r[-1] in fringe_dst else cell_of(net.getEdge(r[-1]).getToNode())) for r in cand_routes]
+
     def write_filtered() -> int:
         kept = []
-        for b_, r, u in zip(blocks, cand_routes, draw):
+        for b_, r, u, rc in zip(blocks, cand_routes, draw, r_cells):
             # A route survives with the chance of its tightest road or turn. (A
             # product over every thinned road wiped out long arterial routes:
             # 20 pieces at 0.8 each leaves about 1%.)
             p_ = min([keep_e.get(e_, 1.0) for e_ in r] + [keep_t.get(mv, 1.0) for mv in zip(r, r[1:])])
+            co, cd = rc
+            p_ = min(p_, keep_o.get(co, 1.0), keep_d.get(cd, 1.0))
             if u < p_:
                 kept.append(b_)
         filtered.write_text(head + "".join(kept) + "</routes>\n", encoding="utf-8")
@@ -375,13 +461,31 @@ def main(seed: int = 42, tt_from: str | None = None) -> None:
             if ratio > 1.0:
                 keep_t[mv] = keep_t.get(mv, 1.0) * 0.9 / ratio
                 new += 1
-        print(f"  {sum(r > 1 for r in worst_e.values())} roads and {sum(r > 1 for r in worst_t.values())} turns over capacity")
+        n_cells = 0
+        if trip_end_cap > 0:
+            worst_o: dict[tuple[int, int], float] = {}
+            worst_d: dict[tuple[int, int], float] = {}
+            for h, (o_, d_) in trip_ends(out, net, fringe_src, fringe_dst).items():
+                for cells, worst, kind in ((o_, worst_o, "out"), (d_, worst_d, "in")):
+                    for c, n in cells.items():
+                        cap = trip_end_cap * TRIP_END_RATE[kind] * max(cell_km.get(c, 0.0), 0.5)
+                        worst[c] = max(worst.get(c, 0.0), n / cap)
+            for worst, keep in ((worst_o, keep_o), (worst_d, keep_d)):
+                for c, ratio in worst.items():
+                    if ratio > 1.0:
+                        keep[c] = keep.get(c, 1.0) * 0.9 / ratio
+                        new += 1
+                        n_cells += 1
+        print(f"  {sum(r > 1 for r in worst_e.values())} roads and {sum(r > 1 for r in worst_t.values())} turns over capacity"
+              + (f"; {n_cells} cell trip-end ceilings exceeded" if trip_end_cap > 0 else ""))
         if not new:
             break
     (SIM / "capacity_guards.json").write_text(json.dumps(
         {"note": "share of candidate routes kept through each overloaded road/turn (a capacity limit, not data)",
          "edges": {k: round(v, 3) for k, v in keep_e.items()},
-         "turns": {f"{a_} -> {b_}": round(v, 3) for (a_, b_), v in keep_t.items()}}, indent=1), encoding="utf-8")
+         "turns": {f"{a_} -> {b_}": round(v, 3) for (a_, b_), v in keep_t.items()},
+         "cells_out": {f"{c[0]},{c[1]}": round(v, 3) for c, v in keep_o.items()},
+         "cells_in": {f"{c[0]},{c[1]}": round(v, 3) for c, v in keep_d.items()}}, indent=1), encoding="utf-8")
     print(f"  final sample: {len(keep_e)} roads and {len(keep_t)} turns thinned for capacity")
     # A car type with Krauss defaults plus a little driver variety.
     txt = out.read_text(encoding="utf-8")
@@ -390,6 +494,9 @@ def main(seed: int = 42, tt_from: str | None = None) -> None:
     txt = txt.replace("<routes", "<routes", 1)
     txt = re.sub(r"(<routes[^>]*>\n)", r"\1" + vtype, txt, count=1)
     out.write_text(txt, encoding="utf-8")
+    if out_name != out.name:
+        (SIM / out_name).write_text(txt, encoding="utf-8")
+        out = SIM / out_name
     print(f"Wrote {out.relative_to(ROOT)}")
 
 
@@ -398,5 +505,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--tt-from", help="run tag whose measured travel times route the candidates")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--reuse-candidates", action="store_true",
+                    help="skip randomTrips/duarouter and sample from the existing candidates.rou.xml")
+    ap.add_argument("--trip-end-cap", type=float, default=1.0,
+                    help="scale of the per-cell ceiling on trips starting/ending inside the area (0 = off)")
+    ap.add_argument("--out", default="demand.rou.xml", help="also copy the result to this file in sim/macleod")
     a_ = ap.parse_args()
-    main(a_.seed, a_.tt_from)
+    main(a_.seed, a_.tt_from, a_.reuse_candidates, a_.trip_end_cap, a_.out)
