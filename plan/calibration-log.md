@@ -432,3 +432,28 @@ Turn GEH<5 is 45% for ctrl8 and 41% for odtp8, over 1,010 CalTRACS movements. Ne
 - ctrl gridlocked: 12% / 14%, stuck 3.9%, not inserted 17%.
 - odtp: 30% / 23%, stuck 0.6%, not inserted 6.8%.
 - Rerouting at 0.1 or 0 made both worse (6–20% GEH<5): rerouting carries overflow.
+
+### Best so far: n8 (Dec 23, 75c3a22 + ecf167b, 3 seeds, scored 4–5 pm) and the demand merge
+
+| | ctrl8 (main's method) | odtp8 (OD pool) |
+|---|---|---|
+| GEH<5, main's targets (−ent) | **37%** (37–38) (42%) | 28% (26–30) (28%) |
+| GEH<5, audited targets (−ent) | 34% (36%) | **37%** (36–38) (37%) |
+| GEH<10, main / audited | 57 / 53 | 52 / **66** |
+| Stuck / not inserted, % of inserted | 0.90 / 3.1 | 0.68 / 3.7 |
+| Collisions | 114 | 37 |
+| Local vehicle-km | 11% | 8% |
+
+- **The rerouting cost rule worked.** Local vehicle-km fell to 8–11%, from 19–27% on net7, and is now under the 15% check. The departLane change and the ramp cap also brought both demands back from gridlock: stuck under 1%, not inserted 3–4%. That's close to the gate, but not yet passing.
+- **Gates:** odtp8 passes on local starts (28% against a pool of 32%) and has 14 signals with Y≥0.9. Neither demand passes on entrances (6–7 of 12) or straight share (36%). Turn GEH<5 is 41–45%.
+- **`demand-uncounted` merged (5ce7b2c):**
+  - `fetch_tmc.py` and `tmc_turns.py`: 190 CalTRACS junctions;
+  - TMC direction splits;
+  - `--od-pool`, `--entrance-targets` and `--two-pass`;
+  - gates printed after sampling;
+  - the 1-lane ramp cap.
+  - The demands, timings and gates are in `sim/macleod/variants/`, and the audited targets in `variants/count_sites_audited73.json`.
+- **Open:**
+  - Main's `count_sites.json` (73 sites) and `--sites-only`, which now writes 75 sites with splits at 10, need reconciling with the audited 73 file before scoring switches to the audited targets.
+  - Entrance fill: only 7 of 12 entrances are within 10%.
+  - Straight share at signals is 36%.
