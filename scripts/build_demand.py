@@ -434,7 +434,7 @@ def main(seed: int = 42, tt_from: str | None = None) -> None:
               + (f" ({len(keep_e)} roads and {len(keep_t)} turns thinned)" if rnd > 1 else "") + "...")
         subprocess.run([sys.executable, str(TOOLS / "routeSampler.py"), "-r", str(cand if rnd == 1 else filtered),
                         "--edgedata-files", str(targets), "-o", str(out),
-                        "--attributes", 'departLane="best" departSpeed="max" type="car"',
+                        "--attributes", 'departLane="free" departSpeed="max" type="car"',
                         "--prefix", "c", "--seed", str(seed),
                         "--write-flows", "number", "--mismatch-output", str(SIM / "sampler_mismatch.xml")],
                        check=True, stdout=subprocess.DEVNULL)

@@ -36,7 +36,13 @@ SIM = ROOT / "sim" / "macleod"
 BIN = Path(sumo.SUMO_HOME) / "bin"
 BASE = ["--time-to-teleport", "300", "--ignore-junction-blocker", "20",
         "--device.rerouting.probability", "0.5", "--device.rerouting.period", "120",
-        "--device.rerouting.adaptation-steps", "18", "--no-step-log", "--no-warnings",
+        # Review 10: rerouted cars used the plain fastest path from an 18 s
+        # speed average, while the planned routes use priority factor 3, so
+        # rerouting sent 16.5% of vehicle-km down local streets (plan: 10.8%).
+        # Same cost rule as the plan, a 5 min average, and a 20% gain needed
+        # (SUMO reroutes only if oldTime / newTime > factor).
+        "--weights.priority-factor", "3", "--device.rerouting.adaptation-steps", "300",
+        "--device.rerouting.threshold.factor", "1.25", "--no-step-log", "--no-warnings",
         "--duration-log.statistics"]
 
 

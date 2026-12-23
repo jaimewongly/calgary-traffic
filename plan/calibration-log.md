@@ -328,3 +328,20 @@ Each item was re-checked on the current network, which includes review 8; all si
 - **Rat-running comes from en-route rerouting** (probability 0.5), not from the planned routes. Local streets carry 9–11% of vehicle-km in the planned routes but 16–20% in the simulation. Rerouting at 0.1 and 0 is now being tested.
 - **odtp gates:** entrances within 10% at 9 of 12; local starts 37% (pool 32%); straight share within 5 points at 42% of approaches; Y≥0.9 at 17 signals. `--tmc-ratios` was too slow and was dropped.
 - **Next:** a rebuild on 75c3a22 (reviews 8 and 9) is running, with slip caps raised to 1,200/h and timings estimated from each demand.
+
+### Review 10 (Dec 23, `review-10`, `plan/independent-review-10.md`): what was done
+
+- **Rerouting cost rule: fixed on main.** Rerouted cars used the plain fastest path from an 18 s speed average; the planned routes use priority factor 3. On paper that gives a 16.5% local share against 10.8% for the plan. `experiment.py` now passes:
+  - `--weights.priority-factor 3`;
+  - a 5 min speed average (`adaptation-steps 300`);
+  - `--device.rerouting.threshold.factor 1.25`. SUMO reroutes only if oldTime / newTime > factor, so 1.25 means at least 20% faster, and 0.8 would have allowed slower routes.
+  - The probability stays 0.5. Review 10 found that rerouting at 0 scores 8%, with 14,035 vehicles never inserted, because it carries overflow.
+- **Fringe entries: fixed on main.** `build_demand.py` sets `departLane="free"`, where it was "best". Glenmore's east entry admitted only about 2,950/h against counts of 4,500–4,800, because "best" put every car in lane 0.
+- **With the demand helper:**
+  - make the 1-lane ramp check a hard stop: the 01:14 ctrl demand asks the 1-lane `40253559` for 1,800–2,000/h, against a turning count of 504–541;
+  - fill ctrl's main gates with real flow: only 68% of the counted gate flow reaches them, and 45% of trips start on local streets;
+  - compare methods on one target set: 38% and 28% are each scored on that method's own targets.
+- **To note:**
+  - About 105–144 of each run's removals are collisions, which `--no-warnings` hides.
+  - Departures dip in each hour's last 5 min, a `--write-flows number` artifact.
+  - Local OSRM or GraphHopper isn't needed: the planned routes already behave like a navigation app.
