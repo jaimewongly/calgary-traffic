@@ -731,3 +731,38 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
   - Backup: a bundle of the pre-rewrite repo, kept locally outside the repo.
   - The local main and review branches were reset to the new history. The finished `demand-uncounted` worktree and branch were removed.
   - The active demand helper's branch still has the old commits. Bring its work over as a diff, never as a merge.
+
+### Demand helper: Elbow / Sifton / Southland refit (reviews 12-17), branch `worktree-agent-a18089ef3f4ef3416`
+
+- **Network:** this branch's net = main 83f0d3f + review-14 Elbow/Southland lane and connection fixes in `build_network.py` (AERIAL_LANES / AERIAL_NUMLANES / AERIAL_CONS additions). Not yet with main's AERIAL_LENGTHS or the BLACKF5 B move.
+- **Fit on the current net (review 16 item 1):** demand built by routeSampler on this net. `duarouter --repair` changes 0 of 109,107 vehicles (0.00%).
+- **All new `build_demand.py` behaviour is opt-in.** Final flags: `--od-pool --entrance-targets --two-pass --seed 43 --counted-side-streets --no-short-starts --no-cut-through --review14-targets --od-sanity --start-cap 60 --wayout-own-edges --ramp-upper-limits`. Committed as `sim/macleod/variants/demand_r17e_fix43.rou.xml` and `timings_r17e_fix43.add.xml`.
+- **5 seeds, 2 h, scored 4-5 pm:**
+
+  | Variant | GEH<5 | GEH<10 | Stuck | Not inserted | Every seed | Seed-mean flow | Mean GEH |
+  |---|---|---|---|---|---|---|---|
+  | `r16e_base` (main demand repaired onto this net) | 40% (37-42) | 69% | 421 | 1,627 | 22/73 | 44% | 10.14 |
+  | `r16e_fix43` (review-16 flags) | 45% (42-47) | 60% | 713 | 1,130 | 28/73 | 45% | 9.85 |
+  | `r17e_fix42` (+ review-17 flags, sampler seed 42) | 45% (44-48) | 68% | 522 | 2,487 | 27/73 | 45% | 10.49 |
+  | **`r17e_fix43`** (+ review-17 flags, sampler seed 43) | **59% (56-63)** | **79%** | **212** | **661** | **40/73** | **58%** | **6.37** |
+
+  - `r17e_fix43` vs `r17e_fix42` per seed: +10, +15, +19, +10, +14. Same flags, different sampler seed: build-seed noise is as large as any fix.
+  - Not inserted for `r17e_fix43`: Elbow 1, Southland 0, Macleod & 39 Ave 4, other 656 (Heritage W entrance `-480642837` 326, ramp `1570331000` 290).
+- **Blackfoot under-delivery (plan vs count):** candidates are not missing (3,800-8,300 candidate routes through each SB site). The SB chain counts need ~800/h joining from Glenmore between BLACKF7 B (2,503) and BLACKF6 B (2,921) while 378 leave; the plan has almost no Glenmore-to-Blackfoot-SB routes. BLACKF5 B is still on `495775863` on this branch. `--expressway-caps` (trunk lane capacity on unsignalised 70+ km/h secondary pieces) did not raise the Blackfoot plan, so it stays opt-in and unused.
+
+### r18: pushier drivers (Jaime: "drivers can be kind of pushy and impatient"), Dec 23
+
+- **Change:** vType `lcAssertive` 1.5 → 2.5 and `impatience` 0 → 0.5. 5 seeds, 2 h, on main's demand and network.
+- **Result:**
+
+  | Variant | GEH<5 | GEH<10 | Stuck | Not inserted | Every seed | Seed-mean | Mean GEH |
+  |---|---|---|---|---|---|---|---|
+  | r18_base | 51% (48–52) | 72% | 202 | 2,256 | 34/73 | 37/73 | 8.46 |
+  | r18_pushy | 54% (52–58) | 73% | 163 | 2,104 | 38/73 | 39/73 | 8.06 |
+
+- **By the seed rule:** per seed +0, +5, +0, +5 and +5 (mean +3.3), so neutral on the score.
+- **Adopted anyway:**
+  - no seed got worse;
+  - stuck cars fell 19% and not-inserted fell 7%, which is the target the change was aimed at (wrong-lane and yield teleports);
+  - it matches local driver behaviour.
+- **r19 is stacked on top:** late merge (`lcStrategic` 0.3) and early-red running (`jmDriveAfterRedTime` 0.5), with `--diag`.
