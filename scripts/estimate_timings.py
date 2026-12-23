@@ -40,7 +40,8 @@ SIM = ROOT / "sim" / "macleod"
 SAT, SAT_PERMISSIVE = 1800.0, 1400.0
 LOST_PER_PHASE, MIN_GREEN, PED_EXTRA = 4.0, 7.0, 7.0
 MIN_ARROW = 6.0          # turn-only phases: no pedestrians cross on an arrow (review 6)
-SKIP_ARROW_BELOW = 60.0  # drop an arrow whose lefts are all this light and also yield elsewhere
+SKIP_ARROW_BELOW = 60.0
+SPARSE_FLOW = 100.0      # --sparse: a phase whose busiest movement is under this (cars/h) gets MIN_GREEN, no walk time  # drop an arrow whose lefts are all this light and also yield elsewhere
 DEFAULT_WAVE = "Macleod:S@40,Blackfoot:S@60"   # review 6: make coordination the default, both corridors
 
 # Phase layouts written by hand where netconvert's guess is wrong. Keyed by
@@ -330,6 +331,9 @@ def main() -> None:
                     help="design hour (16 = 4-5 pm, the scored hour; was 17 until review 4); 0 = each movement at its own busiest hour (tested: worse)")
     ap.add_argument("--min-cycle", type=float, default=C_MIN)
     ap.add_argument("--max-cycle", type=float, default=C_MAX)
+    ap.add_argument("--sparse", action="store_true",
+                    help="phases whose busiest movement is under 100 cars/h get a 7 s minimum with no walk time "
+                         "(actuated signals give them a short green; untested pending the new demand)")
     ap.add_argument("--gap", action="store_true",
                     help="rate permissive turns by gap acceptance against opposing flow (tested: worse, "
                          "27%% vs 38%% GEH<5; it moves green from Macleod through traffic to left arrows)")
@@ -436,7 +440,17 @@ def main() -> None:
             st = phases[i].state
             n_red_edges = len({move_of_link[k][0] for k, ch in enumerate(st) if ch == "r" and k in move_of_link})
             through = any(ch in "Gg" and link_dir.get(k) == "s" for k, ch in enumerate(st))
-            mins.append(MIN_ARROW if not through else MIN_GREEN + (PED_EXTRA if n_red_edges else 0))
+            busiest = max([flows.get(move_of_link[k], 0.0) for k, ch in enumerate(st)
+                           if ch in "Gg" and k in move_of_link] or [0.0])
+            if not through:
+                mins.append(MIN_ARROW)
+            elif a.sparse and busiest < SPARSE_FLOW:
+                # Actuated in real life: a side street with under ~4 cars a
+                # cycle gets a short green, and walk time only on a push-button
+                # call (71 Ave's slip-road leg, 33/h, held 14 s + yellow).
+                mins.append(MIN_GREEN)
+            else:
+                mins.append(MIN_GREEN + (PED_EXTRA if n_red_edges else 0))
         fixed = sum(p.duration for i, p in enumerate(phases) if i not in greens)
         avail = max(sum(mins), C - fixed)
         spare = avail - sum(mins)
