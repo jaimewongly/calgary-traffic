@@ -331,6 +331,26 @@ AERIAL_NUMLANES = {"200876378#1-AddedOffRampEdge": 4, "460544407#0": 3,
                    "495775864": 4, "495775864_s": 4,
                    "127619001#3": 3}   # review 15: 42 Ave WB at Macleod
 
+# Review 17: weave and merge lengths on Glenmore, painted tip to painted tip
+# (aerial reviews 9, 11 and 17). Driving length only: shapes, lanes and wiring
+# are untouched, and the neighbouring pieces give up the same metres.
+AERIAL_LENGTHS = {
+    # WB weave, Blackfoot SB ramp on -> Fairmount off: 144 m -> 222 m
+    "217651089": 222, "4814000": 666, "4483124": 206, "1525303464": 270,
+    # WB weave between the Blackfoot loops: 116 m -> 152 m
+    "202727232": 152, "217100822": 382, "45409647": 365,
+    "1570327368": 271,   # between the two weaves
+    "1570327369": 312,   # WB->SB loop
+    # EB merge of the Macleod on-ramp: 84 m -> 143 m
+    "45409788#1-AddedOnRampEdge": 143, "314490063": 201, "1269839274": 415,
+    # EB weave, Fairmount on -> Blackfoot off (review 11): 196 m -> 245 m
+    "198245754": 245, "45409785": 206, "463645026": 87, "1552206536": 232, "4813998": 89,
+    # Blackfoot SB on the bridge, loop on -> loop off (review 11): 137 m -> 161 m
+    "9608498": 161, "495775863": 400, "4472710": 263, "463617349": 69,
+    # WB exit lane to Macleod: 63 m -> 85 m
+    "48238002": 85, "45409779": 174, "1389218070": 516, "40253559": 74,
+}
+
 # Explicit lane-to-lane wiring that goes with AERIAL_LANES: (from, to,
 # [(fromLane, toLane), ...]). Replaces every connection from -> to.
 AERIAL_CONS = [
@@ -401,9 +421,16 @@ def aerial_lanes() -> None:
             tmp.unlink()
         net = sumolib.net.readNet(str(NET))
     edges, cons = [], []
+    attrs: dict[str, str] = {}
     for eid, n in AERIAL_NUMLANES.items():
         if net.hasEdge(eid) and net.getEdge(eid).getLaneNumber() != n:
-            edges.append(f'  <edge id="{eid}" numLanes="{n}"/>')
+            attrs[eid] = f'numLanes="{n}"'
+    for eid, m in AERIAL_LENGTHS.items():
+        if net.hasEdge(eid):
+            attrs[eid] = (attrs.get(eid, "") + f' length="{m:.1f}"').strip()
+        else:
+            print(f"  ! aerial length: {eid} not in the network")
+    edges += [f'  <edge id="{eid}" {at}/>' for eid, at in attrs.items()]
     for eid, spec in AERIAL_LANES.items():
         if not net.hasEdge(eid):
             print(f"  ! aerial lane fix: {eid} not in the network")

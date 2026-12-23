@@ -19,6 +19,7 @@ import argparse
 import csv
 import ctypes
 import datetime as dt
+import hashlib
 import json
 import os
 import time
@@ -140,9 +141,9 @@ def main() -> None:
     for name, opts, k in jobs:
         out = SIM / "runs" / "exp" / (name if a.seeds == 1 else f"{name}_s{k}")
         out.mkdir(parents=True, exist_ok=True)
-        q = (f'<edgeData id="q" period="900" begin="{b}" file="ed15.xml" excludeEmpty="true"/>'
-             if a.detail else "")
         diag = a.diag and k == 1   # review 14: lane data and turn counts for one seed of every run
+        q = (f'<edgeData id="q" period="900" begin="{b}" file="ed15.xml" excludeEmpty="true"/>'
+             if a.detail or diag else "")
         if diag:
             q += f'<laneData id="l15" period="900" begin="{b}" file="lanes15.xml" excludeEmpty="true"/>'
         (out / "o.add.xml").write_text(
@@ -170,17 +171,21 @@ def main() -> None:
                 del base[i:i + (2 if i + 1 < len(base) and not base[i + 1].startswith("--") else 1)]
         args = [str(BIN / "sumo"), "-n", net, "-r", routes, "-a", ",".join(adds),
                 "-b", str(b), "-e", str(e), "--seed", str(k), *base, "--statistic-output", str(out / "stats.xml"), *extra]
-        if a.fcd_sample > 0:  # a small sample of cars, position every second, gzipped
+        fcd_p = a.fcd_sample or (0.02 if diag else 0.0)   # review 17: the diag seed feeds the drive-it page
+        if diag:   # warnings on, so every car the model moved on is on record with its lane and time
+            args = [x for x in args if x != "--no-warnings"] + ["--log", str(out / "sumo.log")]
+        if fcd_p > 0:  # a small sample of cars, position every second, gzipped
             args += ["--fcd-output", str(out / "fcd.xml.gz"), "--fcd-output.geo",
                      "--fcd-output.attributes", "x,y,speed,lane",
-                     "--device.fcd.probability", str(a.fcd_sample), "--device.fcd.deterministic"]
+                     "--device.fcd.probability", str(fcd_p), "--device.fcd.deterministic"]
         if diag:   # every trip, including the ones still driving or waiting to get in at the end
             args += ["--tripinfo-output", str(out / "tripinfo.xml"), "--tripinfo-output.write-unfinished",
                      # each car's edges with the time it left each one: turn counts per hour
                      "--vehroute-output", str(out / "vehroutes.xml.gz"), "--vehroute-output.exit-times",
                      "--vehroute-output.write-unfinished"]
         # what was run, so jam_map.py / drive_trips.py can find the right network
-        (out / "run.json").write_text(json.dumps({"net": net, "routes": routes, "additional": adds,
+        net_sha = hashlib.sha256(Path(net).read_bytes()).hexdigest()[:16]
+        (out / "run.json").write_text(json.dumps({"net": net, "net_sha256": net_sha, "routes": routes, "additional": adds,
                                                   "begin": b, "end": e, "seed": k, "args": args}, indent=1),
                                       encoding="utf-8")
         while sum(1 for *_, q, _s in procs if q.poll() is None) >= a.max_parallel:
@@ -228,6 +233,17 @@ def main() -> None:
                 g_in.append(g[-1])
             sm += m; sc += c
         site_flows.setdefault(name, {})[k] = fl
+        ti = out / "tripinfo.xml"
+        if ti.exists():   # review 17: what the score hides
+            w5 = d20 = 0; wmax = 0.0
+            for _, el in ET.iterparse(ti):
+                if el.tag == "tripinfo":
+                    dd = float(el.get("departDelay", 0)); wmax = max(wmax, dd); w5 += dd > 300
+                    d20 += float(el.get("arrival", 0)) < 0 and float(el.get("duration", 0)) > 1200
+                    el.clear()
+            rt = ET.parse(out / "stats.xml").getroot()
+            print(f"{'':<14} seed {k}: waited over 5 min to get in {w5}; still driving after 20 min {d20}; "
+                  f"longest wait to get in {wmax / 60:.0f} min; moved on {rt.find('teleports').get('total')}")
         counts = counts or {}
         counts[name] = cs
         r = ET.parse(out / "stats.xml").getroot()

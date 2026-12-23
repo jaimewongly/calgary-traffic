@@ -1022,7 +1022,7 @@
  {
   "section": "BLACKF5",
   "road": "Blackfoot",
-  "edge": "495775863",
+  "edge": "453229261",
   "dir": "B",
   "adwt": 58000.0,
   "year": 2019,
@@ -1032,7 +1032,8 @@
    "16": 4225,
    "17": 4002,
    "18": 3166
-  }
+  },
+  "note": "review 17: moved from 495775863 (after the Glenmore WB ramp) to the piece before it"
  },
  {
   "section": "MACLEOD15",

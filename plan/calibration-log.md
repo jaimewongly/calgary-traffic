@@ -661,3 +661,41 @@ Review 15 is the first lane-level review, built from `--diag` on `r14_net_s1`.
   - the refit;
   - MACLEOD13A N, which needs the 363/h moved by the 4 St deletion (OSM bans that left Mon–Fri 15:30–18:00);
   - 42 Ave EB, where the Macleod SB left at 42 Ave (count 296) should be a turn target.
+
+### Review 17 (Dec 23, `review-17`, `plan/independent-review-17.md`): what was done
+
+**Applied:**
+
+- **`AERIAL_LENGTHS`:** 25 Glenmore weave and merge pieces get their painted length as a driving length (WB weave 144→222 m, loop weave 116→152, EB Macleod merge 84→143, and so on). Shapes, ids and wiring are unchanged, and the demand re-routes the same as before.
+- **BLACKF5 B** moved from `495775863`, the piece after the Glenmore WB ramp has taken its cars, to `453229261`, the piece before the ramp.
+- **`--diag`** now also writes:
+  - `ed15.xml`, always;
+  - FCD at 2%;
+  - `sumo.log` (warnings on, so moved-on cars are on record);
+  - the net hash in `run.json`;
+  - four numbers on what the score hides.
+
+**Score** (`r17_len`, 5 seeds):
+
+| Variant | GEH<5 | GEH<10 | Not inserted | Sites passing in every seed | Mean GEH |
+|---|---|---|---|---|---|
+| `r17_len` | 51% (48–52) | 72% | 2,256 | 34/73 | 8.46 |
+| `r16_nolag` | 50% | — | — | 33/73 | 8.88 |
+
+Neutral by the rule, as the review predicted; kept as the base for the refit.
+
+**What the score hides** (seed 1):
+
+| Measure | Cars |
+|---|---|
+| Never got in | 2,256 |
+| Waited over 5 min to get in | 1,015 (longest 91 min) |
+| Still driving after 20 min at 17:00 | 413 |
+| Moved on by the model | 192 |
+
+**With the demand helper:**
+- the way-out rule (`480642837`, HERITAGE5 A);
+- ramp `4814000` as an upper limit, not a target;
+- the Elbow N entrance, which feeds the plan at 21 sites.
+
+**In progress:** the honest pictures (review 17 section 4), with a visuals helper.

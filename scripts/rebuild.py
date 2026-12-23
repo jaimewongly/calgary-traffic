@@ -152,7 +152,7 @@ def main() -> None:
     if a.update_lock or not LOCK.exists():
         LOCK.write_text(json.dumps(lock, indent=1) + "\n", encoding="utf-8")
         print(f"   lock written: {LOCK.relative_to(ROOT)}")
-    if not same:
+    if not same and not a.update_lock:
         stop("outputs differ from the lock: the build is not reproducing the scored model")
     print("rebuild ok")
 
