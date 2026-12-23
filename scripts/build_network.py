@@ -115,6 +115,11 @@ def join_file() -> Path:
     return f
 
 
+# Acceleration/deceleration lanes netconvert adds where a ramp meets a road
+# whose OSM way doesn't map one (default 100 m; Glenmore's came out 74-84 m).
+RAMP_LENGTH = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--ramp-length=")), "")
+
+
 def netconvert(src: list[str], extra: list[str] | None = None) -> None:
     exe = Path(sumo.SUMO_HOME) / "bin" / "netconvert"
     w, s, e, n = CORRIDOR_BBOX
@@ -132,6 +137,7 @@ def netconvert(src: list[str], extra: list[str] | None = None) -> None:
         "--no-turnarounds.except-deadend",
         "--output.street-names", "true",
         "--verbose", "false",
+        *(["--ramps.ramp-length", RAMP_LENGTH] if RAMP_LENGTH else []),
         *(extra or []),
     ]
     subprocess.run(args, check=True)
@@ -225,6 +231,48 @@ def late_bays() -> None:
     print(f"  late left-turn bays on {len(bays)} more pieces (warnings in netconvert_pass4.log)")
 
 
+JOINT_M = 60     # two signals this close on one road are one controller
+
+
+def joint_signals(net, tls_nodes) -> dict[str, str]:
+    """Tight diamonds: two ramp-terminal signals under 60 m apart joined by a road, e.g.
+    the Glenmore ramp terminals on Centre St / Fairmount Dr (40 m apart, 21 m
+    of road between the stop lines). As separate fixed-time signals their
+    cycles drift against each other, so cars let in at one stop inside the
+    other and block it. Diamond interchanges this tight are run from one
+    controller; give both nodes one signal program (netconvert builds the
+    joint phases). Returns node id -> joint signal id."""
+    def ramp_terminal(n):
+        return any(e.getType() in ("highway.motorway_link", "highway.trunk_link")
+                   for e in n.getIncoming() + n.getOutgoing())
+    ctl: dict[str, set] = {}        # signal id -> the nodes it controls
+    for t in sumolib.net.readNet(str(NET), withPrograms=True).getTrafficLights():
+        ctl[t.getID()] = {c[0].getEdge().getToNode().getID() for c in t.getConnections()}
+    single = {next(iter(v)) for v in ctl.values() if len(v) == 1}
+    tls_nodes = [n for n in tls_nodes if ramp_terminal(n) and n.getID() in single]
+    ids = {n.getID() for n in tls_nodes}
+    out: dict[str, str] = {}
+    for a in tls_nodes:
+        if a.getID() in out:
+            continue
+        # follow the road out of a, through unsignalised nodes, up to JOINT_M
+        stack, seen = [(a, 0.0)], {a.getID()}
+        while stack:
+            n, d = stack.pop()
+            for e in n.getOutgoing():
+                m, dd = e.getToNode(), d + e.getLength()
+                if dd > JOINT_M or m.getID() in seen:
+                    continue
+                seen.add(m.getID())
+                if m.getID() in ids:
+                    if m.getID() not in out and math.dist(a.getCoord(), m.getCoord()) < JOINT_M:
+                        tl = f"diamond_{a.getID()}"
+                        out[a.getID()] = out[m.getID()] = tl
+                    continue
+                stack.append((m, dd))
+    return out
+
+
 def right_on_red() -> None:
     """Pass 3. Alberta allows a right turn on red after a full stop; SUMO's
     default signal doesn't, so every right-turner (off-ramps, side streets)
@@ -238,12 +286,16 @@ def right_on_red() -> None:
     MAJOR_T = ("highway.motorway", "highway.trunk", "highway.primary", "highway.secondary", "highway.tertiary")
     clear_off = [n for n in net.getNodes() if n.getType() not in ("traffic_light", "dead_end")
                  and any(e.getType().startswith(MAJOR_T) for e in n.getIncoming())]
+    joint = joint_signals(net, tls_nodes) if "--joint-diamonds" in sys.argv else {}   # opt-in: no gain in A/B (log, interchange round)
     nod = OUT / "right_on_red.nod.xml"
     nod.write_text("<nodes>\n" + "".join(
-        f'  <node id="{n.getID()}" x="{n.getCoord()[0]:.2f}" y="{n.getCoord()[1]:.2f}" type="traffic_light_right_on_red"/>\n'
+        f'  <node id="{n.getID()}" x="{n.getCoord()[0]:.2f}" y="{n.getCoord()[1]:.2f}" type="traffic_light_right_on_red"'
+        + (f' tl="{joint[n.getID()]}"' if n.getID() in joint else "") + '/>\n'
         for n in tls_nodes) + "".join(
         f'  <node id="{n.getID()}" x="{n.getCoord()[0]:.2f}" y="{n.getCoord()[1]:.2f}" type="{n.getType()}" keepClear="false"/>\n'
         for n in clear_off) + "</nodes>\n", encoding="utf-8")
+    if joint:
+        print(f"  {len(joint) // 2} pair(s) of ramp-terminal signals under {JOINT_M:.0f} m apart run as one controller (tight diamond)")
     print(f"  keep-clear off at {len(clear_off)} unsignalised junctions on main roads (queues may block driveways)")
     tmp = NET.with_suffix(".pass2.xml")
     NET.replace(tmp)

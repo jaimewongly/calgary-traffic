@@ -296,7 +296,28 @@ def main() -> None:
             if c and c[0].getDirection() in ("r", "R") and "right_on_red" in lin.getEdge().getToNode().getType():
                 ror.add(idx)
 
+        # Joint diamond programs (build_network.joint_signals): netconvert holds
+        # a left turn at red while the through movement from the same lane has
+        # green, so one waiting left-turner stops the lane for the whole phase
+        # and the 21 m between the ramp terminals fills. Let such a turn go
+        # permissively ('g', yield to oncoming) instead.
+        lane_links = defaultdict(list)
+        for lin, lout, idx in conns:
+            lane_links[lin.getID()].append(idx)
+
+        def permissive(state: str) -> str:
+            if not tls.getID().startswith("diamond_"):
+                return state
+            st = list(state)
+            for idxs in lane_links.values():
+                if any(state[j] in "Gg" for j in idxs):
+                    for j in idxs:
+                        if st[j] == "r":
+                            st[j] = "g"
+            return "".join(st)
+
         def with_ror(state: str) -> str:
+            state = permissive(state)
             return "".join("s" if (i in ror and ch == "r") else ch for i, ch in enumerate(state))
 
         out.append(f'  <tlLogic id="{tls.getID()}" type="static" programID="estimated" offset="@{tls.getID()}@">')

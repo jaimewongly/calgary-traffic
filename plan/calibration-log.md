@@ -139,3 +139,25 @@ All checked on the rebuilt network with sumolib.
 - **Not done:** `--ramps.guess` on arterials and the short acceleration lanes (F8, passed to the interchange helper); the `fixes()` candidate test (F8).
 - Two signals have pre-existing "incompatible program" warnings (right-on-red `s` against a protected left). These were there before this change.
 - **The old demand does not load on this network**, because inner edges at the joined junctions are gone. All 73 count-site edges still exist. The demand helper rebuilds on 82dce05.
+
+### Interchange geometry (Dec 23, branch `interchange-geometry`)
+
+**Diagnosis (TraCI probe, 4:15–4:30 pm).** Glenmore WB loses its cars in a chain that starts at the Centre St / Fairmount ramp terminals, not in the weave itself:
+- The two terminals are a tight diamond: City signals 42 m apart, 21 m of road (two 10–11 m edges) between the stop lines.
+- At the EB terminal, Fairmount SB lane 1 is shared through + left onto the EB on-ramp. That ramp merges into a second short weave on Glenmore EB (`198245754`, 196 m), backs up, and the left-turner stops lane 1.
+- The 21 m between the terminals fills; Centre St SB cars stop inside the WB terminal (984 car-s stopped on `:27478569_4_1` in 15 min); the WB ramp's left lane loses its green "yielding" to them.
+- The WB off-ramp then passes only 200–350 cars/h, its queue reaches the diverge, lane 0 of the 144 m weave stops and the weave lane changes fail (`217651089` lane 1: 667 s blocked by lane changes).
+
+**Blackfoot.** 58 Ave was a deadlocked grid of give-way nodes (about 40 cars/h through) and NB at 46 Ave had one through lane (an untagged OSM way). Both were fixed on main in 82dce05 (forced joins, untagged lanes), so my own fixes for them are dropped. Before that merge, on the old network, my versions scored 23% (21–24) / 48%, against my baseline of 23% (20–26) / 49%. Blackfoot NB at 46 Ave went from 465–731 to 933–1,054 cars/h.
+
+| Variant (2 h, 3 seeds, 4–5 pm) | GEH<5 | GEH<10 | Glenmore WB `217651089` | Verdict |
+|---|---|---|---|---|
+| Old network: baseline | 23% (20–26) | 49% | 2,211–2,501 | |
+| Old network: tight diamond on one controller (netconvert's joint phases) | 20% (17–21) | 34% | — | Worse: lefts held at red in a shared lane |
+| Same, shared-lane turns permissive (`g`) | 24% (23–26), 2 seeds | 39% | 897–1,253 | Worse |
+| Main 9bf0932 network, demand repaired with `duarouter --repair`: baseline | **26% (25–29)** | **45%** | 4,138–4,168 | |
+| Same + joint diamond | 24% (21–27) | 45% | 4,178–4,313 | No gain |
+
+- Kept as opt-in: `build_network.py --joint-diamonds`, and `--ramp-length=N` for netconvert's guessed acceleration lanes.
+- `--ramp-length=250` cuts the guessed ramp lanes from 25 to 9, and four count-site edges (`*-AddedOnRampEdge` / `*-AddedOffRampEdge` on Blackfoot) disappear. It needs `count_sites.json` rebuilt before it can be scored, so it is not tested.
+- **Still open:** the EB on-ramp from Fairmount and its 196 m weave are what gate the WB off-ramp. Next: a probe of the EB merge on the new demand, and checking the ramp lane counts (`4483124` and `4813998` have no OSM `lanes` tag, so they are 1 lane) against imagery.
