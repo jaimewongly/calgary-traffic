@@ -629,7 +629,11 @@ ES_LEVELS = {("ELBOW3", "B"): ("north_straight", "north_right"),
 R1570331000 = ("1271429957", "GLENMORE TR SW & 5 ST SW (SOUTH INT)", "west", "GLENMORE7", "A")
 REVIEW18_TURNS: dict = {}  # turn targets added by review 18 (no capacity guess on them)
 TARGET_5ST = False         # --target-5st
-THIN_FLOOR = 0.15          # --thin-floor: a capacity limit trims a road's routes, never bans them
+# --thin-floor: least share of its routes a thinned road keeps (review 18 asked for
+# 0.15). Off by default: tested on main's net (Dec 23, 1 seed, 1 h) the floor left
+# 87 roads over capacity in the plan instead of 30, and GEH<5 fell 41% -> 23% with
+# 3,260 cars never in. routeSampler reuses the 15% it keeps, so a floor is no limit.
+THIN_FLOOR = 0.0
 STREET_CAPS = True         # --no-street-count-caps: no cap below the street's own count
 
 
@@ -1214,7 +1218,8 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
         if not review14:
             raise SystemExit("STOP: --review18 builds on --review14-targets")
         ramps18 = review18_sites(net, sites, ramp_4814000)
-    print(f"  capacity thinning: a road or turn keeps at least {THIN_FLOOR:.0%} of its routes (--thin-floor)"
+    print((f"  capacity thinning: a road or turn keeps at least {THIN_FLOOR:.0%} of its routes (--thin-floor)"
+           if THIN_FLOOR else "  capacity thinning: no floor (--thin-floor sets one)")
           + ("; no cap below the street's own count, whole street (--no-street-count-caps to turn off)" if STREET_CAPS else ""))
     targets = write_targets(sites)
     ent: list = []
@@ -1631,7 +1636,8 @@ if __name__ == "__main__":
     ap.add_argument("--ramp-4814000", type=float, default=800.0,
                     help="with --review18: 4-5 pm target on ramp 4814000 (Blackfoot SB to Glenmore WB); 2015 share gives 800")
     ap.add_argument("--thin-floor", type=float, default=THIN_FLOOR,
-                    help="least share of its routes a thinned road or turn keeps (default 0.15; 0 = the old compounding)")
+                    help="least share of its routes a thinned road or turn keeps (default 0: the old compounding; "
+                         "review 18 suggested 0.15, which left the plan over capacity on 87 roads)")
     ap.add_argument("--no-street-count-caps", action="store_true",
                     help="allow capacity caps below the street's own count (the old rule)")
     ap.add_argument("--no-thin", action="store_true", help="one routeSampler pass, no capacity thinning")
