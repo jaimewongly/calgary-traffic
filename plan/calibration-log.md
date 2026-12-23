@@ -457,3 +457,22 @@ Turn GEH<5 is 45% for ctrl8 and 41% for odtp8, over 1,010 CalTRACS movements. Ne
   - Main's `count_sites.json` (73 sites) and `--sites-only`, which now writes 75 sites with splits at 10, need reconciling with the audited 73 file before scoring switches to the audited targets.
   - Entrance fill: only 7 of 12 entrances are within 10%.
   - Straight share at signals is 36%.
+
+### Honest score with turn bans (Dec 23, `odtp8_main`, main net 75c3a22+, 3 seeds, scored 4–5 pm)
+
+- **The n8 runs were on a network without turn bans.** The OSM file is gitignored, and the helper's worktree copy had 0 relations.
+  - The build now calls `ensure_restrictions()` and adds them if they're missing (45400ab).
+  - For this run, odtp8 was re-routed onto main's network (`duarouter --repair`, priority factor 3, `variants/demand_odtp_main.rou.xml`), with its own timings (`variants/timings_odtp_main.add.xml`).
+- **Results:**
+
+  | Targets | GEH<5 (by seed) | GEH<10 |
+  |---|---|---|
+  | Audited | **33%** (33 / 36 / 32) | 59% |
+  | Main's | 25% (27 / 23 / 23) | 44% |
+
+  - Stuck 406, not inserted 3,069, so the gridlock gate still fails on not inserted.
+  - The banned turns were worth about 4 GEH points that the real roads don't allow.
+- **Jaime's jam map and drive-it page** come from seed 2: `runs/exp/odtp8_main_s2/jam_map.png`/`.gif` and `runs/trips_odtp8_main_s2.html`, also in her notes folder.
+  - Side streets are now mostly free, with only a few short cut-through pieces.
+  - The jams are on Macleod (58 Ave to Glenmore, and south of Heritage), 42 Ave and Blackfoot at Glenmore.
+  - `jam_map.py --sites FILE` chooses the target set for the dots.

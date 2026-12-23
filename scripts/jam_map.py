@@ -99,8 +99,11 @@ def merge(blocks: list[dict]) -> dict:
     return out
 
 
+SITES_FILE = SIM / "count_sites.json"
+
+
 def geh_by_site(run: Path, hour: int, ed15: list) -> list[tuple[dict, float]]:
-    sites = json.loads((SIM / "count_sites.json").read_text(encoding="utf-8"))
+    sites = json.loads(Path(SITES_FILE).read_text(encoding="utf-8"))
     b, e = hour * 3600, (hour + 1) * 3600
     hourly = None
     if (run / "ed.xml").exists():
@@ -251,8 +254,12 @@ def main() -> None:
     ap.add_argument("--begin", type=float, default=54000)
     ap.add_argument("--end", type=float, default=61200)
     ap.add_argument("--geh-hour", type=int, default=16)
+    ap.add_argument("--sites", default=None, help="count-site file for the GEH dots (default sim/macleod/count_sites.json)")
     ap.add_argument("--out-prefix", type=Path, help="default: <run>/jam_map")
     a = ap.parse_args()
+    if a.sites:
+        global SITES_FILE
+        SITES_FILE = Path(a.sites)
     run = a.run
     ed15p = run / "ed15.xml"
     if not ed15p.exists():
