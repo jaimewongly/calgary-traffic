@@ -697,6 +697,8 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     print(f"  Macleod with measured direction split: {sum('measured' in s['source'] for s in sites)}; "
           f"others 50/50: {sum('assumed' in s['source'] for s in sites)}")
     targets = write_targets(sites)
+    ent: list = []
+    ramp_caps: list = []    # (edge, pseudo-site) for one-lane ramps the sampler overloads
     prefix, fringe_src, fringe_dst = write_weights(net)
     if entrance_targets:
         # Boundary flows first: each main entrance must carry the count of the
@@ -892,6 +894,21 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
                     continue
                 e = net.getEdge(e_id)
                 worst_e[e_id] = max(worst_e.get(e_id, 0.0), n / (e.getLaneNumber() * lane_cap(e)))
+        # One-lane ramps (review 10): thinning alone does not converge, so a ramp
+        # found over 1,450/h becomes a 1,400/h count target; routeSampler then
+        # stops adding routes through it. Ramps cut by the crop are trip ends
+        # with counted collectors near 1,900/h, so they are left alone.
+        if thin:
+            have = {e for e, _ in ramp_caps}
+            for e_id, n in ((e, worst_e[e] * net.getEdge(e).getLaneNumber() * lane_cap(net.getEdge(e))) for e in worst_e):
+                ex = net.getEdge(e_id)
+                if ("_link" in ex.getType() and ex.getLaneNumber() == 1 and n > 1450 and e_id not in have
+                        and ex.getOutgoing()):
+                    ramp_caps.append((e_id, {"hourly": {h: 1400 for h in range(BEGIN_H, END_H)}}))
+                    new += 1
+            if len(ramp_caps) > len(have):
+                targets = write_targets(sites, list(ent) + ramp_caps)
+                print(f"  {len(ramp_caps)} one-lane ramps capped at 1,400/h as targets")
         for e_id, ratio in worst_e.items():
             if ratio > 1.0:
                 keep_e[e_id] = keep_e.get(e_id, 1.0) * 0.9 / ratio
@@ -935,10 +952,11 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     out.write_text(txt, encoding="utf-8")
     gates = demand_gates(out, net, sites, fringe_src, fringe_dst, cand_routes)
     (SIM / "demand_gates.json").write_text(json.dumps(gates, indent=1), encoding="utf-8")
-    if gates["ramps_over_1500"] and not ALLOW_RAMP_OVERLOAD:
+    stop = {e: n for e, n in gates["ramps_over_1500"].items() if net.getEdge(e).getOutgoing()}
+    if stop and not ALLOW_RAMP_OVERLOAD:
         # A one-lane ramp cannot carry this (review 10): stop rather than
         # hand the simulation a demand that jams the ramp by construction.
-        raise SystemExit(f"STOP: one-lane ramps over 1,500/h: {gates['ramps_over_1500']} "
+        raise SystemExit(f"STOP: one-lane ramps over 1,500/h: {stop} "
                          "(use --allow-ramp-overload to write it anyway)")
     if out_name != out.name:
         (SIM / out_name).write_text(txt, encoding="utf-8")
