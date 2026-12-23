@@ -510,3 +510,12 @@ Each item was checked on the current network; all of them held. After the rebuil
 **Also found:**
 - `sim/macleod/demand.rou.xml` on main is the pre-review-3 demand, and it no longer loads.
 - Main's default demand needs to be rebuilt with the merged method (ctrl8 or odtp8) on this network.
+
+**Score after review 11** (`r11_odtp`: odtp8 re-routed onto this network, timings estimated from it, 3 seeds, scored 4–5 pm):
+
+| Targets | GEH<5 | GEH<10 | Before review 11 (`odtp8_main`) |
+|---|---|---|---|
+| Audited | **36%** (34–37) | **64%** | 33% / 59% |
+| Main's | 26% | 49% | 25% / 44% |
+
+Stuck fell from 406 to 386, and not inserted from 3,069 to 2,707. The gridlock gate still fails on not inserted. Main's `demand.rou.xml`, which is gitignored, is now this demand, and the committed timings are estimated from it.
