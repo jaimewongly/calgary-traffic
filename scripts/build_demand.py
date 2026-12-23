@@ -628,6 +628,7 @@ ES_LEVELS = {("ELBOW3", "B"): ("north_straight", "north_right"),
 # the counted west approach there (2024) as a target.
 R1570331000 = ("1271429957", "GLENMORE TR SW & 5 ST SW (SOUTH INT)", "west", "GLENMORE7", "A")
 REVIEW18_TURNS: dict = {}  # turn targets added by review 18 (no capacity guess on them)
+TARGET_5ST = False         # --target-5st
 THIN_FLOOR = 0.15          # --thin-floor: a capacity limit trims a road's routes, never bans them
 STREET_CAPS = True         # --no-street-count-caps: no cap below the street's own count
 
@@ -689,7 +690,11 @@ def review18_sites(net, sites: list[dict], ramp_4814000: float) -> list:
     b4["hourly"] = {h: round(v * nb / (sb + nb)) for h, v in two.items()}
     print(f"  review 18: ELBOW4 split {sb / (sb + nb):.0%}/{nb / (sb + nb):.0%} (turning count {sb} SB, {nb} NB): "
           f"A {a4['hourly'][16]}, B {b4['hourly'][16]}")
-    # Ramp 1570331000: its approach to the 5 St SW signal.
+    # Ramp 1570331000: its approach to the 5 St SW signal (--target-5st only).
+    if not TARGET_5ST:
+        print("  review 18: ramp 1570331000 left without a target (--target-5st gives its 5 St SW approach the "
+              "count; first r20 test jammed there on signals sized for main's 1,010/h)")
+        return ramps
     e_id, name, leg, sec, d = R1570331000
     loc = locs[_norm(name)]
     def tot(c):
@@ -1620,6 +1625,9 @@ if __name__ == "__main__":
                     help="review 18: Glenmore & Blackfoot ramp targets, 71 Ave SE left, Elbow & Sifton from the Sep 2026 "
                          "turning count, GLENMORE10 B without ramp 9608497, a target for ramp 1570331000's approach, "
                          "fit on the audited site edges (needs --review14-targets)")
+    ap.add_argument("--target-5st", action="store_true",
+                    help="with --review18: 1271429957 (ramp 1570331000's approach to 5 St SW) gets the counted "
+                         "west approach there (1,939/h, 2024) as a target")
     ap.add_argument("--ramp-4814000", type=float, default=800.0,
                     help="with --review18: 4-5 pm target on ramp 4814000 (Blackfoot SB to Glenmore WB); 2015 share gives 800")
     ap.add_argument("--thin-floor", type=float, default=THIN_FLOOR,
@@ -1639,6 +1647,7 @@ if __name__ == "__main__":
     if a_.expressway_caps:
         EXPRESSWAY_CAPS = True
     THIN_FLOOR = a_.thin_floor
+    TARGET_5ST = a_.target_5st
     if a_.no_street_count_caps:
         STREET_CAPS = False
     if a_.ramp_upper_limits:
