@@ -54,3 +54,6 @@ New tool, `scripts/experiment.py`: runs variants side by side on the *same* dema
 |---|---|---|---|---|---|---|
 | 15 | Baseline: Webster timing / LP timing | 16% / **20%** | 34% / **43%** | 2,906 / 2,609 | 9,397 / 8,234 | LP holds up over 2 h. |
 | 16 | **Green wave on Macleod southbound**: 17 signals on one 150 s cycle, offsets so each southbound through green starts when the platoon from upstream arrives (checked in SUMO: offsets line up to the second). 50 / 40 km/h platoon. | 20 / **22%** | 45 / 45% | 2,644 / 2,545 | 8,130 / 8,157 | 40 km/h kept. |
+| 17 | **Keep-clear off** at 818 unsignalised main-road junctions. Macleod SB north of 42 Ave: the queue stopped short of each of ~10 driveways in 150 m, so when 42 Ave went green the front car often wasn't at the line (lane 0: 14 s of green with a car at the line in 10 min). Real queues do block driveways. | **23%** (20–26) | **49%** | 2,419 | 8,266 | Kept. |
+
+**Parallel helpers started (Dec 22, ~9 pm)**, each on its own branch (briefs in the hub notes folder, `traffic-sim-side-briefs.md`): `interchange-geometry` (Glenmore/Blackfoot), `demand-uncounted` (uncounted turns and ramps, City turning counts), `holdout-validation` (travel-time checks we don't fit to). Their winners get merged here.
