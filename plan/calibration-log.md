@@ -173,3 +173,18 @@ All checked on the rebuilt network with sumolib.
   - actuated control off the corridors only;
   - the 5-lane stop-line piece at Blackfoot & 71 Ave and the three heavy rights onto Blackfoot SB (aerial).
 - After this, 16 signals show Y ≥ 0.95 on the **old** demand, because shared lanes are now counted. Re-read this on the new demand.
+
+### Macleod southbound, signal by signal (Dec 23, branch `macleod-sb`)
+
+Walked the 17 southbound Macleod signals (structure, phase plans, on-paper flow per approach, `watch_signal.py` at 90 Ave and 71 Ave).
+
+| Mechanism | Where | Status |
+|---|---|---|
+| Pinch rule counted a left-only lane as road width, widened the piece past the stop line and wired the left lane straight on: OSM-tagged `left\|through\|through\|through` became `s\|s\|s\|ls` | 42 Ave (51.0162), Glenmore ramps (50.9944), Heritage (50.9797), 99 Ave (50.9611); 45 cases network-wide | Found independently; fixed on main in 82dce05 (same rule) before this branch could merge |
+| Left-bay rule skipped `L` (a left at an angle), so the approach kept a shared through/left lane | 75 Ave (50.9861), the MACLEOD15 site (3,042/h) | **Fixed here**: `left_bays()` lower-cases the direction. Adds one piece (`460544438#3`, 3 → 4 lanes); nothing else changes |
+| Low-volume legs held a 14 s minimum + yellow each cycle | 71 Ave slip leg (33/h, own phase), 39 Ave (0/h phase), 46/86/94/99 Ave side streets | Arrows handled on main (review 6). Side-street phases: **opt-in `--sparse`** here (busiest movement < 100/h → 7 s, no walk). Gives SB through +3–7 s at 39, 46, 86, 99 Ave |
+| 90 Ave: through lanes empty most of their green (180 of ~415 s); left lane lost 81 s to a left-turner stuck in the junction | 50.9724 | Starved from upstream, not the limit |
+| 71 Ave: SB through 804/h; lanes lose green "waiting to change lane" on a 5 m approach into a 5-leg cluster | 50.9898 | Main's hand phases changed this since; re-watch on the new demand |
+| On-paper SB through exceeds green capacity | Glenmore ramps (2,324/h at 50 s), 71 Ave (2,831/h at 60 s) | Interchange helper / hand phases |
+
+A/B on the 3289b3d demand (old network, 3 seeds, 2 h, 4–5 pm): main 25% (21–27) GEH<5, 37% (34–40) GEH<10; the straight-lane pinch rule applied to every road 19% (18–21), 37% (36–38). It cost Blackfoot and 42 Ave their widened pieces. Main's 82dce05 version is scoped differently. Earlier runs on the pre-fix demand were void (demand file overwritten mid-run). **The `L` bay and `--sparse` are not scored yet:** the old demand doesn't load on 82dce05, and the log says no scoring on it. A/B both when the new demand lands.

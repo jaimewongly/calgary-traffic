@@ -505,7 +505,9 @@ def left_bays(net, widen: dict[str, int]) -> tuple[dict[str, int], str]:
         if "traffic" not in e.getToNode().getType() or e.getID() in widen:
             continue
         n = e.getLaneNumber()
-        dirs = {c.getDirection() for c in e.getLanes()[n - 1].getOutgoing()}
+        # lower(): netconvert marks a left at an angle "L" (Macleod SB at 75 Ave
+        # had a shared through/left lane and no bay because of it)
+        dirs = {c.getDirection().lower() for c in e.getLanes()[n - 1].getOutgoing()}
         if not ({"l", "s"} <= dirs):
             continue
         chain, total, x = [e], e.getLength(), e
