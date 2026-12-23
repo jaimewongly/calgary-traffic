@@ -115,6 +115,8 @@ def main() -> None:
     ap.add_argument("--seeds", type=int, default=1, help="run each variant this many times (SUMO --seed 1..N) and average")
     ap.add_argument("--routes", default=str(SIM / "demand.rou.xml"))
     ap.add_argument("--note", default="", help="free text for the results table")
+    ap.add_argument("--sites", default=str(SIM / "count_sites.json"),
+                    help="count-site file to score against (default: the audited 73 in count_sites.json)")
     ap.add_argument("--detail", action="store_true",
                     help="also write 15-minute edge data (ed15.xml), used by validate.py and jam_map.py")
     ap.add_argument("--fcd-sample", type=float, default=0.0, metavar="P",
@@ -176,7 +178,13 @@ def main() -> None:
         p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
         mark_slot(slot, p.pid)
         procs.append(((name, k), out, p, slot))
-    sites = json.loads((SIM / "count_sites.json").read_text(encoding="utf-8"))
+    sites = json.loads(Path(a.sites).read_text(encoding="utf-8"))
+    # Entrance sites (review 12): the site edge is where cars enter the map, so
+    # its count mostly measures the demand file, not the simulation.
+    import sumolib
+    _net = sumolib.net.readNet(str(SIM / "macleod.net.xml"))
+    entrance = {s_["edge"] for s_ in sites if _net.hasEdge(s_["edge"]) and not _net.getEdge(s_["edge"]).getIncoming()}
+    failed: dict[str, int] = {}
     print(f"{'variant':<14} {'GEH<5':>6} {'GEH<10':>7} {'sim/count':>9} {'trips':>7} {'stuck':>6} {'not in':>7}")
     res: dict[str, list] = {}
     for (name, k), out, p, slot in procs:
@@ -187,6 +195,7 @@ def main() -> None:
             pass
         if p.returncode:
             print(f"{name:<14} FAILED: {err.strip().splitlines()[-1] if err.strip() else p.returncode}")
+            failed[name] = failed.get(name, 0) + 1
             continue
         txt = (out / "ed.xml").read_text(encoding="utf-8")
         d = {}
@@ -194,21 +203,29 @@ def main() -> None:
             if int(float(blk.group(1)) // 3600) == last_h:
                 d = {m.group(1): dict(re.findall(r'(\w+)="([^"]*)"', m.group(2)))
                      for m in re.finditer(r'<edge id="([^"]+)"([^>]*)/>', blk.group(2))}
-        g, sm, sc = [], 0.0, 0.0
+        g, g_in, sm, sc = [], [], 0.0, 0.0
         for s in sites:
             c = s["hourly"][str(last_h)] * scale_of.get(name, 1.0)
             x = d.get(s["edge"], {})
             m = float(x.get("entered", 0)) + float(x.get("departed", 0))
             g.append(math.sqrt(2 * (m - c) ** 2 / (m + c)) if m + c else 0)
+            if s["edge"] not in entrance:
+                g_in.append(g[-1])
             sm += m; sc += c
         r = ET.parse(out / "stats.xml").getroot()
         res.setdefault(name, []).append((100 * sum(x < 5 for x in g) / len(g), 100 * sum(x < 10 for x in g) / len(g),
                                          sm / sc, int(r.find('vehicleTripStatistics').get('count')),
-                                         int(r.find('teleports').get('total')), int(r.find('vehicles').get('waiting'))))
+                                         int(r.find('teleports').get('total')), int(r.find('vehicles').get('waiting')),
+                                         100 * sum(x < 5 for x in g_in) / max(1, len(g_in))))
+    for name in failed:
+        if name not in res:
+            print(f"{name:<14} all {failed[name]} seed(s) FAILED")
     for name, rows in res.items():
         m = [sum(c) / len(rows) for c in zip(*rows)]
         spread = f"  (GEH<5 range {min(x[0] for x in rows):.0f}-{max(x[0] for x in rows):.0f}%)" if len(rows) > 1 else ""
-        print(f"{name:<14} {m[0]:5.0f}% {m[1]:6.0f}% {m[2]:9.2f} {m[3]:7.0f} {m[4]:6.0f} {m[5]:7.0f}{spread}")
+        print(f"{name:<14} {m[0]:5.0f}% {m[1]:6.0f}% {m[2]:9.2f} {m[3]:7.0f} {m[4]:6.0f} {m[5]:7.0f}{spread}"
+              f"  [without {len(entrance)} entrance sites: {m[6]:.0f}%]"
+              + (f"  ** {failed[name]} seed(s) FAILED and are not in the average **" if failed.get(name) else ""))
         table = SIM / "runs" / "results.csv"
         new = not table.exists()
         with table.open("a", newline="", encoding="utf-8") as fh:
@@ -219,7 +236,8 @@ def main() -> None:
             opts = next((v.partition("=")[2] for v in a.variants if v.partition("=")[0] == name), "")
             w.writerow([dt.datetime.now().isoformat(timespec="minutes"), name, len(rows), a.hours, f"{last_h}:00",
                         f"{m[0]:.1f}", f"{min(x[0] for x in rows):.1f}", f"{max(x[0] for x in rows):.1f}",
-                        f"{m[1]:.1f}", f"{m[2]:.3f}", round(m[3]), round(m[4]), round(m[5]), opts, a.note])
+                        f"{m[1]:.1f}", f"{m[2]:.3f}", round(m[3]), round(m[4]), round(m[5]), opts,
+                        (a.note + f" | sites={Path(a.sites).name} geh5_no_entrance={m[6]:.1f} failed={failed.get(name, 0)}").strip(" |")])
 
 
 if __name__ == "__main__":

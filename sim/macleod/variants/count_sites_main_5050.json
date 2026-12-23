@@ -1,0 +1,1097 @@
+[
+ {
+  "section": "58AVS2B",
+  "road": "58 Avenue",
+  "edge": "201498655#0",
+  "dir": "A",
+  "adwt": 24000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.1% (count audit)",
+  "hourly": {
+   "15": 879,
+   "16": 972,
+   "17": 921,
+   "18": 728
+  }
+ },
+ {
+  "section": "58AVS2B",
+  "road": "58 Avenue",
+  "edge": "-201498655#0",
+  "dir": "B",
+  "adwt": 24000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.1% (count audit)",
+  "hourly": {
+   "15": 879,
+   "16": 972,
+   "17": 921,
+   "18": 728
+  }
+ },
+ {
+  "section": "ELBOW5",
+  "road": "Elbow",
+  "edge": "1475145921#0",
+  "dir": "A",
+  "adwt": 30000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.1% (count audit)",
+  "hourly": {
+   "15": 1234,
+   "16": 1365,
+   "17": 1293,
+   "18": 1023
+  }
+ },
+ {
+  "section": "ELBOW5",
+  "road": "Elbow",
+  "edge": "-1475145921#1",
+  "dir": "B",
+  "adwt": 30000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.1% (count audit)",
+  "hourly": {
+   "15": 1234,
+   "16": 1365,
+   "17": 1293,
+   "18": 1023
+  }
+ },
+ {
+  "section": "MACLEOD12",
+  "road": "Macleod",
+  "edge": "464665351#0",
+  "dir": "N",
+  "adwt": 58000.0,
+  "year": 2019,
+  "source": "measured N/S profile (Macleod Tr S North of 53 Av, 2019)",
+  "hourly": {
+   "15": 1743,
+   "16": 1926,
+   "17": 1866,
+   "18": 1599
+  }
+ },
+ {
+  "section": "MACLEOD12",
+  "road": "Macleod",
+  "edge": "464665346#1",
+  "dir": "S",
+  "adwt": 58000.0,
+  "year": 2019,
+  "source": "measured N/S profile (Macleod Tr S North of 53 Av, 2019)",
+  "hourly": {
+   "15": 2401,
+   "16": 2786,
+   "17": 2545,
+   "18": 1791
+  }
+ },
+ {
+  "section": "ELBOW6",
+  "road": "Elbow",
+  "edge": "200345622#6",
+  "dir": "A",
+  "adwt": 26000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.1% (count audit)",
+  "hourly": {
+   "15": 1070,
+   "16": 1183,
+   "17": 1121,
+   "18": 886
+  }
+ },
+ {
+  "section": "ELBOW6",
+  "road": "Elbow",
+  "edge": "-200345622#6",
+  "dir": "B",
+  "adwt": 26000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.1% (count audit)",
+  "hourly": {
+   "15": 1070,
+   "16": 1183,
+   "17": 1121,
+   "18": 886
+  }
+ },
+ {
+  "section": "42AVS2",
+  "road": "42 Avenue",
+  "edge": "198384136#3",
+  "dir": "A",
+  "adwt": 25000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.8% (count audit)",
+  "hourly": {
+   "15": 994,
+   "16": 1100,
+   "17": 1042,
+   "18": 824
+  }
+ },
+ {
+  "section": "42AVS2",
+  "road": "42 Avenue",
+  "edge": "-198384136#3",
+  "dir": "B",
+  "adwt": 25000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.8% (count audit)",
+  "hourly": {
+   "15": 994,
+   "16": 1100,
+   "17": 1042,
+   "18": 824
+  }
+ },
+ {
+  "section": "SOUTHL8",
+  "road": "Southland",
+  "edge": "1271380624#0",
+  "dir": "A",
+  "adwt": 31000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.1% (count audit)",
+  "hourly": {
+   "15": 1135,
+   "16": 1256,
+   "17": 1189,
+   "18": 941
+  }
+ },
+ {
+  "section": "SOUTHL8",
+  "road": "Southland",
+  "edge": "1551216239#0",
+  "dir": "B",
+  "adwt": 31000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.1% (count audit)",
+  "hourly": {
+   "15": 1135,
+   "16": 1256,
+   "17": 1189,
+   "18": 941
+  }
+ },
+ {
+  "section": "MACLEOD17",
+  "road": "Macleod",
+  "edge": "463423027#2",
+  "dir": "N",
+  "adwt": 54000.0,
+  "year": 2019,
+  "source": "measured N/S profile (Macleod Tr S North of Heritage Dr, 2019)",
+  "hourly": {
+   "15": 1499,
+   "16": 1495,
+   "17": 1531,
+   "18": 1446
+  }
+ },
+ {
+  "section": "MACLEOD17",
+  "road": "Macleod",
+  "edge": "459819178",
+  "dir": "S",
+  "adwt": 54000.0,
+  "year": 2019,
+  "source": "measured N/S profile (Macleod Tr S North of Heritage Dr, 2019)",
+  "hourly": {
+   "15": 2391,
+   "16": 2686,
+   "17": 2480,
+   "18": 1826
+  }
+ },
+ {
+  "section": "HERITAGE3",
+  "road": "Heritage",
+  "edge": "52559068#0",
+  "dir": "A",
+  "adwt": 21000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.7% (count audit)",
+  "hourly": {
+   "15": 921,
+   "16": 1018,
+   "17": 965,
+   "18": 763
+  }
+ },
+ {
+  "section": "HERITAGE3",
+  "road": "Heritage",
+  "edge": "-52559068#0",
+  "dir": "B",
+  "adwt": 21000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.7% (count audit)",
+  "hourly": {
+   "15": 921,
+   "16": 1018,
+   "17": 965,
+   "18": 763
+  }
+ },
+ {
+  "section": "ELBOW3",
+  "road": "Elbow",
+  "edge": "477845101#0",
+  "dir": "A",
+  "adwt": 16000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.1% (count audit)",
+  "hourly": {
+   "15": 658,
+   "16": 728,
+   "17": 690,
+   "18": 546
+  }
+ },
+ {
+  "section": "ELBOW3",
+  "road": "Elbow",
+  "edge": "465120934#0",
+  "dir": "B",
+  "adwt": 16000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.1% (count audit)",
+  "hourly": {
+   "15": 658,
+   "16": 728,
+   "17": 690,
+   "18": 546
+  }
+ },
+ {
+  "section": "MACLEOD13",
+  "road": "Macleod",
+  "edge": "464855636#1",
+  "dir": "N",
+  "adwt": 53000.0,
+  "year": 2019,
+  "source": "measured N/S profile (Macleod Tr S North of 53 Av, 2019)",
+  "hourly": {
+   "15": 1593,
+   "16": 1760,
+   "17": 1705,
+   "18": 1461
+  }
+ },
+ {
+  "section": "MACLEOD13",
+  "road": "Macleod",
+  "edge": "464665342#2",
+  "dir": "S",
+  "adwt": 53000.0,
+  "year": 2019,
+  "source": "measured N/S profile (Macleod Tr S North of 53 Av, 2019)",
+  "hourly": {
+   "15": 2194,
+   "16": 2546,
+   "17": 2325,
+   "18": 1637
+  }
+ },
+ {
+  "section": "42AVS2A",
+  "road": "42 Avenue",
+  "edge": "-198384137#1",
+  "dir": "A",
+  "adwt": 20000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.8% (count audit)",
+  "hourly": {
+   "15": 796,
+   "16": 880,
+   "17": 834,
+   "18": 659
+  }
+ },
+ {
+  "section": "42AVS2A",
+  "road": "42 Avenue",
+  "edge": "198384137#1",
+  "dir": "B",
+  "adwt": 20000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.8% (count audit)",
+  "hourly": {
+   "15": 796,
+   "16": 880,
+   "17": 834,
+   "18": 659
+  }
+ },
+ {
+  "section": "SOUTHL6",
+  "road": "Southland",
+  "edge": "202588233#0",
+  "dir": "A",
+  "adwt": 21000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.1% (count audit)",
+  "hourly": {
+   "15": 769,
+   "16": 850,
+   "17": 806,
+   "18": 637
+  }
+ },
+ {
+  "section": "SOUTHL6",
+  "road": "Southland",
+  "edge": "199122217#0",
+  "dir": "B",
+  "adwt": 21000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.1% (count audit)",
+  "hourly": {
+   "15": 769,
+   "16": 850,
+   "17": 806,
+   "18": 637
+  }
+ },
+ {
+  "section": "GLENMORE8",
+  "road": "Glenmore",
+  "edge": "45409785",
+  "dir": "A",
+  "adwt": 146000.0,
+  "year": 2024,
+  "source": "assumed 50/50, average shape",
+  "hourly": {
+   "15": 5247,
+   "16": 5803,
+   "17": 5497,
+   "18": 4349
+  }
+ },
+ {
+  "section": "GLENMORE8",
+  "road": "Glenmore",
+  "edge": "1525303464",
+  "dir": "B",
+  "adwt": 146000.0,
+  "year": 2024,
+  "source": "assumed 50/50, average shape",
+  "hourly": {
+   "15": 5247,
+   "16": 5803,
+   "17": 5497,
+   "18": 4349
+  }
+ },
+ {
+  "section": "42AVS2B",
+  "road": "42 Avenue",
+  "edge": "232815437#3",
+  "dir": "A",
+  "adwt": 18000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.8% (count audit)",
+  "hourly": {
+   "15": 716,
+   "16": 792,
+   "17": 750,
+   "18": 593
+  }
+ },
+ {
+  "section": "42AVS2B",
+  "road": "42 Avenue",
+  "edge": "127619001#2",
+  "dir": "B",
+  "adwt": 18000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.8% (count audit)",
+  "hourly": {
+   "15": 716,
+   "16": 792,
+   "17": 750,
+   "18": 593
+  }
+ },
+ {
+  "section": "HERITAGE5",
+  "road": "Heritage",
+  "edge": "-498573669#1",
+  "dir": "A",
+  "adwt": 19000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.7% (count audit)",
+  "hourly": {
+   "15": 833,
+   "16": 921,
+   "17": 873,
+   "18": 691
+  }
+ },
+ {
+  "section": "HERITAGE5",
+  "road": "Heritage",
+  "edge": "498573669#0",
+  "dir": "B",
+  "adwt": 19000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.7% (count audit)",
+  "hourly": {
+   "15": 833,
+   "16": 921,
+   "17": 873,
+   "18": 691
+  }
+ },
+ {
+  "section": "BLACKF4",
+  "road": "Blackfoot",
+  "edge": "1560907168",
+  "dir": "A",
+  "adwt": 45000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.4% (count audit)",
+  "hourly": {
+   "15": 1912,
+   "16": 2115,
+   "17": 2003,
+   "18": 1585
+  }
+ },
+ {
+  "section": "BLACKF4",
+  "road": "Blackfoot",
+  "edge": "460544407#0",
+  "dir": "B",
+  "adwt": 45000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.4% (count audit)",
+  "hourly": {
+   "15": 1912,
+   "16": 2115,
+   "17": 2003,
+   "18": 1585
+  }
+ },
+ {
+  "section": "MACLEOD16",
+  "road": "Macleod",
+  "edge": "494694095#12",
+  "dir": "N",
+  "adwt": 53000.0,
+  "year": 2019,
+  "source": "measured N/S profile (Macleod Tr S North of Heritage Dr, 2019)",
+  "hourly": {
+   "15": 1471,
+   "16": 1467,
+   "17": 1503,
+   "18": 1419
+  }
+ },
+ {
+  "section": "MACLEOD16",
+  "road": "Macleod",
+  "edge": "32218141#16",
+  "dir": "S",
+  "adwt": 53000.0,
+  "year": 2019,
+  "source": "measured N/S profile (Macleod Tr S North of Heritage Dr, 2019)",
+  "hourly": {
+   "15": 2347,
+   "16": 2636,
+   "17": 2434,
+   "18": 1793
+  }
+ },
+ {
+  "section": "58AVS3",
+  "road": "58 Avenue",
+  "edge": "460544390",
+  "dir": "A",
+  "adwt": 18000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.1% (count audit)",
+  "hourly": {
+   "15": 659,
+   "16": 729,
+   "17": 691,
+   "18": 546
+  }
+ },
+ {
+  "section": "MACLEOD13A",
+  "road": "Macleod",
+  "edge": "464855635#1",
+  "dir": "N",
+  "adwt": 47000.0,
+  "year": 2019,
+  "source": "measured N/S profile (Macleod Tr S North of 53 Av, 2019)",
+  "hourly": {
+   "15": 1412,
+   "16": 1561,
+   "17": 1512,
+   "18": 1296
+  }
+ },
+ {
+  "section": "MACLEOD13A",
+  "road": "Macleod",
+  "edge": "206148231#0",
+  "dir": "S",
+  "adwt": 47000.0,
+  "year": 2019,
+  "source": "measured N/S profile (Macleod Tr S North of 53 Av, 2019)",
+  "hourly": {
+   "15": 1945,
+   "16": 2258,
+   "17": 2062,
+   "18": 1452
+  }
+ },
+ {
+  "section": "MACLEOD14",
+  "road": "Macleod",
+  "edge": "464649291",
+  "dir": "N",
+  "adwt": 54000.0,
+  "year": 2019,
+  "source": "measured N/S profile (Macleod Tr S North of 53 Av, 2019)",
+  "hourly": {
+   "15": 1623,
+   "16": 1793,
+   "17": 1738,
+   "18": 1488
+  }
+ },
+ {
+  "section": "MACLEOD14",
+  "road": "Macleod",
+  "edge": "464649290#0",
+  "dir": "S",
+  "adwt": 54000.0,
+  "year": 2019,
+  "source": "measured N/S profile (Macleod Tr S North of 53 Av, 2019)",
+  "hourly": {
+   "15": 2235,
+   "16": 2594,
+   "17": 2369,
+   "18": 1668
+  }
+ },
+ {
+  "section": "BLACKF8",
+  "road": "Blackfoot",
+  "edge": "459820282",
+  "dir": "A",
+  "adwt": 24000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.4% (count audit)",
+  "hourly": {
+   "15": 1020,
+   "16": 1128,
+   "17": 1068,
+   "18": 845
+  }
+ },
+ {
+  "section": "BLACKF8",
+  "road": "Blackfoot",
+  "edge": "479294068#0",
+  "dir": "B",
+  "adwt": 24000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.4% (count audit)",
+  "hourly": {
+   "15": 1020,
+   "16": 1128,
+   "17": 1068,
+   "18": 845
+  }
+ },
+ {
+  "section": "ELBOW4",
+  "road": "Elbow",
+  "edge": "-1421629491",
+  "dir": "A",
+  "adwt": 30000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.1% (count audit)",
+  "hourly": {
+   "15": 1234,
+   "16": 1365,
+   "17": 1293,
+   "18": 1023
+  }
+ },
+ {
+  "section": "ELBOW4",
+  "road": "Elbow",
+  "edge": "46786911",
+  "dir": "B",
+  "adwt": 30000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.1% (count audit)",
+  "hourly": {
+   "15": 1234,
+   "16": 1365,
+   "17": 1293,
+   "18": 1023
+  }
+ },
+ {
+  "section": "BLACKF2A",
+  "road": "Blackfoot",
+  "edge": "32098433#0",
+  "dir": "A",
+  "adwt": 34000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.4% (count audit)",
+  "hourly": {
+   "15": 1445,
+   "16": 1598,
+   "17": 1514,
+   "18": 1197
+  }
+ },
+ {
+  "section": "BLACKF2A",
+  "road": "Blackfoot",
+  "edge": "200876378#1-AddedOffRampEdge",
+  "dir": "B",
+  "adwt": 34000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.4% (count audit)",
+  "hourly": {
+   "15": 1445,
+   "16": 1598,
+   "17": 1514,
+   "18": 1197
+  }
+ },
+ {
+  "section": "HERITAGE4",
+  "road": "Heritage",
+  "edge": "199119018#4",
+  "dir": "A",
+  "adwt": 22000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.7% (count audit)",
+  "hourly": {
+   "15": 965,
+   "16": 1067,
+   "17": 1011,
+   "18": 800
+  }
+ },
+ {
+  "section": "HERITAGE4",
+  "road": "Heritage",
+  "edge": "199120399",
+  "dir": "B",
+  "adwt": 22000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.7% (count audit)",
+  "hourly": {
+   "15": 965,
+   "16": 1067,
+   "17": 1011,
+   "18": 800
+  }
+ },
+ {
+  "section": "GLENMORE10",
+  "road": "Glenmore",
+  "edge": "37352479",
+  "dir": "A",
+  "adwt": 121000.0,
+  "year": 2024,
+  "source": "assumed 50/50, average shape",
+  "hourly": {
+   "15": 4348,
+   "16": 4810,
+   "17": 4556,
+   "18": 3604
+  }
+ },
+ {
+  "section": "GLENMORE10",
+  "road": "Glenmore",
+  "edge": "217100822",
+  "dir": "B",
+  "adwt": 121000.0,
+  "year": 2024,
+  "source": "assumed 50/50, average shape",
+  "hourly": {
+   "15": 4348,
+   "16": 4810,
+   "17": 4556,
+   "18": 3604
+  }
+ },
+ {
+  "section": "HERITAGE2",
+  "road": "Heritage",
+  "edge": "199112780#0",
+  "dir": "A",
+  "adwt": 18000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.7% (count audit)",
+  "hourly": {
+   "15": 789,
+   "16": 873,
+   "17": 827,
+   "18": 654
+  }
+ },
+ {
+  "section": "HERITAGE2",
+  "road": "Heritage",
+  "edge": "199112779#0",
+  "dir": "B",
+  "adwt": 18000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.7% (count audit)",
+  "hourly": {
+   "15": 789,
+   "16": 873,
+   "17": 827,
+   "18": 654
+  }
+ },
+ {
+  "section": "58AVS2A",
+  "road": "58 Avenue",
+  "edge": "1451440584#0",
+  "dir": "A",
+  "adwt": 19000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.1% (count audit)",
+  "hourly": {
+   "15": 696,
+   "16": 770,
+   "17": 729,
+   "18": 577
+  }
+ },
+ {
+  "section": "58AVS2A",
+  "road": "58 Avenue",
+  "edge": "55324200#0",
+  "dir": "B",
+  "adwt": 19000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.1% (count audit)",
+  "hourly": {
+   "15": 696,
+   "16": 770,
+   "17": 729,
+   "18": 577
+  }
+ },
+ {
+  "section": "GLENMORE7",
+  "road": "Glenmore",
+  "edge": "200363292",
+  "dir": "A",
+  "adwt": 96000.0,
+  "year": 2024,
+  "source": "assumed 50/50, average shape",
+  "hourly": {
+   "15": 3450,
+   "16": 3816,
+   "17": 3614,
+   "18": 2859
+  }
+ },
+ {
+  "section": "GLENMORE7",
+  "road": "Glenmore",
+  "edge": "1389218070",
+  "dir": "B",
+  "adwt": 96000.0,
+  "year": 2024,
+  "source": "assumed 50/50, average shape",
+  "hourly": {
+   "15": 3450,
+   "16": 3816,
+   "17": 3614,
+   "18": 2859
+  }
+ },
+ {
+  "section": "SOUTHL7",
+  "road": "Southland",
+  "edge": "1551216225",
+  "dir": "A",
+  "adwt": 24000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.1% (count audit)",
+  "hourly": {
+   "15": 879,
+   "16": 972,
+   "17": 921,
+   "18": 728
+  }
+ },
+ {
+  "section": "SOUTHL7",
+  "road": "Southland",
+  "edge": "1340648174#1",
+  "dir": "B",
+  "adwt": 24000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.1% (count audit)",
+  "hourly": {
+   "15": 879,
+   "16": 972,
+   "17": 921,
+   "18": 728
+  }
+ },
+ {
+  "section": "BLACKF7",
+  "road": "Blackfoot",
+  "edge": "253744928#1",
+  "dir": "A",
+  "adwt": 37000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.4% (count audit)",
+  "hourly": {
+   "15": 1572,
+   "16": 1739,
+   "17": 1647,
+   "18": 1303
+  }
+ },
+ {
+  "section": "BLACKF7",
+  "road": "Blackfoot",
+  "edge": "202727241",
+  "dir": "B",
+  "adwt": 37000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.4% (count audit)",
+  "hourly": {
+   "15": 1572,
+   "16": 1739,
+   "17": 1647,
+   "18": 1303
+  }
+ },
+ {
+  "section": "SIFTON1",
+  "road": "Sifton",
+  "edge": "-471673169#0",
+  "dir": "A",
+  "adwt": 15000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.7% (count audit)",
+  "hourly": {
+   "15": 590,
+   "16": 653,
+   "17": 618,
+   "18": 489
+  }
+ },
+ {
+  "section": "SIFTON1",
+  "road": "Sifton",
+  "edge": "471673169#0",
+  "dir": "B",
+  "adwt": 15000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.7% (count audit)",
+  "hourly": {
+   "15": 590,
+   "16": 653,
+   "17": 618,
+   "18": 489
+  }
+ },
+ {
+  "section": "BLACKF3",
+  "road": "Blackfoot",
+  "edge": "198385059#1-AddedOffRampEdge",
+  "dir": "A",
+  "adwt": 35000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.4% (count audit)",
+  "hourly": {
+   "15": 1487,
+   "16": 1645,
+   "17": 1558,
+   "18": 1233
+  }
+ },
+ {
+  "section": "BLACKF3",
+  "road": "Blackfoot",
+  "edge": "460544422#1-AddedOnRampEdge",
+  "dir": "B",
+  "adwt": 35000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.4% (count audit)",
+  "hourly": {
+   "15": 1487,
+   "16": 1645,
+   "17": 1558,
+   "18": 1233
+  }
+ },
+ {
+  "section": "FAIRMOUNT2",
+  "road": "Fairmount",
+  "edge": "1337665022#0",
+  "dir": "A",
+  "adwt": 17000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 7.9% (count audit)",
+  "hourly": {
+   "15": 607,
+   "16": 672,
+   "17": 636,
+   "18": 503
+  }
+ },
+ {
+  "section": "FAIRMOUNT2",
+  "road": "Fairmount",
+  "edge": "-1337665022#0",
+  "dir": "B",
+  "adwt": 17000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 7.9% (count audit)",
+  "hourly": {
+   "15": 607,
+   "16": 672,
+   "17": 636,
+   "18": 503
+  }
+ },
+ {
+  "section": "BLACKF6",
+  "road": "Blackfoot",
+  "edge": "202727230#1",
+  "dir": "A",
+  "adwt": 45000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.4% (count audit)",
+  "hourly": {
+   "15": 1912,
+   "16": 2115,
+   "17": 2003,
+   "18": 1585
+  }
+ },
+ {
+  "section": "BLACKF6",
+  "road": "Blackfoot",
+  "edge": "217651136",
+  "dir": "B",
+  "adwt": 45000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.4% (count audit)",
+  "hourly": {
+   "15": 1912,
+   "16": 2115,
+   "17": 2003,
+   "18": 1585
+  }
+ },
+ {
+  "section": "BLACKF5",
+  "road": "Blackfoot",
+  "edge": "9608508",
+  "dir": "A",
+  "adwt": 58000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.4% (count audit)",
+  "hourly": {
+   "15": 2464,
+   "16": 2726,
+   "17": 2582,
+   "18": 2043
+  }
+ },
+ {
+  "section": "BLACKF5",
+  "road": "Blackfoot",
+  "edge": "495775863",
+  "dir": "B",
+  "adwt": 58000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 9.4% (count audit)",
+  "hourly": {
+   "15": 2464,
+   "16": 2726,
+   "17": 2582,
+   "18": 2043
+  }
+ },
+ {
+  "section": "MACLEOD15",
+  "road": "Macleod",
+  "edge": "51312144#2",
+  "dir": "N",
+  "adwt": 58000.0,
+  "year": 2019,
+  "source": "measured N/S profile (Macleod Tr S North of Heritage Dr, 2019)",
+  "hourly": {
+   "15": 1610,
+   "16": 1606,
+   "17": 1644,
+   "18": 1553
+  }
+ },
+ {
+  "section": "MACLEOD15",
+  "road": "Macleod",
+  "edge": "460544438#3",
+  "dir": "S",
+  "adwt": 58000.0,
+  "year": 2019,
+  "source": "measured N/S profile (Macleod Tr S North of Heritage Dr, 2019)",
+  "hourly": {
+   "15": 2568,
+   "16": 2885,
+   "17": 2664,
+   "18": 1962
+  }
+ },
+ {
+  "section": "SOUTHL5",
+  "road": "Southland",
+  "edge": "205116244-AddedOnRampEdge",
+  "dir": "A",
+  "adwt": 30000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.1% (count audit)",
+  "hourly": {
+   "15": 1098,
+   "16": 1215,
+   "17": 1151,
+   "18": 910
+  }
+ },
+ {
+  "section": "SOUTHL5",
+  "road": "Southland",
+  "edge": "251360615-AddedOffRampEdge",
+  "dir": "B",
+  "adwt": 30000.0,
+  "year": 2019,
+  "source": "assumed 50/50, average shape, 4-5 pm share 8.1% (count audit)",
+  "hourly": {
+   "15": 1098,
+   "16": 1215,
+   "17": 1151,
+   "18": 910
+  }
+ }
+]

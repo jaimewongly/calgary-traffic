@@ -11,7 +11,7 @@
 3. routeSampler picks routes from the candidates so the counted edges match
    the targets hour by hour.
 
-Writes to sim/macleod/: counts.edgedata.xml (targets), count_sites.json
+Writes to sim/macleod/: counts.edgedata.xml (targets), count_sites_generated.json (count_sites.json is the hand-audited set, not written here)
 (which edge is which count), candidates.rou.xml, demand.rou.xml.
 
 Run:  .venv/Scripts/python scripts/build_demand.py
@@ -688,7 +688,7 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     net = sumolib.net.readNet(str(NET))
     sites = count_sites(net)
     print(f"  direction split from turning counts at {apply_tmc_splits(net, sites)} sites")
-    (SIM / "count_sites.json").write_text(json.dumps(sites, indent=1), encoding="utf-8")
+    (SIM / "count_sites_generated.json").write_text(json.dumps(sites, indent=1), encoding="utf-8")  # count_sites.json is the audited 73 (review 12); not overwritten
     secs = {s["section"] for s in sites}
     print(f"Count targets: {len(sites)} edge-directions from {len(secs)} counted sections")
     for s in sites:
@@ -1005,7 +1005,7 @@ if __name__ == "__main__":
         net_ = sumolib.net.readNet(str(NET))
         sites = count_sites(net_)
         print(f"  direction split from turning counts at {apply_tmc_splits(net_, sites)} sites")
-        (SIM / "count_sites.json").write_text(json.dumps(sites, indent=1), encoding="utf-8")
+        (SIM / "count_sites_generated.json").write_text(json.dumps(sites, indent=1), encoding="utf-8")  # count_sites.json is the audited 73 (review 12); not overwritten
         print(f"{len(sites)} count sites; wrote {write_targets(sites).relative_to(ROOT)}")
     else:
         main(a_.seed, a_.tt_from, a_.reuse_candidates, a_.trip_end_cap, a_.out, a_.tmc, not a_.no_thin, a_.tmc_moves, a_.od_pool,
