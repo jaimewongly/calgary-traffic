@@ -724,3 +724,10 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
   - 6 lose cars in a queue on the way.
   - Distance to a signal shows no clear pattern.
 - **Progress page:** https://jaimewongly.github.io/calgary-traffic/model/, built by `scripts/build_viewer.py <run>`. It holds the jam GIF, the drive-it page, the score history, the patterns chart and a plain-language log. Pages was already serving `/docs` from main.
+- **History rewrite (Dec 23; Jaime's yes in chat):** `git filter-repo --replace-text` replaced the Windows user folder in path strings (`Users\<name>\` and `Users/<name>/`) with `USER`. 5 commits contained it.
+  - Force-pushed main and review-12 to review-17. review-16 and -17 changed only because they descend from rewritten commits.
+  - Authors are unchanged.
+  - A fresh mirror clone shows 0 matches on all 20 refs.
+  - Backup: a bundle of the pre-rewrite repo, kept locally outside the repo.
+  - The local main and review branches were reset to the new history. The finished `demand-uncounted` worktree and branch were removed.
+  - The active demand helper's branch still has the old commits. Bring its work over as a diff, never as a merge.
