@@ -93,6 +93,30 @@ out body;
             print(f"  {tile.name}: {len(r.content) // 1024} KB")
 
 
+def ensure_restrictions() -> None:
+    """Turn bans live in OSM restriction relations. A copy of macleod.osm.xml
+    made before Dec 23 has none (the file is not in git), so fetch them for
+    the same box and add them, leaving the roads as they are."""
+    if not OSM.exists() or "<relation" in OSM.read_text(encoding="utf-8"):
+        return
+    w, s, e, n = CORRIDOR_BBOX
+    box = f"{s - PAD},{w - PAD},{n + PAD},{e + PAD}"
+    q = f'[out:xml][timeout:120];relation["type"="restriction"]({box});out body;'
+    ua = {"User-Agent": "calgary-traffic-sim (open source research)"}
+    for url in ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]:
+        try:
+            r = requests.post(url, data={"data": q}, timeout=180, headers=ua)
+            r.raise_for_status()
+            rels = re.findall(r"<relation .*?</relation>", r.text, flags=re.S)
+            src = OSM.read_text(encoding="utf-8")
+            OSM.write_text(src.replace("</osm>", "\n".join(rels) + "\n</osm>"), encoding="utf-8")
+            print(f"  added {len(rels)} turn-ban relations to {OSM.name}")
+            return
+        except requests.RequestException as err:
+            print(f"  {url} failed ({str(err)[:60]})")
+    sys.exit("! no turn-ban relations in the OSM file and Overpass is unavailable; not building without them")
+
+
 def osm_files() -> list[Path]:
     return [OSM] if OSM.exists() else sorted(OSM.parent.glob("macleod.tile*.osm.xml"))
 
@@ -864,6 +888,7 @@ def report(net) -> None:
 if __name__ == "__main__":
     if not osm_files() or "--refresh" in sys.argv:
         download_osm()
+    ensure_restrictions()
     print("Pass 1: OpenStreetMap -> SUMO...")
     netconvert(["--osm-files", ",".join(str(f) for f in osm_files()), "--node-files", str(join_file())],
                ["--log", str(OUT / "netconvert_pass1.log")])
