@@ -42,7 +42,7 @@ GOOD, FAIR, POOR, BAD = "#2f9e5a", "#e9c43b", "#ef7a2e", "#b3261e"
 INK, MUTED, BG, STREET = "#1d2330", "#687182", "#ffffff", "#d9dde3"
 MAJOR = ("highway.motorway", "highway.primary", "highway.secondary", "highway.tertiary", "link")
 METRICS = {  # (attribute, class edges low->high badness, labels)
-    "speed": ("speed ÷ limit", [0.7, 0.5, 0.3], ["free (≥70% of limit)", "slow (50–70%)", "crawling (30–50%)", "jammed (<30%)"]),
+    "speed": ("speed ÷ limit", [0.7, 0.5, 0.3], ["free (≥70% of limit)", "slow (50–70%)", "crawling (30–50%, road 15%+ full)", "jammed (<30%, road 25%+ full)"]),
     "occupancy": ("lane occupancy", [10, 20, 35], ["<10% occupied", "10–20%", "20–35%", ">35% (queue)"]),
 }
 LABELS = [  # (match on edge name, label text)
@@ -57,6 +57,8 @@ LABELS = [  # (match on edge name, label text)
 # "Present" is the mean number of cars on the street (review 8: a standing
 # queue has few cars entering, so a cars/h filter hid the worst queues).
 SIDE_MIN_PRESENT, CUT_MIN_PER_H, CUT_MAX_ENDS = 1.5, 150.0, 0.2
+# Main roads: "crawling" needs this lane occupancy (%), "jammed" this much.
+OCC_CRAWL, OCC_JAM = 15.0, 25.0
 CUT = "#7b3fbf"
 
 
@@ -183,13 +185,25 @@ class Map:
                 continue
             val = x["speed"] / e.getSpeed() if metric == "speed" else x["occupancy"]
             k = badness(val, metric)
+            if metric == "speed" and self.major(e):
+                # Review 13: cars waiting at an ordinary red light make the
+                # average speed low on every signal approach, so in the first
+                # quarter-hour 39 of 61 approaches read orange or red. A jam
+                # also fills the road: require occupancy for the worse colours.
+                occ = x["occupancy"]
+                if occ < OCC_CRAWL:
+                    k = min(k, 1)
+                elif occ < OCC_JAM:
+                    k = min(k, 2)
             if not self.major(e):
                 if x.get("present", 1e9) < SIDE_MIN_PRESENT:
                     continue  # near-empty street: a car or two at a stop sign is not a jam
-                if x.get("per_hour", 0) >= CUT_MIN_PER_H and x.get("ends_share", 1) < CUT_MAX_ENDS:
-                    cut.append(e.getShape())   # cut-through: busy, and almost nobody starts or ends here
+                queued = k == 3 and x["occupancy"] >= 25 and e.getLength() >= 60
+                if not queued and "residential" in e.getType() and x.get("per_hour", 0) >= CUT_MIN_PER_H \
+                        and x.get("ends_share", 1) < CUT_MAX_ENDS:
+                    cut.append(e.getShape())   # cut-through: busy residential street, almost nobody starts or ends here
                     continue
-                if k < 3 or x["occupancy"] < 25 or e.getLength() < 60:
+                if not queued:
                     continue  # side streets only when there is a real queue (not just a stop sign)
             if self.major(e) and k == 3 and e.getLength() < 60 and "traffic_light" in e.getToNode().getType():
                 continue  # a short stop-line piece is red whenever its light is (review 8)

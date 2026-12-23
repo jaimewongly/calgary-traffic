@@ -212,7 +212,10 @@ def patterns(trips: list[dict], glenmore_lat: float) -> list[tuple[str, str, lis
         return m > 1800 and de < -1500
 
     def southland_mac(t):
-        return order(t, "Southland", "Macleod")
+        # Review 13: a Blackfoot-Heritage-Fairmount trip that touched both
+        # roads for 150 m got this label. Drive a real stretch of each.
+        return order(t, "Southland", "Macleod") and metres_on(t, "Southland")[0] >= 600 \
+            and metres_on(t, "Macleod Trail")[0] >= 600
 
     return [("Heritage → north on Macleod → Glenmore", "her", [t for t in trips if her_mac_glen(t)]),
             ("Blackfoot northbound, end to end", "bf", [t for t in trips if blackfoot_nb(t)]),
