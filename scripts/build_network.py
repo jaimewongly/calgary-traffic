@@ -98,6 +98,23 @@ MATCH_M = 50     # a City signal and a SUMO signal this close are the same one
 SNAP_M = 45      # how far from a City signal we look for the junction to signalize
 
 
+# Divided-road crossings netconvert will not join on its own ("Not joining
+# junctions ... (6 incoming edges)"), so only one inner node got the signal
+# and the real crossing nodes were give-way: Blackfoot SB yielded to 58 Ave
+# and Blackfoot never stopped at 42 Ave (review on branch review-3, F1).
+FORCED_JOINS = [
+    "12368523551 12368523552 12368523553 12368523555 4499930209 4499930218",          # Blackfoot & 42 Ave
+    "2600328343 2600328388 74823699 74823691 4721615160 4721615163 4721615167 4721615173 4721615175",  # Blackfoot & 58 Ave
+]
+
+
+def join_file() -> Path:
+    f = OUT / "joins.nod.xml"
+    f.write_text("<nodes>\n" + "".join(f'  <join nodes="{j}"/>\n' for j in FORCED_JOINS) + "</nodes>\n",
+                 encoding="utf-8")
+    return f
+
+
 def netconvert(src: list[str], extra: list[str] | None = None) -> None:
     exe = Path(sumo.SUMO_HOME) / "bin" / "netconvert"
     w, s, e, n = CORRIDOR_BBOX
@@ -114,7 +131,7 @@ def netconvert(src: list[str], extra: list[str] | None = None) -> None:
         "--default.junctions.radius", "8",
         "--no-turnarounds.except-deadend",
         "--output.street-names", "true",
-        "--verbose", "false", "--no-warnings",
+        "--verbose", "false",
         *(extra or []),
     ]
     subprocess.run(args, check=True)
@@ -278,16 +295,68 @@ def lane_patch(net) -> dict[str, int]:
             continue
         ups = [u for u in e.getIncoming() if u.getType() == e.getType()
                and any(c.getDirection() == "s" for c in u.getConnections(e))]
-        if not ups or max(u.getLaneNumber() for u in ups) <= e.getLaneNumber():
+        # Count the lanes that go straight on, not all lanes: past a junction
+        # the road is correctly one narrower where a left-turn lane ended, and
+        # before a slip-lane merge it is correctly one narrower too (review-3
+        # F2, F6: 25 approaches had their left lane rewired as a through lane).
+        def through(u):
+            return sum(1 for l in u.getLanes() if any(c.getTo() is e for c in l.getOutgoing()) or not l.getOutgoing())
+        if not ups or max(through(u) for u in ups) <= e.getLaneNumber():
             continue
         chain, x, total = [], e, 0.0
         while x is not None and x.getLaneNumber() == e.getLaneNumber() and total + x.getLength() <= 100:   # 100 m: Blackfoot NB at 46 Ave is 68 m
             chain.append(x); total += x.getLength(); x = straight_next(x)
         if chain and x is not None and x.getLaneNumber() > e.getLaneNumber():
-            n = min(max(u.getLaneNumber() for u in ups), x.getLaneNumber())
+            n = min(max(through(u) for u in ups), x.getLaneNumber())
             for c in chain:
                 widen[c.getID()] = max(widen.get(c.getID(), 0), n)
+    # Ways with no lanes tag: netconvert's default is one lane per direction
+    # for secondary roads, so Blackfoot's north entrance (201 m) and pieces of
+    # 42 Ave were one lane between three-lane neighbours (review-3 F7). Give
+    # such a piece the smaller lane count of the same road on either side.
+    untagged = untagged_ways()
+    for e in net.getEdges():
+        t = e.getType().replace("highway.", "")
+        if not t.startswith(("trunk", "primary", "secondary")) or "_link" in t or "Added" in e.getID():
+            continue
+        if e.getID().lstrip("-").split("#")[0] not in untagged:
+            continue
+        def same(x):
+            return x.getType() == e.getType() and (x.getName() or "") == (e.getName() or "")
+
+        def tagged_lanes(step):
+            # walk the same road (up to 400 m) to the first piece with a lanes tag
+            x, dist = e, 0.0
+            while dist < 400:
+                nxt = [y for y in step(x) if same(y)]
+                if len(nxt) != 1:
+                    return None
+                x = nxt[0]; dist += x.getLength()
+                if "Added" not in x.getID() and x.getID().lstrip("-").split("#")[0] not in untagged:
+                    return x.getLaneNumber()
+            return None
+        found = [k for k in (tagged_lanes(lambda x: x.getIncoming()), tagged_lanes(lambda x: x.getOutgoing())) if k]
+        if not found:
+            continue
+        n = min(found)
+        if n > e.getLaneNumber():
+            widen[e.getID()] = max(widen.get(e.getID(), 0), n)
+            print(f"    untagged {e.getID()} ({e.getName()}): {e.getLaneNumber()} -> {n} lanes")
     return widen
+
+
+def osm_way_tags() -> dict[str, str]:
+    """OSM way id -> the way's XML, for highways only."""
+    ways = {}
+    for f in osm_files():
+        for m in re.finditer(r'<way id="(\d+)".*?</way>', f.read_text(encoding="utf-8"), flags=re.S):
+            if 'k="highway"' in m.group(0):
+                ways[m.group(1)] = m.group(0)
+    return ways
+
+
+def untagged_ways() -> set[str]:
+    return {k for k, w in osm_way_tags().items() if 'k="lanes"' not in w}
 
 
 def lane_connections(net, widen: dict[str, int]) -> str:
@@ -298,10 +367,29 @@ def lane_connections(net, widen: dict[str, int]) -> str:
     out = []
     for d_id, n in widen.items():
         d = net.getEdge(d_id)
+        left_only = False
         for u in d.getIncoming():
-            if widen.get(u.getID(), u.getLaneNumber()) == n:
-                out.append(f'  <delete from="{u.getID()}" to="{d_id}"/>')
-                out += [f'  <connection from="{u.getID()}" to="{d_id}" fromLane="{i}" toLane="{i}"/>' for i in range(n)]
+            # Only the road feeding the piece straight on is rewired; a cross
+            # street turning onto it keeps netconvert's links (review-3 F3:
+            # Southland at Macleod got a left turn from every lane and a split
+            # phase; U-turns came back at 39 Ave).
+            if not any(c.getDirection() == "s" for c in u.getConnections(d)):
+                continue
+            if widen.get(u.getID(), u.getLaneNumber()) != n:
+                continue
+            out.append(f'  <delete from="{u.getID()}" to="{d_id}"/>')
+            for i, l in enumerate(u.getLanes()[:n]):
+                outs = l.getOutgoing()
+                if outs and not any(c.getTo() is d for c in outs):
+                    continue        # a turn-only lane in pass 1 stays turn-only
+                out.append(f'  <connection from="{u.getID()}" to="{d_id}" fromLane="{i}" toLane="{i}"/>')
+            # The leftmost lane is left-only only on a short stub at the stop
+            # line fed by a lane that did not go straight (an OSM turn lane cut
+            # off by the stub). On a mid-block pinch it is shared (review-3 F4).
+            ln = u.getLanes()[n - 1] if u.getLaneNumber() >= n else None
+            if ln is not None and d.getLength() <= 30 and not any(
+                    c.getTo() is d and c.getDirection() == "s" for c in ln.getOutgoing()):
+                left_only = True
         by_dir: dict[str, list] = {}
         for o, cs in d.getOutgoing().items():
             by_dir.setdefault(cs[0].getDirection().lower(), []).append(o)
@@ -311,7 +399,7 @@ def lane_connections(net, widen: dict[str, int]) -> str:
         # the usual layout); a right-only lane left Blackfoot NB at 46 Ave with
         # one through lane out of three.
         lo = 0
-        hi = n - 1 if lefts and n - lo > 1 else n          # exclusive
+        hi = n - 1 if lefts and left_only and n - lo > 1 else n          # exclusive
         for o in rights:
             out.append(f'  <connection from="{d_id}" to="{o.getID()}" fromLane="0" toLane="0"/>')
         for o in lefts:
@@ -404,6 +492,12 @@ def speed_patch(net) -> Path | None:
             best = min(best, math.dist(p, (x1 + t * dx, y1 + t * dy)))
         return best
 
+    # Speeds netconvert took from an OSM maxspeed tag differ from the type's
+    # default; those are real limits and are kept (Blackfoot is tagged 80 but
+    # was set to 50 for 3.8 km; review-3 F5).
+    type_speed = {t: float(v) for t, v in re.findall(r'<type id="([^"]+)"[^>]*?speed="([\d.]+)"',
+                                                    NET.read_text(encoding="utf-8")[:200_000])}
+    tagged_speed = {k for k, w in osm_way_tags().items() if 'k="maxspeed"' in w}
     out, posted, default40 = [], 0, 0
     for e in net.getEdges():
         if e.getFunction() == "internal":
@@ -425,7 +519,9 @@ def speed_patch(net) -> Path | None:
         elif e.getType() in ("highway.residential", "highway.unclassified", "highway.service"):
             kmh = 40.0 if e.getType() != "highway.service" else 30.0
             default40 += 1
-        elif "motorway" in e.getType() or e.getSpeed() * 3.6 < 75:  # keep tagged limits; replace 80/100 type guesses
+        elif ("motorway" in e.getType() or e.getSpeed() * 3.6 < 75
+              or abs(e.getSpeed() - type_speed.get(e.getType(), e.getSpeed())) > 0.1
+              or e.getID().lstrip("-").split("#")[0] in tagged_speed):  # keep tagged limits; replace 80/100 type guesses
             continue
         else:
             # Unposted arterials: Calgary's urban default is 50 km/h; ramps 60.
@@ -448,7 +544,24 @@ def report(net) -> None:
     rep = {"city_signals_in_corridor": len(in_box), "matched_in_corridor": len(matched),
            "missing_in_corridor": missing, "sumo_signals_total": len(sim),
            "sumo_signals_not_in_city_list": extra}
+    # A City signal is not really placed if a node near it still makes one
+    # main road give way to another (review-3 F1: Blackfoot at 42 and 58 Ave
+    # "matched" by proximity while the crossing nodes were give-way).
+    MAIN = ("trunk", "primary", "secondary")
+    giveway = []
+    for c in in_box:
+        x, y = net.convertLonLat2XY(*c["ll"])
+        for nd in net.getNodes():
+            if "traffic_light" in nd.getType() or math.dist(nd.getCoord(), (x, y)) > SNAP_M:
+                continue
+            roads = {re.sub(r" (N|S|E|W|NE|NW|SE|SW)$", "", e.getName() or e.getID()) for e in nd.getIncoming()
+                     if e.getType().replace("highway.", "").startswith(MAIN) and "_link" not in e.getType()}
+            if len(roads) >= 2:
+                giveway.append(f'{c["name"]}: node {nd.getID()} ({", ".join(sorted(roads))})')
+    rep["main_roads_meeting_without_signal"] = giveway
     (OUT / "signal_check.json").write_text(json.dumps(rep, indent=2), encoding="utf-8")
+    for g in giveway:
+        print(f"  ! unsignalised crossing at a City signal: {g}")
     print(f"Corridor signals: City {len(in_box)}, matched {len(matched)}; SUMO total {len(sim)}, extra {len(extra)}")
     for m in missing:
         print(f"  still missing: {m}")
@@ -458,7 +571,8 @@ if __name__ == "__main__":
     if not osm_files() or "--refresh" in sys.argv:
         download_osm()
     print("Pass 1: OpenStreetMap -> SUMO...")
-    netconvert(["--osm-files", ",".join(str(f) for f in osm_files())])
+    netconvert(["--osm-files", ",".join(str(f) for f in osm_files()), "--node-files", str(join_file())],
+               ["--log", str(OUT / "netconvert_pass1.log")])
     net = sumolib.net.readNet(str(NET))
     to_set, to_unset, unplaced = fixes(net)
     print(f"Pass 2: add {len(to_set)} signals the City has, remove {len(to_unset)} it doesn't")

@@ -49,14 +49,18 @@ LOST_PER_PHASE, MIN_GREEN, PED_EXTRA = 4.0, 7.0, 7.0
 # southbound got 29% of the cycle and could never pass its count (reviews 2b
 # and 3). Standard interchange plan: Macleod through both ways (lefts
 # yielding), Macleod left arrows both ways, then the ramp lefts.
-# Links: 0-5 inner pieces (always green); 6-7 WB ramp left onto Macleod S;
-# 8-11 Macleod NB through, 12 NB left; 13-14 EB ramp left onto Macleod N;
-# 15-18 Macleod SB through, 19 SB left.
+# Links (after the lane fixes from the review on branch review-3, 18 links):
+# 0-5 inner pieces (always green); 6-7 WB ramp left onto Macleod N;
+# 8-10 Macleod NB through, 11 NB left (own lane); 12-13 EB ramp left onto
+# Macleod S; 14-16 Macleod SB through, 17 SB left (own lane). The two ramp
+# lefts cross inside the junction (netconvert: "Intersecting left turns"),
+# so they get separate phases.
 HAND_PHASES = {
     "joinedS_2103349249_485359384": [
-        "GGGGGG" "rr" "GGGGg" "rr" "GGGGg",
-        "GGGGGG" "rr" "rrrrG" "rr" "rrrrG",
-        "GGGGGG" "GG" "rrrrr" "GG" "rrrrr",
+        "GGGGGG" "rr" "GGGg" "rr" "GGGg",
+        "GGGGGG" "rr" "rrrG" "rr" "rrrG",
+        "GGGGGG" "GG" "rrrr" "rr" "rrrr",
+        "GGGGGG" "rr" "rrrr" "GG" "rrrr",
     ],
 }
 
