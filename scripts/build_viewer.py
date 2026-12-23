@@ -98,6 +98,78 @@ def table_html() -> str:
             f"<tbody>{rows}</tbody></table>")
 
 
+# Driver behaviour sheet: (topic, what the model's drivers do, our setting, verdict, note)
+# verdict: "matches" | "probably not" | "unknown" | "model shortcut"
+DRIVERS = [
+    ("Following distance", "Keep about 1 second of travel time to the car ahead, plus 2.5 m when stopped.",
+     "SUMO's standard Krauss driver, 1 s gap", "matches", "Typical city gaps are 1–1.5 s."),
+    ("Dawdling", "Each second, a driver may speed up a little less than they could, so traffic isn't perfectly smooth.",
+     "imperfection 0.2 (SUMO's default is 0.5)", "unknown", ""),
+    ("Speed", "Each driver picks a personal speed of the posted limit plus or minus about 10% (80–120%).",
+     "City speed limits; spread ±10%", "unknown", "Many Calgary drivers go 10–15 km/h over on Macleod and Glenmore, so the model may be a little slow."),
+    ("Reaction time", "No separate reaction delay: drivers look and decide once a second, and the 1 s gap covers reacting.",
+     "1 s steps", "matches", ""),
+    ("Speeding up and braking", "Pull away briskly (0 to 50 km/h in about 5 s); brake comfortably at up to 4.5 m/s².",
+     "accel 2.6, decel 4.5 m/s²", "matches", ""),
+    ("Getting into the right lane", "Drivers move into their turning lane well ahead. If they can't, they stop at the end of the lane and wait for a gap.",
+     "strategic 1 (default)", "probably not", "Real drivers force their way in, or carry on and turn later; the model's drivers wait politely."),
+    ("Letting people in", "Drivers will slow down to open a gap for someone changing lanes.",
+     "cooperative 1 (the most willing)", "matches", "Fits busy times, when most people let one in."),
+    ("Squeezing into gaps", "Drivers accept lane-change gaps a bit tighter than SUMO's default.",
+     "assertive 1.5", "unknown", ""),
+    ("Passing slower cars", "Drivers change lanes to get past slower cars, at half SUMO's usual eagerness.",
+     "speed gain 0.5", "unknown", ""),
+    ("Keeping right", "Drivers don't move back to the right lane after passing.",
+     "keep right 0 (off)", "matches", "Normal for city roads here."),
+    ("Merging where a lane ends", "Drivers merge early, as soon as they see a gap. Nowhere in the model do drivers use both lanes and take turns at the merge point (a zipper).",
+     "no zipper merges", "probably not", "At busy times most Calgary drivers do zipper. Measured: at the Macleod on-ramp to Glenmore eastbound, the ramp lane is 5% full and the lane beside it 17%."),
+    ("Left turns on a green ball", "Drivers turn only when oncoming cars are far enough away, using SUMO's standard gap rules. A driver waiting inside the intersection can finish the turn when the light changes.",
+     "SUMO's gap rules (default)", "unknown", "Real drivers often take the last left or two on the yellow; how closely the model copies that hasn't been checked."),
+    ("Right on red", "Where it's allowed, drivers stop, then go when there's a gap.",
+     "allowed where signs allow", "matches", ""),
+    ("Yellow light", "A driver stops if they can stop comfortably, otherwise goes through.",
+     "default", "matches", ""),
+    ("Red light", "Nobody ever goes through a red.",
+     "never", "probably not", "A few real drivers clear the intersection on the early red."),
+    ("Patience at side streets", "A driver waiting at a stop sign never gets pushier, however long they wait.",
+     "impatience 0 (default)", "probably not", "Real drivers nose out, or someone waves them in. Being tested now."),
+    ("Rerouting", "Half the cars have a navigation app. Every 2 minutes they check the last 5 minutes of travel times, and switch if another route is at least 20% faster. Routes favour main roads over side streets.",
+     "50% of cars, 2 min, 20% faster, main roads ×3", "unknown", ""),
+    ("A car stuck in the intersection", "If a car sits in the intersection for 20 s, the others treat it as if it weren't there and drive through.",
+     "20 s", "model shortcut", "This stops one stuck car locking up a whole junction."),
+    ("Stuck for 5 minutes", "A car that hasn't moved for 5 minutes is lifted off the road and put back further along its route.",
+     "5 min", "model shortcut", "Shown on the jam map as triangles."),
+    ("Crashes", "Cars can't really crash. When the road shapes force two cars to overlap, one is lifted off and put back further along.",
+     "default", "model shortcut", ""),
+]
+
+# Odd effects counted in the diag run (seed 1 of the current best), 3-5 pm
+FUNNY = [
+    ("Cars moved on after standing 5 minutes", "192",
+     "89 in ordinary jams (Macleod 29, Elbow Dr 20, 94 Ave SE 20); 47 stuck in the wrong lane, unable to get into their turning lane "
+     "(Southland Dr 23, Macleod 23); 38 waiting to pull out that never found a gap (94 Ave SE 17, Elbow Dr 9)."),
+    ("Hard braking (\"slammed on the brakes\")", "22",
+     "14 on Macleod. The hardest was 9 m/s², a full emergency stop. Usually a car cutting into a gap that's too short, or a light changing."),
+    ("\"Crashes\" (cars overlapping)", "18",
+     "11 on a road (6 on 39 Ave SE, 3 on Elbow Dr) and 7 inside one intersection (6 at 75 Ave SW &amp; Macleod). These are quirks of the "
+     "road shapes, not real crashes; each car is lifted off and put back."),
+    ("Trouble at the Glenmore merges and weaves", "0",
+     "Cars weave at 47–74 km/h with none stuck."),
+]
+
+FUNNY_EXAMPLES = [
+    "On 94 Ave SE, near Southland, a driver waits to pull into the queue. The model's driver only goes when there's a "
+    "proper gap, never gets impatient, and nobody waves them in. After 5 minutes the model lifts them out. A real driver would have nosed in.",
+    "On Southland Dr, a driver who needs the left-turn lane is stuck in the queue beside it. A real driver squeezes in; "
+    "the model's driver waits at the end of its lane until it's moved on.",
+]
+
+VERDICT = {"matches": ("Matches Calgary driving", "ok"), "probably not": ("Probably not", "no"),
+           "unknown": ("Unknown", "unk"), "model shortcut": ("Model shortcut", "short")}
+
+DRIVER_TEST = ""   # filled in when the pushier-driver test is scored
+
+
 PAGE = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -198,6 +270,13 @@ PAGE = """<!DOCTYPE html>
 </section>
 
 <section class="card">
+  <h2>How the drivers behave</h2>
+  <p>Every assumption the model makes about drivers, marked for whether it matches Calgary driving, plus the odd
+  effects it causes (hard braking, cars stuck in the wrong lane).</p>
+  <a class="btn" href="drivers.html">Open the driver sheet</a>
+</section>
+
+<section class="card">
   <h2>What changed</h2>
   <ol class="log">__CHANGES__</ol>
 </section>
@@ -212,6 +291,62 @@ PAGE = """<!DOCTYPE html>
 </body>
 </html>
 """
+
+
+def drivers_html(css: str) -> str:
+    rows = "".join(
+        f'<li><div class="top"><b>{html.escape(t)}</b><span class="v {VERDICT[v][1]}">{VERDICT[v][0]}</span></div>'
+        f'<p>{html.escape(d)}</p><p class="small">Setting: {html.escape(st)}{(" · " + html.escape(n)) if n else ""}</p></li>'
+        for t, d, st, v, n in DRIVERS)
+    funny = "".join(f"<tr><td>{t}</td><td><b>{n}</b></td><td>{w}</td></tr>" for t, n, w in FUNNY)
+    ex = "".join(f"<li>{html.escape(x)}</li>" for x in FUNNY_EXAMPLES)
+    extra = """
+  ul.dr { list-style:none; padding:0; margin:0; } ul.dr li { padding:12px 0; border-bottom:1px solid var(--line); }
+  ul.dr li:last-child { border-bottom:0; } ul.dr p { margin:4px 0 0; }
+  .top { display:flex; justify-content:space-between; gap:10px; align-items:baseline; }
+  .v { font-size:12.5px; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; border:1.5px solid; }
+  .v.ok { color:#0a7a2f; border-color:#0a7a2f; } .v.no { color:#b3261e; border-color:#b3261e; }
+  .v.unk { color:var(--muted); border-color:var(--muted); } .v.short { color:#6a4ce2; border-color:#6a4ce2; }
+  @media (prefers-color-scheme: dark) { .v.ok { color:#4ade80; border-color:#4ade80; } .v.no { color:#f28b82; border-color:#f28b82; }
+    .v.short { color:#a99bf2; border-color:#a99bf2; } }
+  td { vertical-align:top; }"""
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How the model's drivers behave</title>
+<style>{css}{extra}</style></head>
+<body><main>
+<p class="small"><a href="./">← Progress page</a></p>
+<header><h1>How the model's drivers behave</h1>
+<p>Every assumption the simulation makes about drivers, in plain words. Each one is marked with whether it seems to match
+how people drive in Calgary. If you know better ("actually, drivers do this"), it can be changed and tested.</p></header>
+<section class="card"><h2>The cars waiting at Elbow Drive aren't a merge problem</h2>
+<p>The cars "waiting to get in" at Elbow Dr north aren't in a merge. The model has more cars heading for that entrance than the
+first piece of road can hold, so they wait off the map. That's a problem with how many cars the model sends there, not with how
+drivers merge. It's being fixed in the demand.</p>
+<p>Zipper merging does matter at the Glenmore merges and weaves, and at the 19 places where a lane ends outside a traffic light.
+There, the model's drivers merge early, not zipper. Today that doesn't cause jams: the Glenmore weaves flow at 47–74 km/h. It might
+once more cars use them.</p>{DRIVER_TEST}</section>
+<section class="card"><h2>The assumptions</h2><ul class="dr">{rows}</ul></section>
+<section class="card"><h2>Odd effects, counted</h2>
+<p class="small">From one run of the current best model, 3–5 pm, with about 58,000 cars on the road.</p>
+<table><thead><tr><th>What</th><th>How many</th><th>Where</th></tr></thead><tbody>{funny}</tbody></table>
+<h3>Two examples</h3><ul>{ex}</ul></section>
+<footer>The simulation is <a href="https://eclipse.dev/sumo/">Eclipse SUMO</a>. "Setting" names are SUMO's own (lc… = lane changing).</footer>
+</main></body></html>
+"""
+
+
+def drivers_md() -> str:
+    out = ["# How the model's drivers behave", "",
+           "Each assumption the simulation makes about drivers, and whether it seems to match Calgary driving.", "",
+           "| What | What the model's drivers do | Setting | Calgary? | Note |", "|---|---|---|---|---|"]
+    out += [f"| {t} | {d} | {st} | {VERDICT[v][0]} | {n} |" for t, d, st, v, n in DRIVERS]
+    out += ["", "## Odd effects, counted (one run, 3–5 pm)", "", "| What | How many | Where |", "|---|---|---|"]
+    out += [f"| {t} | {n} | {w.replace('&amp;', '&')} |" for t, n, w in FUNNY]
+    out += ["", "Examples:", ""] + [f"- {x}" for x in FUNNY_EXAMPLES]
+    out += ["", "Generated by `scripts/build_viewer.py` (edit `DRIVERS` there)."]
+    return "\n".join(out) + "\n"
 
 
 def main() -> None:
@@ -239,6 +374,9 @@ def main() -> None:
     if private.search(page.encode()):
         sys.exit("page would contain a local user path")
     (OUT / "index.html").write_text(page, encoding="utf-8")
+    css = re.search(r"<style>(.*?)</style>", PAGE, re.S).group(1)
+    (OUT / "drivers.html").write_text(drivers_html(css), encoding="utf-8")
+    (ROOT / "plan" / "driver-behaviour.md").write_text(drivers_md(), encoding="utf-8")
     print(f"wrote {OUT.relative_to(ROOT)}: " + ", ".join(sorted(p.name for p in OUT.iterdir())))
 
 
