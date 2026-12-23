@@ -18,6 +18,7 @@ Steps:
   5. Hash the network, demand and signal plan and compare with the lock.
 """
 from __future__ import annotations
+import collections
 
 import argparse
 import hashlib
@@ -111,10 +112,31 @@ def main() -> None:
 
     print("3. demand: re-route onto this network")
     out = SIM / "demand.rou.xml"
-    rlog = run([str(BIN / "duarouter"), "-n", str(SIM / "macleod.net.xml"), "--route-files", str(DEMAND_SRC),
+    # Edges the new network no longer has (absorbed by a junction join) are dropped from the
+    # routes first, so --repair can reconnect around them instead of stopping.
+    import re as _re
+    known = set(_re.findall(r'<edge id="([^":][^"]*)"', (SIM / "macleod.net.xml").read_text(encoding="utf-8")))
+    src_txt = DEMAND_SRC.read_text(encoding="utf-8")
+    gone = collections.Counter()
+
+    def _keep(m):
+        edges = m.group(1).split()
+        kept = [e for e in edges if e in known]
+        for e in edges:
+            if e not in known:
+                gone[e] += 1
+        return f'edges="{" ".join(kept)}"'
+    src_txt = _re.sub(r'edges="([^"]*)"', _keep, src_txt)
+    src = SIM / "demand_src_clean.rou.xml"
+    src.write_text(src_txt, encoding="utf-8")
+    if gone:
+        print("   edges gone from the network, dropped from routes before repair:",
+              ", ".join(f"{e} ({n})" for e, n in gone.most_common(8)))
+    rlog = run([str(BIN / "duarouter"), "-n", str(SIM / "macleod.net.xml"), "--route-files", str(src),
                 "--repair", "--weights.priority-factor", "3", "-o", str(out), "--no-step-log"], "duarouter")
     (SIM / "macleod.rou.alt.xml").unlink(missing_ok=True)
     (SIM / "demand.rou.alt.xml").unlink(missing_ok=True)
+    (SIM / "demand_src_clean.rou.xml").unlink(missing_ok=True)
     # The driver settings come from build_demand.DRIVER_VTYPE, not from the committed demand file
     import re as _re
     vt = _re.search(r"DRIVER_VTYPE = \((.*?)\)\n", (ROOT / "scripts" / "build_demand.py").read_text(encoding="utf-8"), _re.S)

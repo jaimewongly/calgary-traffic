@@ -789,3 +789,20 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
   - The 39 Ave SE service stubs 1450412543/1450412564 are removed.
   - Repair share after the rebuild: 21.8%.
   - The A/B is r20.
+
+### r20: the review 18 crash fix, and a test without the stuck-car shortcut, Dec 23
+
+| Variant | GEH<5 | GEH<10 | Stuck | Not inserted | Every seed | Collisions (seeds 1–5) |
+|---|---|---|---|---|---|---|
+| r20_oldnet (r19 network, late-merge drivers) | 58% (56–59) | 74% | 174 | 1,888 | 38/73 | 35, 31, 37, 31, 33 |
+| r20_fix (75 Ave join + 39 Ave stubs) | 51% (48–53) | 72% | 324 | 1,925 | 34/73 | 33, 35, 26, 36, 26 |
+| r20_noblock (`--ignore-junction-blocker -1`) | 19% (16–22) | 25% | 2,212 | 11,012 | 11/73 | 4, 5, 8, 10, 4 |
+
+- **r20_fix is worse:** −8, −8, −7, −4 and −8 per seed.
+- **Review 19 found the cause.** The 75 Ave join left out node 13151619503, 1.8 m away, so 75 Ave looped through two stop lines. MACLEOD15 S fell from 2,728 to 1,592. Its collision gains were real: 75 Ave 5 → 0, and 39 Ave 14 → 5.
+- **Without the stuck-car shortcut the model gridlocks**, so `--ignore-junction-blocker 20` stays.
+- **r21:**
+  - the join now includes 13151619503;
+  - Elbow NB at 50 Ave: the median lane now also feeds a through lane (`460544449#8` lanes (0,0),(1,1),(1,2); review 19 finding 4);
+  - `rebuild.py` now drops edges the new network lost (`172500720#6`, 224 routes) before `--repair`, instead of stopping;
+  - `timings_estimated.add.xml` is committed with its lock hash (review 19).
