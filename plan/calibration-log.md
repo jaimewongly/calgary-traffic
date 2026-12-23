@@ -293,6 +293,29 @@ Each claim was checked on main before acting.
 - **With the demand helper:** turn bans, crop ramps as trip ends, its capacity thinning capping the two new slips at 630/h (counts 891 and 732), its stale signal plan, and 75 scored sites against main's 73.
 - **Scoring notes from the review:** about 7 sites sit on entrance edges and so measure the demand file, not the simulation, and failed seeds drop silently. Results should report both.
 
+### Aerial pass 2 (Dec 23, `review-9`, `plan/aerial-check-9.md`): what was done
+
+Each item was re-checked on the current network, which includes review 8; all six held.
+
+**Done**, with every lane fed and wired and the signal plans conflict-free:
+- **42 Ave WB into Macleod** (42AVS2B): `127619001#0–#2` now 3 lanes.
+- **Macleod SB at Southland:** `1443991191#6` split 110 m from its end; the south part and `1425971199#1/#2` now 5 lanes (kerb lane and the longer bay).
+- **Blackfoot SB south of Manhattan:** `460544407#0` is 3 lanes for 299 m, then a new 104 m piece `460544407#0_s` with 4 lanes `rs|s|s|sl`. The count site stays on the north part.
+- **Blackfoot SB at 42 Ave** (BLACKF2A): 4 lanes, with the left on 1 lane `453229265#0`.
+- **Blackfoot NB at 42 Ave:** the pinch to 3 is gone; 6 lanes throughout.
+- **Count-site lane counts:** `-201498655#0` 2 lanes, `464855635#1` (MACLEOD13A) 4, `232815437#3` 2.
+
+**Code:**
+- **New `AERIAL_SPLITS`:** splits a piece a given distance from its downstream end, for bays shorter than the piece.
+- **New `AERIAL_NUMLANES`:** sets a lane count only, with the wiring left to `AERIAL_CONS`.
+- **Fix:** a layout now reads the target's new lane count when the next piece is widened too. Before, it fanned every lane into lane 0.
+
+**Not yet done:**
+- Item 5: Macleod at Glenmore, 5 lanes for 200 m.
+- Items 6–7: longer weaves and merges. These need road ends moved.
+- Item 8: the double-left and bay lengths at 58 Ave EB, Heritage EB and Macleod SB at 42 Ave.
+- `1560907168`'s kerb lane, which is wired only to the Manhattan slip.
+
 
 ### Demand helper (Dec 23, branch `demand-uncounted`): uncounted flows, CalTRACS turning counts, demand gates
 
