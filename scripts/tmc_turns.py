@@ -141,7 +141,24 @@ def match(net, loc: dict) -> tuple[dict, list[str]]:
                     rel[(leg, mv)] = (pairs[0][0].getID(), pairs[0][1].getID())
                 else:
                     notes.append(f"{leg}_{mv}: {len(pairs)} equal edge pairs, skipped")
+    # Right-turn slips that leave the approach before the junction (main 8cb86f6):
+    # the right and the straight share the edge upstream of the diverge.
+    for (name, leg), (up, right_to) in SLIP_RIGHTS.items():
+        if loc["name"].upper().startswith(name):
+            st = rel.get((leg, "straight"))
+            if st:   # every movement that used the old stop-line edge now starts upstream
+                for mv in ("left", "straight"):
+                    if rel.get((leg, mv)) and rel[(leg, mv)][0] == st[0]:
+                        rel[(leg, mv)] = (up, rel[(leg, mv)][1])
+            rel[(leg, "right")] = (up, right_to)
+            notes.append(f"{leg}_right: slip from {up}")
     return rel, notes
+
+
+SLIP_RIGHTS = {
+    ("BLACKFOOT TR SE & 58 AV SE", "west"): ("1338653385", "453229261"),
+    ("BLACKFOOT TR SE & MANHATTAN RD SE", "west"): ("251569763-AddedOffRampEdge", "460544407#0-AddedOnRampEdge"),
+}
 
 
 # Most CalTRACS studies are 6-hour counts that start at 4 pm, so 3-4 pm is often
@@ -208,9 +225,13 @@ def turn_ratios(net, hours=(15, 16, 17)) -> dict:
                 # every movement with traffic must be matched, else the shares are off
                 if any(hc[f"{leg}_{mv}"] > 0.03 * tot and pr is None for mv, pr in mvs.items()):
                     continue
+                # a share is of the cars on the from-edge, so share within the
+                # movements that leave from the same edge (slips, split approaches)
                 for mv, pr in mvs.items():
                     if pr and pr not in out[h]:
-                        out[h][pr] = hc[f"{leg}_{mv}"] / tot
+                        grp = sum(hc[f"{leg}_{m}"] for m, q in mvs.items() if q and q[0] == pr[0])
+                        if grp > 0:
+                            out[h][pr] = hc[f"{leg}_{mv}"] / grp
     return out
 
 
