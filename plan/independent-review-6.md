@@ -235,7 +235,9 @@ Four 5 s yellows, not 6. This junction has room to spare; the long A phase is th
 | D, Heritage eastbound + right slip | `GGrrrrrrrrrrGGGGrrrr` (today's phase 3) | 30 s | eastbound through 581 / 720 = 0.81 |
 | E, Heritage westbound | `rrGGGGGGrrrrrrrrrrrr` (today's phase 4) | 37 s | westbound through 678 / 888 = 0.76 |
 
-Five 5 s yellows. Only B is a new state; it has no conflict in the junction's foe table. Heritage stays split: its two dual lefts (links 6–7 and 14–15) are foes, so they cannot share a phase. **Also, Glenmore & Macleod** (count 2026, hand phases as they are): 58 / 16 / 30 / 30. Southbound through 1,761 / 2,088 = 0.84; each ramp left about 530 / 720 = 0.75; northbound left 294 / 315 with its yielding share.
+Five 5 s yellows. Only B is a new state; it has no conflict in the junction's foe table. Heritage stays split: its two dual lefts (links 6–7 and 14–15) are foes, so they cannot share a phase. Today's layout tops out at 0.90.
+
+**Also, Glenmore & Macleod** (count 2026, hand phases as they are): 58 / 16 / 30 / 30. Southbound through 1,761 / 2,088 = 0.84; each ramp left about 530 / 720 = 0.75; northbound left 294 / 315 with its yielding share.
 
 ## Suggested order
 
