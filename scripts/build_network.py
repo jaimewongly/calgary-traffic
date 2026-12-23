@@ -219,6 +219,30 @@ def lane_patch(net) -> dict[str, int]:
             if (any(c.getDirection() == "s" for c in cs) and o.getLength() <= 30
                     and o.getLaneNumber() < e.getLaneNumber() and o.getType() == e.getType()):
                 widen[o.getID()] = max(widen.get(o.getID(), 0), e.getLaneNumber())
+
+    # Pinches: a short stretch (<= 60 m, one or more pieces) narrower than the
+    # road on both sides, e.g. 42 Ave SE going 2 -> 1 -> 2 lanes for 27 m at a
+    # signal. Widen the stretch to the narrower of its neighbours.
+    def straight_next(x):
+        nxt = [o for o, cs in x.getOutgoing().items() if any(c.getDirection() == "s" for c in cs)
+               and o.getType() == x.getType()]
+        return nxt[0] if len(nxt) == 1 else None
+
+    for e in net.getEdges():
+        t = e.getType().replace("highway.", "")
+        if not t.startswith(MAJOR) or "_link" in t or "Added" in e.getID():
+            continue
+        ups = [u for u in e.getIncoming() if u.getType() == e.getType()
+               and any(c.getDirection() == "s" for c in u.getConnections(e))]
+        if not ups or max(u.getLaneNumber() for u in ups) <= e.getLaneNumber():
+            continue
+        chain, x, total = [], e, 0.0
+        while x is not None and x.getLaneNumber() == e.getLaneNumber() and total + x.getLength() <= 60:
+            chain.append(x); total += x.getLength(); x = straight_next(x)
+        if chain and x is not None and x.getLaneNumber() > e.getLaneNumber():
+            n = min(max(u.getLaneNumber() for u in ups), x.getLaneNumber())
+            for c in chain:
+                widen[c.getID()] = max(widen.get(c.getID(), 0), n)
     return widen
 
 
@@ -231,7 +255,7 @@ def lane_connections(net, widen: dict[str, int]) -> str:
     for d_id, n in widen.items():
         d = net.getEdge(d_id)
         for u in d.getIncoming():
-            if u.getLaneNumber() == n:
+            if widen.get(u.getID(), u.getLaneNumber()) == n:
                 out.append(f'  <delete from="{u.getID()}" to="{d_id}"/>')
                 out += [f'  <connection from="{u.getID()}" to="{d_id}" fromLane="{i}" toLane="{i}"/>' for i in range(n)]
         by_dir: dict[str, list] = {}
@@ -244,9 +268,9 @@ def lane_connections(net, widen: dict[str, int]) -> str:
         for o in rights:
             out.append(f'  <connection from="{d_id}" to="{o.getID()}" fromLane="0" toLane="0"/>')
         for o in lefts:
-            out.append(f'  <connection from="{d_id}" to="{o.getID()}" fromLane="{n - 1}" toLane="{o.getLaneNumber() - 1}"/>')
+            out.append(f'  <connection from="{d_id}" to="{o.getID()}" fromLane="{n - 1}" toLane="{widen.get(o.getID(), o.getLaneNumber()) - 1}"/>')
         for o in straights:
-            k, m = hi - lo, o.getLaneNumber()
+            k, m = hi - lo, widen.get(o.getID(), o.getLaneNumber())
             for j in range(k):
                 to = 0 if k == 1 else min(m - 1, round(j * (m - 1) / (k - 1)))
                 out.append(f'  <connection from="{d_id}" to="{o.getID()}" fromLane="{lo + j}" toLane="{to}"/>')
@@ -356,7 +380,7 @@ if __name__ == "__main__":
         lc = OUT / "lanes.con.xml"
         lc.write_text("<connections>\n" + lane_connections(net, widen) + "\n</connections>\n", encoding="utf-8")
         con_files.append(str(lc))
-        print(f"  widening {len(widen)} short stubs where lanes dropped at a junction")
+        print(f"  widening {len(widen)} short stubs and pinches where OSM dropped lanes")
     if edge_files:
         extra += ["--edge-files", ",".join(edge_files)]
     if con_files:
