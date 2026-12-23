@@ -31,7 +31,7 @@ def main() -> None:
     traci.start([str(Path(sumo.SUMO_HOME) / "bin" / "sumo"), "-n", str(SIM / "macleod.net.xml"),
                  "-r", a.demand, "-a", str(SIM / "timings_estimated.add.xml"),
                  "-b", "54000", "-e", str(t0 + a.secs + 10), "--no-step-log", "--no-warnings",
-                 "--time-to-teleport", "300", "--ignore-route-errors", "--ignore-junction-blocker", "20",
+                 "--time-to-teleport", "300", "--ignore-junction-blocker", "20",
                  "--device.rerouting.probability", "0.5", "--device.rerouting.period", "120"])
     traci.simulationStep(t0)
     nlanes = traci.edge.getLaneNumber(a.edge)

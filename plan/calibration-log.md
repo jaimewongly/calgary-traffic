@@ -139,3 +139,11 @@ All checked on the rebuilt network with sumolib.
 - **Not done:** `--ramps.guess` on arterials and the short acceleration lanes (F8, passed to the interchange helper); the `fixes()` candidate test (F8).
 - Two signals have pre-existing "incompatible program" warnings (right-on-red `s` against a protected left). These were there before this change.
 - **The old demand does not load on this network**, because inner edges at the joined junctions are gone. All 73 count-site edges still exist. The demand helper rebuilds on 82dce05.
+
+### Review 4 (Dec 23, branch `review-4`, `plan/independent-review-4.md`): what was done
+
+- **Demand findings (F1 split of two-way targets, F3 turn ratios with `--turn-ratio-files`, F4 `tmc_turns.py` defects, F5 a per-junction straight-share gate instead of over 40% through): with the demand helper.** Its four gates are now entrances, local-origin share, Y/ramp, and per-junction straight share within 5 points.
+- **F2, phase layouts: done.** Hand phases at Blackfoot & 58 Ave (4 phases instead of netconvert's 6) and at Blackfoot & 71 Ave (a SB left arrow). SUMO reports no new conflicts. The green times there will only make sense with the new demand: the old demand sends almost nothing through the rebuilt 58 Ave junction (Y = 0.09).
+- **Design hour:** `estimate_timings.py` now designs for 4–5 pm (`--hour 16`), the scored hour.
+- **`--ignore-route-errors` removed** from experiment, calibrate, diagnose_jams and watch_signal, so disconnected routes fail loudly. (Unknown edges already stopped SUMO even with the flag.)
+- **Open:** sizing the signal plans from the City turning counts instead of the sampled demand (F2 fix 3), once the helper's turning-count mapping is fixed. Rerouting is still 0.5 by default; it gets re-tested on the new demand (review 1 F7).

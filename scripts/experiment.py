@@ -34,7 +34,7 @@ import sumo
 ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / "sim" / "macleod"
 BIN = Path(sumo.SUMO_HOME) / "bin"
-BASE = ["--time-to-teleport", "300", "--ignore-route-errors", "--ignore-junction-blocker", "20",
+BASE = ["--time-to-teleport", "300", "--ignore-junction-blocker", "20",
         "--device.rerouting.probability", "0.5", "--device.rerouting.period", "120",
         "--device.rerouting.adaptation-steps", "18", "--no-step-log", "--no-warnings",
         "--duration-log.statistics"]

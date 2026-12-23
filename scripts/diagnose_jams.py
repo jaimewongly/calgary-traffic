@@ -49,7 +49,7 @@ def main() -> None:
     traci.start([str(Path(sumo.SUMO_HOME) / "bin" / "sumo"), "-n", str(SIM / "macleod.net.xml"),
                  "-r", str(SIM / "demand.rou.xml"), *(["-a", ",".join(add)] if add else []),
                  "-b", str(BEGIN), "-e", str(int(a.until * 3600)), "--no-step-log", "--no-warnings",
-                 "--time-to-teleport", "300", "--ignore-route-errors", *a.extra])
+                 "--time-to-teleport", "300", *a.extra])
     lanes = [l for l in traci.lane.getIDList() if not l.startswith(":")]
     first_seen: dict[str, float] = {}
     causes: dict[str, Counter] = defaultdict(Counter)
