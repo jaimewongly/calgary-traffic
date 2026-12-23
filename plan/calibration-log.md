@@ -234,3 +234,26 @@ All four are done and checked lane by lane on the rebuilt network; signal plans 
 - **Blackfoot SB at 71 Ave:** `495775866` is 4 lanes, `s|s|s|l`. The phantom 5th lane, which was the ramp merge lane, now ends at the bar.
 - **Turning-count matching** must point the 58 Ave EB and Manhattan EB rights at the slips (passed to the demand helper).
 - **Not done:** Blackfoot SB south of Manhattan (`460544407#0`), which the photo shows as 3 lanes with no median bay. It was seen in passing, not checked.
+### Interchange geometry (Dec 23, branch `interchange-geometry`)
+
+**Diagnosis (TraCI probe, 4:15–4:30 pm).** Glenmore WB loses its cars in a chain that starts at the Centre St / Fairmount ramp terminals, not in the weave itself:
+- The two terminals are a tight diamond: City signals 42 m apart, 21 m of road (two 10–11 m edges) between the stop lines.
+- At the EB terminal, Fairmount SB lane 1 is shared through + left onto the EB on-ramp. That ramp merges into a second short weave on Glenmore EB (`198245754`, 196 m), backs up, and the left-turner stops lane 1.
+- The 21 m between the terminals fills; Centre St SB cars stop inside the WB terminal (984 car-s stopped on `:27478569_4_1` in 15 min); the WB ramp's left lane loses its green "yielding" to them.
+- The WB off-ramp then passes only 200–350 cars/h, its queue reaches the diverge, lane 0 of the 144 m weave stops and the weave lane changes fail (`217651089` lane 1: 667 s blocked by lane changes).
+
+**Blackfoot.** 58 Ave was a deadlocked grid of give-way nodes (about 40 cars/h through) and NB at 46 Ave had one through lane (an untagged OSM way). Both were fixed on main in 82dce05 (forced joins, untagged lanes), so my own fixes for them are dropped. Before that merge, on the old network, my versions scored 23% (21–24) / 48%, against my baseline of 23% (20–26) / 49%. Blackfoot NB at 46 Ave went from 465–731 to 933–1,054 cars/h.
+
+| Variant (2 h, 3 seeds, 4–5 pm) | GEH<5 | GEH<10 | Glenmore WB `217651089` | Verdict |
+|---|---|---|---|---|
+| Old network: baseline | 23% (20–26) | 49% | 2,211–2,501 | |
+| Old network: tight diamond on one controller (netconvert's joint phases) | 20% (17–21) | 34% | — | Worse: lefts held at red in a shared lane |
+| Same, shared-lane turns permissive (`g`) | 24% (23–26), 2 seeds | 39% | 897–1,253 | Worse |
+| Main 9bf0932 network, demand repaired with `duarouter --repair`: baseline | **26% (25–29)** | **45%** | 4,138–4,168 | |
+| Same + joint diamond | 24% (21–27) | 45% | 4,178–4,313 | No gain |
+
+- Kept as opt-in: `build_network.py --joint-diamonds`, and `--ramp-length=N` for netconvert's guessed acceleration lanes.
+- `--ramp-length=250` cuts the guessed ramp lanes from 25 to 9, and four count-site edges (`*-AddedOnRampEdge` / `*-AddedOffRampEdge` on Blackfoot) disappear. It needs `count_sites.json` rebuilt before it can be scored, so it is not tested.
+- **Still open:** the EB on-ramp from Fairmount and its 196 m weave are what gate the WB off-ramp. Next: a probe of the EB merge on the new demand, and checking the ramp lane counts (`4483124` and `4813998` have no OSM `lanes` tag, so they are 1 lane) against imagery.
+
+**Interchange helper, merged as log only (branch `interchange-geometry` 6718cb9 kept for reference).** Its opt-in `--joint-diamonds` / `--ramp-length` showed no gain (main baseline 26% vs 24% with one controller for both ramp terminals, 3 seeds each, old demand repaired) and conflicted with main's later rewrites, so the code was not merged. Its diagnosis of Glenmore WB stands and should be re-checked on the new demand: the loss starts at the Centre St / Fairmount ramp terminals (42 m apart, 21 m of road between). Fairmount SB lane 1 carries through and left together; left-turners wait for the EB on-ramp, which backs up from a 196 m weave on Glenmore EB; the 21 m fills, Centre St SB stops inside the WB terminal, and the WB off-ramp then passes only 200–350/h, its queue reaching the 144 m weave. Main's lead-phase rule (review 6) now handles shared through/left lanes at arrows. Still to check: off-ramps `4483124` and `4813998` have no lanes tag (1 lane; the untagged-lanes rule only covers primary/secondary) and need an aerial check; `--ramp-length 250` would remove four Blackfoot count edges.
