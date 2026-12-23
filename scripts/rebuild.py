@@ -58,7 +58,8 @@ def best_lanes(txt: str, net) -> tuple[str, int, int]:
             return m.group(0)
         n[0] += 1
         return m.group(1) + 'departLane="best"' + m.group(2) + m.group(3)
-    txt = _r.sub(r'(<vehicle [^>]*?)departLane="free"([^>]*>\s*<route edges=")(\S+)', f, txt)
+    # vehicles (the repaired demand) and flows (what build_demand.py writes)
+    txt = _r.sub(r'(<(?:vehicle|flow) [^>]*?)departLane="free"([^>]*>\s*<route edges=")(\S+)', f, txt)
     return txt, n[0], n[1]
 
 
