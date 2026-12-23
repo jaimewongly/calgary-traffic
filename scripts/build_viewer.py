@@ -37,11 +37,16 @@ MILESTONES = [
     ("4 St turn out", "7:05 am", 50, 73, "a rush-hour-banned left across Macleod removed"),
     ("5-run scoring", "8:05 am", 50, 73, "results now averaged over 5 runs instead of 3"),
     ("Glenmore weaves", "9:00 am", 51, 72, "weaving sections on Glenmore lengthened to match the photos"),
+    ("Pushy drivers", "noon", 54, 73, "drivers squeeze into tighter gaps and get impatient, as Jaime described"),
+    ("Late merging", "evening", 58, 74, "drivers leave lane changes later, as Jaime described"),
 ]
 CEILING = (70, 78)   # realistic ceiling from the count audit
 
 # newest first: (when, what changed, in plain words)
 CHANGES = [
+    ("Dec 23, evening", "Drivers now change lanes later, the way you described merging: 58% of counted roads match, up from 54%. "
+                        "Red-light running was tested and dropped (too much hard braking). A fix for the crash glitches at "
+                        "75 Ave and 39 Ave is being tested."),
     ("Dec 23, afternoon", "New on this page: where the cars come from, with a map of the entrances."),
     ("Dec 23, noon", "Drivers are now pushier and more impatient, as you described: 54% of counted roads match, up from 51%, "
                      "and fewer cars get stuck."),
@@ -122,13 +127,13 @@ DRIVERS = [
     ("Letting people in", "Drivers will slow down to open a gap for someone changing lanes.",
      "cooperative 1 (the most willing)", "matches", "Fits busy times, when most people let one in."),
     ("Squeezing into gaps", "Drivers accept lane-change gaps a bit tighter than SUMO's default.",
-     "assertive 1.5", "unknown", ""),
+     "assertive 2.5 (since Dec 23; was 1.5)", "unknown", "Raised after you said drivers are pushy."),
     ("Passing slower cars", "Drivers change lanes to get past slower cars, at half SUMO's usual eagerness.",
      "speed gain 0.5", "unknown", ""),
     ("Keeping right", "Drivers don't move back to the right lane after passing.",
      "keep right 0 (off)", "matches", "Normal for city roads here."),
     ("Merging where a lane ends", "Drivers merge early, as soon as they see a gap. Nowhere in the model do drivers use both lanes and take turns at the merge point (a zipper).",
-     "no zipper merges", "probably not", "Jaime: people go all the way to the end, then get in. A late-merge test is next. Measured: at the Macleod on-ramp to Glenmore eastbound, the ramp lane is 5% full and the lane beside it 17%."),
+     "lane changes later, strategic 0.3 (since Dec 23); no zipper merges", "probably not", "Jaime: people go all the way to the end, then get in. Late lane changes tested and kept. Measured: at the Macleod on-ramp to Glenmore eastbound, the ramp lane is 5% full and the lane beside it 17%."),
     ("Left turns on a green ball", "Drivers turn only when oncoming cars are far enough away, using SUMO's standard gap rules. A driver waiting inside the intersection can finish the turn when the light changes.",
      "SUMO's gap rules (default)", "unknown", "Real drivers often take the last left or two on the yellow; how closely the model copies that hasn't been checked."),
     ("Right on red", "Where it's allowed, drivers stop, then go when there's a gap.",
@@ -136,7 +141,7 @@ DRIVERS = [
     ("Yellow light", "A driver stops if they can stop comfortably, otherwise goes through.",
      "default", "matches", ""),
     ("Red light", "Nobody ever goes through a red.",
-     "never", "probably not", "Jaime: sometimes people run a red. A small share of red-light running is next to test."),
+     "never", "probably not", "Jaime: sometimes people run a red. Tested: it caused far too much hard braking, so not kept for now."),
     ("Patience at side streets", "A driver waiting at a stop sign never gets pushier, however long they wait.",
      "impatience 0.5, assertive 2.5 (since Dec 23)", "probably not", "Jaime: drivers can be pushy and impatient. Tested and kept: fewer stuck cars."),
     ("Rerouting", "Half the cars have a navigation app. Every 2 minutes they check the last 5 minutes of travel times, and switch if another route is at least 20% faster. Routes favour main roads over side streets.",
@@ -180,8 +185,12 @@ VERDICT = {"matches": ("Matches Calgary driving", "ok"), "probably not": ("Proba
 
 DRIVER_TEST = ("<p><b>Tested: pushier drivers.</b> We made drivers squeeze into tighter gaps and get impatient the longer "
                "they wait. Over 5 runs, 54% of counted roads matched, against 51% before. Cars stuck for 5 minutes fell from 202 to 163, "
-               "and cars waiting to get onto the map fell from 2,256 to 2,104. It's kept. Next: late merging and early-red running, "
-               "tested on top of it.</p>")
+               "and cars waiting to get onto the map fell from 2,256 to 2,104. It's kept.</p>"
+               "<p><b>Tested: late merging.</b> Drivers now leave lane changes until later, as you described. 58% of counted roads "
+               "matched, up from 54%, and fewer cars were left waiting to get in. It's kept. It doesn't make drivers take turns at "
+               "the Glenmore on-ramps, though; a true zipper needs a change to how the merges are built.</p>"
+               "<p><b>Tested: red-light running.</b> Letting drivers enter up to half a second into the red made hard braking jump "
+               "from 18 to 401 in one run, and the score didn't improve. It's not kept.</p>")
 
 # Open questions for Jaime: (question, why it matters). Remove one once she answers it,
 # and add a CHANGES line saying what was done.
