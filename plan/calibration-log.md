@@ -542,3 +542,31 @@ Stuck fell from 406 to 386, and not inserted from 3,069 to 2,707. The gridlock g
 - **Shared cycles:** a signal within 250 m of a wave signal takes the 150 s cycle, with an offset of the neighbour's plus the travel time at 40 km/h. That covers 11 signals and gives +1 point and 460 fewer cars not inserted. Opt out with `--no-harmonise`.
 - **Gap-acceptance lefts lose again**, 10 points. That's 2 for 2 against, so `--gap` stays off. The left-arrow problem at Macleod & Southland (item 3) needs fewer planned lefts, not longer arrows.
 - **Gridlock gate:** still fails on not inserted (2,797). The Elbow group (item 1, 57% of the backlog) is with a demand helper.
+
+### Review 13 (Dec 23, `review-13`, `plan/independent-review-13.md`): what was done
+
+- **Macleod & 39 Ave:** the review said the hand phases made SB worse. A/B, 3 seeds, scored on the audited targets:
+
+  | Variant | GEH<5 | GEH<10 | Not in |
+  |---|---|---|---|
+  | `r13_base` (review 12 plan) | 47% | 65% | 2,797 |
+  | **`r13_sbprot`**: SB left protected only, so its lead arrow is sized from its own 348/h (29 s), then Macleod both ways with SB through only | **50%** (49–51), 51% without entrance sites | **72%** | **2,299** |
+  | `r13_old39` (netconvert's split phases back) | 36% | 68% | 2,423 |
+
+  - **Adopted:** `r13_sbprot`. The concurrent phases were the gain: putting the old plan back loses 11 points. The review was right that the SB left was undersized at 14 s plus a yield.
+- **Privacy:** the committed `variants/demand_*.rou.xml` headers carried absolute local paths. They are now stripped (ddbd89b), and `build_demand` makes them repo-relative from now on. The paths remain in two older commits (522f483, e58bd7f); removing them needs a history rewrite, which is waiting on Jaime's decision.
+- **Jam map:**
+  - On main roads, orange needs at least 15% lane occupancy and red at least 25%. Ordinary red-light queues no longer read as jams: the 3 pm panel is now mostly free.
+  - Cut-through is limited to residential streets and tested after red, so it no longer hides queues.
+- **Drive-it:** the "Southland → Macleod" label now needs at least 600 m on each road.
+- **Still to do:**
+  - Show unfinished trips and the wait to get in; mark stops in red on the line.
+  - Make a clean clone reproduce the build:
+    - `data/raw/speeds.geojson` is required;
+    - the `duarouter --repair` step should go into a script;
+    - the OSM download should be pinned.
+  - Fix the 3 missed and 3 new mixed-cycle pairs, and use offsets that point toward the wave signal.
+  - Clear the 8 remaining banned turns (74/h) and the `JOINED_RIGHTS` leftover.
+  - Handle the 6 signal lanes with no feed or exit.
+  - Fix the 18 s plaza phase at 39 Ave, which serves 0 vehicles.
+- **Jaime's visuals:** made from `r13_sbprot_s2`, the 50% model, as `jam_map_50pct.*` and `drive_trips_50pct*` in her notes folder.

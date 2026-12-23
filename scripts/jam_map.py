@@ -42,7 +42,7 @@ GOOD, FAIR, POOR, BAD = "#2f9e5a", "#e9c43b", "#ef7a2e", "#b3261e"
 INK, MUTED, BG, STREET = "#1d2330", "#687182", "#ffffff", "#d9dde3"
 MAJOR = ("highway.motorway", "highway.primary", "highway.secondary", "highway.tertiary", "link")
 METRICS = {  # (attribute, class edges low->high badness, labels)
-    "speed": ("speed ÷ limit", [0.7, 0.5, 0.3], ["free (≥70% of limit)", "slow (50–70%)", "crawling (30–50%, road 15%+ full)", "jammed (<30%, road 25%+ full)"]),
+    "speed": ("speed ÷ limit", [0.7, 0.5, 0.3], ["free (≥70% of limit)", "slow (50–70%)", "crawling (30–50%, filling)", "jammed (<30%, full)"]),
     "occupancy": ("lane occupancy", [10, 20, 35], ["<10% occupied", "10–20%", "20–35%", ">35% (queue)"]),
 }
 LABELS = [  # (match on edge name, label text)
@@ -243,7 +243,7 @@ def legend(fig, metric: str, sites: list, hour: int, y: float, fs: float = 11, s
     """stacked: road key above the count-site key (narrow GIF frames)."""
     name, _, labels = METRICS[metric]
     h1 = [Line2D([], [], color=c, lw=5, solid_capstyle="round") for c in [GOOD, FAIR, POOR, BAD, CUT]]
-    labels = list(labels) + [f"cut-through ({CUT_MIN_PER_H:.0f}+ cars/h, few start here)"]
+    labels = list(labels) + ["cut-through street"]
     y1 = y + (0.72 / fig.get_figheight() if stacked and sites else 0)
     fig.legend(h1, labels, loc="lower left", bbox_to_anchor=(0.02, y1), ncol=2, frameon=False, fontsize=fs,
                title=f"Roads: {name}", title_fontsize=fs, alignment="left", handlelength=1.6)

@@ -93,7 +93,7 @@ HAND_PHASES = {
     # ways, then 39 Ave SE/SW together, then the plaza accesses together.
     "cluster_10216135056_13302702747_27337902_4752133606_#1more": [
         {"464665346#1": "*"},
-        {"464665346#1": "sr~l", "464665350#1": "sr~l"},
+        {"464665346#1": "sr", "464665350#1": "sr~l"},   # SB left protected only (review 13: 14 s + yield could not carry 348/h)
         {"-254096346#1": "sr~l", "4450427#1": "sr~l"},
         {"-482385667": "sr~l", "1450412539": "sr~l"},
     ],

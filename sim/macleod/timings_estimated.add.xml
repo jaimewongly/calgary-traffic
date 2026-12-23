@@ -358,10 +358,11 @@
     <phase duration="4" state="srrrryyysrrrryyy"/>
   </tlLogic>
   <tlLogic id="cluster_10216135056_13302702747_27337902_4752133606_#1more" type="static" programID="estimated" offset="0">
-    <phase duration="14" state="GGGgGgGGGrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"/>
-    <phase duration="60" state="GGGgGgGggrrrrrGGGgGgGggrrrrrrrrrrrrrrr"/>
-    <phase duration="4" state="yyyyyyyyyssrrryyyyyyyyyrsrrrssrrrsrrrr"/>
-    <phase duration="50" state="rrrrrrrrrGGGggrrrrrrrrrrrrrrGGGggrrrrr"/>
+    <phase duration="29" state="GGGgGgGGGrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"/>
+    <phase duration="4" state="GGGgGgGyyssrrrsrrrrrrrrrrrrrrrrrrrrrrr"/>
+    <phase duration="45" state="GGGgGgGrrrrrrrGGGgGgGggrrrrrrrrrrrrrrr"/>
+    <phase duration="4" state="yyyyyyyrrssrrryyyyyyyyyrsrrrssrrrsrrrr"/>
+    <phase duration="46" state="rrrrrrrrrGGGggrrrrrrrrrrrrrrGGGggrrrrr"/>
     <phase duration="4" state="srrrrrrrryyyyysrrsrrrrrrrrrryyyyyrrrrs"/>
     <phase duration="14" state="rrrrrrrrrrrrrrrrrrrrrrrgGGGgrrrrrGGGgG"/>
     <phase duration="4" state="srrrrrrrrssrrrsrrrrrrrryyyyyrsrrryyyyy"/>
