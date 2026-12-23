@@ -276,3 +276,5 @@ All four are done and checked lane by lane on the rebuilt network; signal plans 
 - busy side streets (150+ cars/h, under 20% of cars starting or ending there) are drawn purple as cut-through traffic.
 
 **New check for each run:** local-street share of vehicle-km at or below about 15%.
+
+**Route choice like a navigation app (Jaime's idea, Dec 23).** Long trips stay on main roads and use side streets only near their start or end. Passed to the demand helper as a variant: routeSampler candidates come from duarouter with residential, unclassified and living_street edges costed about ×3–5, except a trip's first and last edges. It's measured by the local-street share of vehicle-km (target ≤15%, old demand 25%) and by GEH. A local OSRM or GraphHopper router is held back unless the penalty doesn't work. Result: pending.
