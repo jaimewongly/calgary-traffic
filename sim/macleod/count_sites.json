@@ -621,12 +621,12 @@
   "dir": "A",
   "adwt": 30000.0,
   "year": 2019,
-  "source": "two-way total from the daily count; direction split 60% from CalTRACS turning counts",
+  "source": "two-way total from the daily count; direction split 46% from the Sep 4 2026 Elbow & Sifton turning count (SB leaving south 1,117, NB arriving 1,326; review 18)",
   "hourly": {
-   "15": 1469,
-   "16": 1625,
-   "17": 1539,
-   "18": 1218
+   "15": 1128,
+   "16": 1248,
+   "17": 1182,
+   "18": 935
   }
  },
  {
@@ -636,12 +636,12 @@
   "dir": "B",
   "adwt": 30000.0,
   "year": 2019,
-  "source": "two-way total from the daily count; direction split 40% from CalTRACS turning counts",
+  "source": "two-way total from the daily count; direction split 54% from the Sep 4 2026 Elbow & Sifton turning count (SB leaving south 1,117, NB arriving 1,326; review 18)",
   "hourly": {
-   "15": 999,
-   "16": 1105,
-   "17": 1047,
-   "18": 828
+   "15": 1340,
+   "16": 1482,
+   "17": 1404,
+   "18": 1111
   }
  },
  {
@@ -726,12 +726,12 @@
   "dir": "B",
   "adwt": 121000.0,
   "year": 2024,
-  "source": "assumed 50/50, average shape; 4-5 pm level from the count audit",
+  "source": "assumed 50/50, average shape; 4-5 pm level from the count audit; less the 8.5% that leaves on ramp 9608497 before the site edge (2015 Glenmore & Blackfoot east right share; review 18)",
   "hourly": {
-   "15": 4087,
-   "16": 4521,
-   "17": 4282,
-   "18": 3387
+   "15": 3742,
+   "16": 4139,
+   "17": 3920,
+   "18": 3101
   }
  },
  {
@@ -891,12 +891,12 @@
   "dir": "A",
   "adwt": 15000.0,
   "year": 2019,
-  "source": "assumed 50/50, average shape, 4-5 pm share 8.7% (count audit)",
+  "source": "two-way total from the daily count, 4-5 pm share 8.7% (count audit); direction split 61% from the Sep 4 2026 Elbow & Sifton turning count (WB leaving 706, EB arriving 455; review 18)",
   "hourly": {
-   "15": 590,
-   "16": 653,
-   "17": 618,
-   "18": 489
+   "15": 718,
+   "16": 794,
+   "17": 752,
+   "18": 595
   }
  },
  {
@@ -906,12 +906,12 @@
   "dir": "B",
   "adwt": 15000.0,
   "year": 2019,
-  "source": "assumed 50/50, average shape, 4-5 pm share 8.7% (count audit)",
+  "source": "two-way total from the daily count, 4-5 pm share 8.7% (count audit); direction split 39% from the Sep 4 2026 Elbow & Sifton turning count (WB leaving 706, EB arriving 455; review 18)",
   "hourly": {
-   "15": 590,
-   "16": 653,
-   "17": 618,
-   "18": 489
+   "15": 462,
+   "16": 512,
+   "17": 484,
+   "18": 383
   }
  },
  {

@@ -584,13 +584,124 @@ LANSDOWNE = ("4868585#0", 150, "ELBOW3", "B")
 # not the 60% the split rule found (review 14, section 3c).
 SPLIT_OVERRIDE = {"ELBOW4": {"A": 0.48, "B": 0.52}}
 
+# Review 18 (--review18; needs --review14-targets).
+# Finding 1: the Glenmore & Blackfoot ramps get targets from the 2015 interchange
+# count's shares (kept for shares only, review 7) times today's approach count,
+# the way review 14 did for 9608497 alone. (ramp, approach leg, movement, section, dir)
+GB_TMC = "GLENMORE TR SE & BLACKFOOT TR SE"
+INTERCHANGE_RAMPS = [
+    ("4814000", "north", "right", "BLACKF5", "B"),      # Blackfoot SB to Glenmore WB, 19.0%
+    ("4472710", "north", "left", "BLACKF5", "B"),       # Blackfoot SB to Glenmore EB, 20.9%
+    ("1570327369", "east", "left", "GLENMORE10", "B"),  # Glenmore WB loop to Blackfoot SB, 4.3%
+    ("45409574", "west", "right", "GLENMORE8", "A"),    # Glenmore EB to Blackfoot SB, 11.9%
+    ("9608497", "east", "right", "GLENMORE10", "B"),    # Glenmore WB to Blackfoot NB, 8.5% (review 14)
+]
+# 4-5 pm levels that replace share x approach. 4814000: review 18 asks to try 800
+# (the 2015 share) first; --ramp-4814000 sets it. 45409574: 11.9% of GLENMORE8 A
+# is 690, but the Blackfoot SB chain (2,676 arriving from the interchange in 2015,
+# 2,711 at 71 Ave in 2019) has no room for more than the 480 counted in 2015.
+RAMP_LEVEL = {"4814000": 800, "45409574": 480}
+# 71 Ave SE: Blackfoot SB turning left (259 in 2019, plan 0), a turn target.
+B71_TMC = "71 AV SE & BLACKFOOT TR SE"
+B71_MOVES = [("north", "left")]
+# Finding 3: Elbow & Sifton, City turning count Sep 4 2026, 4-5 pm (in tmc_turns.EXCLUDE
+# as a long-weekend Friday, so read here directly). Elbow N entrance SB = north
+# straight + right (770), Sifton EB = west left + right (455), Sifton WB leaving =
+# north right + south left (706). ELBOW4's split from the same count: SB leaving
+# south (north straight + west right, 1,117) against NB arriving (south left +
+# straight, 1,326), 46/54 on the daily two-way total.
+ES_TMC = ("ELBOW DR SW & SIFTON BV SW", "2026-09-04")
+ES_LEVELS = {("ELBOW3", "B"): ("north_straight", "north_right"),
+             ("SIFTON1", "B"): ("west_left", "west_right"),
+             ("SIFTON1", "A"): ("north_right", "south_left")}
+# Finding 4: ramp 1570331000 (west map edge, the Glenmore EB collector to 5 St SW)
+# started 1,079/h with no target. Its approach to the 5 St signal, 1271429957, gets
+# the counted west approach there (2024) as a target.
+R1570331000 = ("1271429957", "GLENMORE TR SW & 5 ST SW (SOUTH INT)", "west", "GLENMORE7", "A")
+REVIEW18_TURNS: dict = {}  # turn targets added by review 18 (no capacity guess on them)
+THIN_FLOOR = 0.15          # --thin-floor: a capacity limit trims a road's routes, never bans them
+STREET_CAPS = True         # --no-street-count-caps: no cap below the street's own count
+
 
 def _hv(site: dict, h: int) -> float:
     return site["hourly"][h] if h in site["hourly"] else site["hourly"][str(h)]
 
 
-def review14_targets(sites: list[dict]) -> tuple[list, Path]:
-    """Extra link targets (edge, pseudo-site) and a turn-target file."""
+def _norm(name: str) -> str:
+    return " ".join(name.upper().split())
+
+
+def review18_sites(net, sites: list[dict], ramp_4814000: float) -> list:
+    """Review 18 changes to the fitted sites, in place; returns the ramp targets
+    (edge, pseudo-site), computed from the section counts before any change."""
+    from tmc_turns import load_locs, HOUR_FILL
+    by = {(s["section"], s["dir"]): s for s in sites}
+    # Fit on the audited edges (count_sites.json is the score): the generated
+    # sites still put BLACKF5 B and GLENMORE8 A on the pieces review 17 moved off.
+    aud = json.loads((SIM / "count_sites.json").read_text(encoding="utf-8"))
+    for a in aud:
+        s = by.get((a["section"], a["dir"]))
+        if s and s["edge"] != a["edge"] and net.hasEdge(a["edge"]):
+            print(f"  review 18: {a['section']} {a['dir']} fitted on the audited edge {a['edge']} (was {s['edge']})")
+            s["edge"] = a["edge"]
+    locs = {_norm(l["name"]): l for l in load_locs(shares_ok=True)}
+    h16 = locs[GB_TMC]["h16"]
+    ramps = []
+    for e_id, leg, mv, sec, d in INTERCHANGE_RAMPS:
+        share = h16[f"{leg}_{mv}"] / sum(h16[f"{leg}_{m}"] for m in ("left", "straight", "right"))
+        hourly = {h: share * _hv(by[(sec, d)], h) for h in range(BEGIN_H, END_H)}
+        lvl = ramp_4814000 if e_id == "4814000" else RAMP_LEVEL.get(e_id)
+        k = lvl / hourly[16] if lvl else 1.0
+        ramps.append((e_id, {"hourly": {h: round(v * k) for h, v in hourly.items()}}))
+        print(f"  review 18: ramp {e_id} target {round(hourly[16] * k)}/h at 4-5 pm "
+              f"({leg} {mv} {share:.1%} of {sec} {d}{'; level set to ' + str(round(lvl)) if lvl else ''})")
+    # Glenmore east entrance: GLENMORE10 B is a section count between interchanges,
+    # so it includes the cars about to leave on 9608497. The mainline source starts
+    # after that split: take the ramp's target off (review 18, finding 4).
+    g10 = by[("GLENMORE10", "B")]
+    r97 = dict(ramps)["9608497"]["hourly"]
+    old = _hv(g10, 16)
+    g10["hourly"] = {h: round(_hv(g10, h) - r97[h]) for h in range(BEGIN_H, END_H)}
+    print(f"  review 18: GLENMORE10 B (mainline entrance) {old} -> {g10['hourly'][16]}/h: ramp 9608497 not counted twice")
+    # Elbow & Sifton levels and the ELBOW4 split from the Sep 2026 turning count.
+    raw = json.loads((ROOT / "data" / "raw" / "tmc.json").read_text(encoding="utf-8"))
+    es = next(l for l in raw if _norm(l["name"]) == ES_TMC[0] and l["date"].startswith(ES_TMC[1]))["h16"]
+    for (sec, d), mvs in ES_LEVELS.items():
+        s = by[(sec, d)]
+        lvl, old = sum(es[m] for m in mvs), _hv(s, 16)
+        s["hourly"] = {h: round(_hv(s, h) * lvl / old) for h in range(BEGIN_H, END_H)}
+        s["source"] += "; 4-5 pm level from the Sep 2026 Elbow & Sifton turning count (review 18)"
+        print(f"  review 18: {sec} {d} {old} -> {lvl}/h (Elbow & Sifton turning count, Sep 2026)")
+    sb = es["north_straight"] + es["west_right"]
+    nb = es["south_left"] + es["south_straight"]
+    a4, b4 = by[("ELBOW4", "A")], by[("ELBOW4", "B")]
+    two = {h: _hv(a4, h) + _hv(b4, h) for h in range(BEGIN_H, END_H)}
+    a4["hourly"] = {h: round(v * sb / (sb + nb)) for h, v in two.items()}
+    b4["hourly"] = {h: round(v * nb / (sb + nb)) for h, v in two.items()}
+    print(f"  review 18: ELBOW4 split {sb / (sb + nb):.0%}/{nb / (sb + nb):.0%} (turning count {sb} SB, {nb} NB): "
+          f"A {a4['hourly'][16]}, B {b4['hourly'][16]}")
+    # Ramp 1570331000: its approach to the 5 St SW signal.
+    e_id, name, leg, sec, d = R1570331000
+    loc = locs[_norm(name)]
+    def tot(c):
+        return sum(c[f"{leg}_{m}"] for m in ("left", "straight", "right"))
+    hourly = {}
+    for h in range(BEGIN_H, END_H):
+        if loc.get(f"h{h}"):
+            hourly[h] = tot(loc[f"h{h}"])
+        elif h in HOUR_FILL:
+            hourly[h] = tot(loc["h16"]) * HOUR_FILL[h]
+        else:
+            hourly[h] = hourly[h - 1] * _hv(by[(sec, d)], h) / _hv(by[(sec, d)], h - 1)
+    ramps.append((e_id, {"hourly": {h: round(v) for h, v in hourly.items()}}))
+    print(f"  review 18: {e_id} (ramp 1570331000's approach to 5 St SW) target {round(hourly[16])}/h "
+          f"({name.title()} {loc['date'][:10]}, {leg} approach)")
+    return ramps
+
+
+def review14_targets(sites: list[dict], ramps18: list | None = None) -> tuple[list, Path]:
+    """Extra link targets (edge, pseudo-site) and a turn-target file. With review
+    18's ramp targets, those replace the 9608497 one and the 71 Ave left is added."""
     from tmc_turns import load_locs, HOUR_FILL
     locs = {l["name"].upper(): l for l in load_locs(shares_ok=True)}
     by = {(s["section"], s["dir"]): s for s in sites}
@@ -599,20 +710,32 @@ def review14_targets(sites: list[dict]) -> tuple[list, Path]:
     h16 = locs[name]["h16"]
     share = h16[f"{leg}_right"] / sum(h16[f"{leg}_{m}"] for m in ("left", "straight", "right"))
     extra.append((e_id, {"hourly": {h: round(share * _hv(by[(sec, d)], h)) for h in range(BEGIN_H, END_H)}}))
+    turn_sets = [(SOUTHLAND_TMC, SOUTHLAND_TURNS, ("MACLEOD17", "S")), (MACLEOD42_TMC, MACLEOD42_TURNS, ("MACLEOD17", "S"))]
+    if ramps18 is not None:
+        extra = list(ramps18)   # the ramp table (9608497 included, same share) and 1271429957
+        import sumolib as _sl
+        from tmc_turns import match
+        rel, _ = match(_sl.net.readNet(str(NET)), locs[B71_TMC])
+        t71 = {rel[k]: f"{k[0]}_{k[1]}" for k in B71_MOVES if k in rel}
+        if len(t71) != len(B71_MOVES):
+            raise SystemExit(f"STOP: 71 Ave SE turn not matched on this network: {rel}")
+        turn_sets.append((B71_TMC, t71, ("BLACKF7", "B")))
+        print(f"  review 18: 71 Ave SE left {list(t71)[0]} as a turn target ({locs[B71_TMC]['h16']['north_left']}/h)")
+        REVIEW18_TURNS.update(t71)
     e_id, cap, sec, d = LANSDOWNE
     extra.append((e_id, {"hourly": {h: round(cap * _hv(by[(sec, d)], h) / _hv(by[(sec, d)], 16)) for h in range(BEGIN_H, END_H)}}))
     lines = ["<data>"]
     for h in range(BEGIN_H, END_H):
         lines.append(f'  <interval id="t{h}" begin="{h * 3600}" end="{(h + 1) * 3600}">')
-        for name, turns in ((SOUTHLAND_TMC, SOUTHLAND_TURNS), (MACLEOD42_TMC, MACLEOD42_TURNS)):
+        for name, turns, shape in turn_sets:
             loc = locs[name]
             if loc.get(f"h{h}"):
                 c = loc[f"h{h}"]
             elif h in HOUR_FILL:
                 c = {k: v * HOUR_FILL[h] for k, v in loc["h16"].items()}
-            else:   # 6-7 pm: the next hour's share of MACLEOD17 S
+            else:   # 6-7 pm: the next hour's share of MACLEOD17 S (71 Ave: BLACKF7 B)
                 src = loc.get(f"h{h - 1}") or loc["h16"]
-                f = _hv(by[("MACLEOD17", "S")], h) / _hv(by[("MACLEOD17", "S")], h - 1)
+                f = _hv(by[shape], h) / _hv(by[shape], h - 1)
                 c = {k: v * f for k, v in src.items()}
             for (a, b), mv in turns.items():
                 lines.append(f'    <edgeRelation from="{a}" to="{b}" count="{round(c[mv])}"/>')
@@ -620,8 +743,8 @@ def review14_targets(sites: list[dict]) -> tuple[list, Path]:
     lines.append("</data>")
     tf = SIM / "turns.southland.xml"
     tf.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"  review 14 targets: ramp 9608497 {extra[0][1]['hourly'][16]}/h at 4-5 pm (share {share:.1%}), "
-          f"Lansdowne 4868585#0 {extra[1][1]['hourly'][16]}/h, 12 Southland turns and the Macleod SB left at 42 Ave ({tf.name})")
+    print(f"  review 14 targets: ramp 9608497 {dict(extra)['9608497']['hourly'][16]}/h at 4-5 pm (share {share:.1%}), "
+          f"Lansdowne 4868585#0 {extra[-1][1]['hourly'][16]}/h, 12 Southland turns and the Macleod SB left at 42 Ave ({tf.name})")
     return extra, tf
 
 
@@ -771,6 +894,15 @@ def counted_downstream(net, counted_peak: dict[str, float], e, reach_m: float = 
                     and y.getName() and y.getName() == e.getName()):
                 todo.append((y, d_y))
     return best
+
+
+def street_count(net, counted_peak: dict[str, float], e, cache: dict) -> float:
+    """Review 18: the biggest count anywhere on `e`'s street, upstream or downstream
+    in the same direction (a cap must not fall below the street's own count)."""
+    if e.getID() not in cache:
+        far = 1e9
+        cache[e.getID()] = max(counted_upstream(net, counted_peak, e, far), counted_downstream(net, counted_peak, e, far))
+    return cache[e.getID()]
 
 
 def entrance_sites(net, sites: list[dict], fringe_src: set) -> list[tuple[str, dict]]:
@@ -947,13 +1079,86 @@ def trip_ends(routes: Path, net, fringe_src: set, fringe_dst: set) -> dict:
     return res
 
 
+def thin_report(cand_routes: list[list[str]], keep_e: dict, keep_t: dict, low: float = 0.3) -> None:
+    """Review 18: every road and turn left with under `low` of its routes, with its candidates."""
+    want_e = {k for k, v in keep_e.items() if v < low}
+    want_t = {k for k, v in keep_t.items() if v < low}
+    n_e: dict = {}
+    n_t: dict = {}
+    for r in cand_routes:
+        for x in set(r) & want_e:
+            n_e[x] = n_e.get(x, 0) + 1
+        if want_t:
+            for mv in set(zip(r, r[1:])) & want_t:
+                n_t[mv] = n_t.get(mv, 0) + 1
+    rows = [(n_e.get(k, 0), f"road {k}", keep_e[k]) for k in want_e] + \
+           [(n_t.get(k, 0), f"turn {k[0]} -> {k[1]}", keep_t[k]) for k in want_t]
+    rows.sort(reverse=True)
+    print(f"  thinned below {low:.0%} of their routes: {len(want_e)} roads, {len(want_t)} turns "
+          f"(floor {THIN_FLOOR:.0%}); candidates through each:")
+    for n, what, v in rows:
+        print(f"    {what:<48} keeps {v:5.1%} of {n:6,} candidates")
+
+
+def plan_report(routes: Path, net, keep_e: dict, target_edges: list[str], fringe_src: set, hour: int = 16) -> None:
+    """Review 18: on paper, before any simulation. Each audited site whose plan is
+    under 80% of its count, with the lowest route share on its approach; the
+    plan on the extra targets; and map-edge sources with no target of their own."""
+    import xml.etree.ElementTree as ET
+    b, e = hour * 3600, (hour + 1) * 3600
+    load: dict[str, float] = {}
+    starts: dict[str, float] = {}
+    for f in ET.parse(routes).getroot().iter("flow"):
+        fb, fe = float(f.get("begin")), float(f.get("end"))
+        ov = max(0.0, min(e, fe) - max(b, fb))
+        if not ov:
+            continue
+        n = float(f.get("number")) * ov / (fe - fb)
+        r = f.find("route").get("edges").split()
+        for x in r:
+            load[x] = load.get(x, 0.0) + n
+        starts[r[0]] = starts.get(r[0], 0.0) + n
+    aud = json.loads((SIM / "count_sites.json").read_text(encoding="utf-8"))
+    geh = lambda m, c: math.sqrt(2 * (m - c) ** 2 / (m + c)) if m + c else 0.0
+
+    def lowest_upstream(e_id: str, reach: float = 800.0):
+        best, todo, seen = (1.0, None), [(net.getEdge(e_id), 0.0)], set()
+        while todo:
+            x, d = todo.pop()
+            if x.getID() in seen:
+                continue
+            seen.add(x.getID())
+            if keep_e.get(x.getID(), 1.0) < best[0]:
+                best = (keep_e[x.getID()], x.getID())
+            for y in x.getIncoming():
+                if d + y.getLength() <= reach:
+                    todo.append((y, d + y.getLength()))
+        return best
+
+    ok = sum(geh(load.get(s["edge"], 0.0), _hv(s, hour)) < 5 for s in aud)
+    print(f"Plan against the audited {len(aud)} sites at {hour}-{hour + 1} h (paper score): GEH<5 at {ok} "
+          f"({100 * ok / len(aud):.0f}%)")
+    short = [(load.get(s["edge"], 0.0) / _hv(s, hour), s) for s in aud if load.get(s["edge"], 0.0) < 0.8 * _hv(s, hour)]
+    print(f"  {len(short)} sites planned under 80% of their count:")
+    for ratio, s in sorted(short, key=lambda x: x[0]):
+        v, where = lowest_upstream(s["edge"])
+        print(f"    {s['section']:<11} {s['dir']} {s['edge']:<28} plan {load.get(s['edge'], 0.0):6.0f} count {_hv(s, hour):5} "
+              f"({ratio:4.0%}); lowest route share within 800 m upstream {v:.1%}" + (f" on {where}" if where else ""))
+    print("  plan on the extra targets: " + ", ".join(f"{x} {load.get(x, 0.0):.0f}" for x in target_edges))
+    tgt = set(target_edges) | {s["edge"] for s in aud}
+    free = sorted(((n, x) for x, n in starts.items() if x in fringe_src and x not in tgt and n > 300), reverse=True)
+    print("  map-edge sources over 300/h with no target of their own: "
+          + (", ".join(f"{x} {n:.0f}" for n, x in free) or "none"))
+
+
 def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
          trip_end_cap: float = 0.0, out_name: str = "demand.rou.xml", tmc: bool = False,
          thin: bool = True, tmc_moves: str = "left,straight,right", od_pool: bool = False,
          entrance_targets: bool = False, minimize_vehicles: float = 0.0, two_pass: bool = False,
          tmc_ratios: bool = False, tmc_ratio_tol: float = 0.1, counted_side: bool = False,
          short_starts: bool = False, cut_through: bool = False, review14: bool = False,
-         od_sanity: bool = False, start_cap: float = 0.0) -> None:
+         od_sanity: bool = False, start_cap: float = 0.0, review18: bool = False,
+         ramp_4814000: float = 800.0) -> None:
     net = sumolib.net.readNet(str(NET))
     sites = count_sites(net)
     print(f"  direction split from turning counts at {apply_tmc_splits(net, sites)} sites")
@@ -979,6 +1184,13 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
                 s_["hourly"] = {h: round(share * v) for h, v in s_.pop("_two_way").items()}
                 s_["source"] += f"; direction split {share:.0%} by flow conservation (review 14)"
                 print(f"  {s_['section']} {s_['dir']}: {_hv(s_, 16)}/h at 4-5 pm (split {share:.0%}, review 14)")
+    ramps18 = None
+    if review18:
+        if not review14:
+            raise SystemExit("STOP: --review18 builds on --review14-targets")
+        ramps18 = review18_sites(net, sites, ramp_4814000)
+    print(f"  capacity thinning: a road or turn keeps at least {THIN_FLOOR:.0%} of its routes (--thin-floor)"
+          + ("; no cap below the street's own count, whole street (--no-street-count-caps to turn off)" if STREET_CAPS else ""))
     targets = write_targets(sites)
     ent: list = []
     ramp_caps: list = []    # (edge, pseudo-site) for one-lane ramps the sampler overloads
@@ -993,7 +1205,7 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
         print(f"  {len(ent)} main entrances get the downstream section's count as a target")
     r14_turns = None
     if review14:
-        extra14, r14_turns = review14_targets(sites)
+        extra14, r14_turns = review14_targets(sites, ramps18)
         ent = list(ent) + extra14
         targets = write_targets(sites, ent)
 
@@ -1027,6 +1239,8 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     from estimate_timings import movement_flows
     out = SIM / "demand.rou.xml"
     counted = {s_["edge"] for s_ in sites}
+    if review18:   # a target edge is not also thinned for capacity
+        counted |= {e_ for e_, _ in ent}
     cand_txt = cand.read_text(encoding="utf-8")
     head = cand_txt[:cand_txt.index("<vehicle")]
     blocks = re.findall(r"    <vehicle .*?</vehicle>\n", cand_txt, flags=re.S)
@@ -1052,6 +1266,7 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     for s_ in sites:
         counted_peak[s_["edge"]] = max(counted_peak.get(s_["edge"], 0.0), max(s_["hourly"].values()))
     up_cache: dict[str, float] = {}
+    st_cache: dict[str, float] = {}
     turn_lanes: dict[tuple[str, str], set] = {}
     turn_cap: dict[tuple[str, str], float] = {}
     for tls in net.getTrafficLights():
@@ -1073,6 +1288,10 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
             minor = rank(ein) < top and rank(ein) <= RANK["tertiary"] and "_link" not in ein.getType()
             if minor:
                 cap = 350
+                if STREET_CAPS:
+                    n_st = street_count(net, counted_peak, ein, st_cache)
+                    if n_st:
+                        cap = max(cap, 1.1 * n_st)
                 if counted_side:
                     # A side street whose own count is higher than the guess
                     # (Sifton Blvd EB at Elbow: 653/h counted, capped at 350, so
@@ -1086,6 +1305,10 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
                 cap = 600
             else:
                 continue  # main-road through traffic: limited by the road capacity checks
+            if STREET_CAPS and rank(eout) <= RANK["tertiary"]:
+                n_st = street_count(net, counted_peak, eout, st_cache)
+                if n_st:
+                    cap = max(cap, 1.1 * n_st)
             if counted_side and rank(eout) <= RANK["tertiary"]:
                 # A turn into a counted side street may carry that street's count
                 # (Elbow NB left into Sifton WB: 632 counted, capped at 450 and
@@ -1138,7 +1361,7 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     elif r14_turns:
         from tmc_turns import MAX_GAP
         turn_args = ["--turn-files", str(r14_turns), "--turn-max-gap", str(MAX_GAP)]
-        for mv in list(SOUTHLAND_TURNS) + list(MACLEOD42_TURNS):
+        for mv in list(SOUTHLAND_TURNS) + list(MACLEOD42_TURNS) + list(REVIEW18_TURNS):
             turn_lanes.pop(mv, None)
     elif tmc:
         from tmc_turns import write_turns, MAX_GAP
@@ -1233,6 +1456,15 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
             if len(ramp_caps) > len(have):
                 targets = write_targets(sites, list(ent) + ramp_caps)
                 print(f"  {len(ramp_caps)} one-lane ramps capped at 1,400/h as targets")
+        if STREET_CAPS:
+            # Review 18: a piece of a counted street may carry the street's count,
+            # wherever on the street the count is (Fairmount Dr was capped at 600 a
+            # lane where FAIRMOUNT2 B counts 1,000).
+            for e_id in list(worst_e):
+                n_st = street_count(net, counted_peak, net.getEdge(e_id), st_cache)
+                if n_st:
+                    ex = net.getEdge(e_id)
+                    worst_e[e_id] *= ex.getLaneNumber() * lane_cap(ex) / max(ex.getLaneNumber() * lane_cap(ex), 1.1 * n_st)
         if counted_side:
             # An uncounted piece of a counted street (Sifton Blvd EB between its
             # count and Elbow, one tertiary lane at 600/h against 653 counted)
@@ -1244,14 +1476,16 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
                     ex = net.getEdge(e_id)
                     cap_e = max(ex.getLaneNumber() * lane_cap(ex), 1.1 * up_cache[e_id])
                     worst_e[e_id] *= ex.getLaneNumber() * lane_cap(ex) / cap_e
-        for e_id, ratio in worst_e.items():
-            if ratio > 1.0:
-                keep_e[e_id] = keep_e.get(e_id, 1.0) * 0.9 / ratio
-                new += 1
-        for mv, ratio in worst_t.items():
-            if ratio > 1.0:
-                keep_t[mv] = keep_t.get(mv, 1.0) * 0.9 / ratio
-                new += 1
+        # Each round multiplies onto last round's share. routeSampler reuses a route
+        # as often as it likes, so trimming 10% changes nothing and the share used to
+        # compound to almost 0 (review 18: 4814000 kept 49 of 5,641). THIN_FLOOR stops it.
+        for keep, worst in ((keep_e, worst_e), (keep_t, worst_t)):
+            for k_, ratio in worst.items():
+                if ratio > 1.0:
+                    old_ = keep.get(k_, 1.0)
+                    keep[k_] = max(THIN_FLOOR, old_ * 0.9 / ratio)
+                    if keep[k_] < old_ - 1e-9:
+                        new += 1
         n_cells = 0
         if start_cap > 0:
             # Review 14: 13 local edges each started 100+ cars/h (Manitou 338,
@@ -1293,6 +1527,7 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
          "cells_out": {f"{c[0]},{c[1]}": round(v, 3) for c, v in keep_o.items()},
          "cells_in": {f"{c[0]},{c[1]}": round(v, 3) for c, v in keep_d.items()}}, indent=1), encoding="utf-8")
     print(f"  final sample: {len(keep_e)} roads and {len(keep_t)} turns thinned for capacity")
+    thin_report(cand_routes, keep_e, keep_t)
     # A car type with Krauss defaults plus a little driver variety.
     txt = out.read_text(encoding="utf-8")
     vtype = DRIVER_VTYPE
@@ -1302,8 +1537,11 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     # user folder; keep them repo-relative (review 13: the repo is public).
     txt = re.sub(r'[A-Za-z]:[\\/]+Users[\\/]+[^\\/"]+[\\/]+code[\\/]+calgary-traffic[\\/]+'
                  r'(\.claude[\\/]+worktrees[\\/]+[^\\/"]+[\\/]+)?', "", txt)
+    # Any other checkout (a copy of the repo elsewhere): cut up to its sim folder.
+    txt = re.sub(r'[A-Za-z]:[\\/][^"<>\n]*?[\\/](?=sim[\\/]+macleod[\\/])', "", txt)
     out.write_text(txt, encoding="utf-8")
     gates = demand_gates(out, net, sites, fringe_src, fringe_dst, cand_routes)
+    plan_report(out, net, keep_e, [e_ for e_, _ in ent], fringe_src)
     (SIM / "demand_gates.json").write_text(json.dumps(gates, indent=1), encoding="utf-8")
     stop = {e: n for e, n in gates["ramps_over_1500"].items() if net.getEdge(e).getOutgoing()}
     if stop and not ALLOW_RAMP_OVERLOAD:
@@ -1358,6 +1596,16 @@ if __name__ == "__main__":
                     help="unsignalised secondary/primary pieces at 70 km/h or more get the trunk lane capacity (Blackfoot Trail)")
     ap.add_argument("--ramp-upper-limits", action="store_true",
                     help="one-lane ramps over 1,450/h are thinned to 1,400, not given a 1,400 target (review 17)")
+    ap.add_argument("--review18", action="store_true",
+                    help="review 18: Glenmore & Blackfoot ramp targets, 71 Ave SE left, Elbow & Sifton from the Sep 2026 "
+                         "turning count, GLENMORE10 B without ramp 9608497, a target for ramp 1570331000's approach, "
+                         "fit on the audited site edges (needs --review14-targets)")
+    ap.add_argument("--ramp-4814000", type=float, default=800.0,
+                    help="with --review18: 4-5 pm target on ramp 4814000 (Blackfoot SB to Glenmore WB); 2015 share gives 800")
+    ap.add_argument("--thin-floor", type=float, default=THIN_FLOOR,
+                    help="least share of its routes a thinned road or turn keeps (default 0.15; 0 = the old compounding)")
+    ap.add_argument("--no-street-count-caps", action="store_true",
+                    help="allow capacity caps below the street's own count (the old rule)")
     ap.add_argument("--no-thin", action="store_true", help="one routeSampler pass, no capacity thinning")
     ap.add_argument("--allow-ramp-overload", action="store_true", help="write the demand even if a one-lane ramp is over 1,500/h")
     ap.add_argument("--no-tmc-split", action="store_true", help="keep the 50/50 direction split (old targets)")
@@ -1370,6 +1618,9 @@ if __name__ == "__main__":
         WAYOUT_OWN = True
     if a_.expressway_caps:
         EXPRESSWAY_CAPS = True
+    THIN_FLOOR = a_.thin_floor
+    if a_.no_street_count_caps:
+        STREET_CAPS = False
     if a_.ramp_upper_limits:
         RAMP_UPPER = True
     if a_.allow_ramp_overload:
@@ -1388,4 +1639,4 @@ if __name__ == "__main__":
         main(a_.seed, a_.tt_from, a_.reuse_candidates, a_.trip_end_cap, a_.out, a_.tmc, not a_.no_thin, a_.tmc_moves, a_.od_pool,
              a_.entrance_targets, a_.minimize_vehicles, a_.two_pass, a_.tmc_ratios, a_.tmc_ratio_tol,
              a_.counted_side_streets, a_.no_short_starts, a_.no_cut_through, a_.review14_targets,
-             a_.od_sanity, a_.start_cap)
+             a_.od_sanity, a_.start_cap, a_.review18, a_.ramp_4814000)
