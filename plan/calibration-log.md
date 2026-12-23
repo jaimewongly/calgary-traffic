@@ -234,3 +234,44 @@ All four are done and checked lane by lane on the rebuilt network; signal plans 
 - **Blackfoot SB at 71 Ave:** `495775866` is 4 lanes, `s|s|s|l`. The phantom 5th lane, which was the ramp merge lane, now ends at the bar.
 - **Turning-count matching** must point the 58 Ave EB and Manhattan EB rights at the slips (passed to the demand helper).
 - **Not done:** Blackfoot SB south of Manhattan (`460544407#0`), which the photo shows as 3 lanes with no median bay. It was seen in passing, not checked.
+
+### Demand helper (Dec 23, branch `demand-uncounted`): uncounted flows, CalTRACS turning counts, demand gates
+
+**Data.** data.calgary.ca has no turning-movement or ramp counts. CalTRACS (trafficcounts.calgary.ca, public) has them: `scripts/fetch_tmc.py` stores the newest weekday study from 2015 on at each of 315 locations, 190 with 4–5 pm, in `data/raw/tmc.json`. `scripts/tmc_turns.py` matches them to the network.
+- Matcher: heading check; 3–4 pm filled as 4–5 pm × 0.92; 13 audit-excluded counts dropped, plus the 2015 Glenmore & Blackfoot count kept for shares only; right-turn slips at Blackfoot & 58 Ave and Manhattan.
+- The matcher also makes turn ratios, direction splits and straight-on shares.
+
+**Uncounted flows.**
+- Macleod lefts planned at 2–4× the counts. Counted lefts are 0–16%, mostly about 5%. Main's demand has e.g. Southland NB 37% vs 16% and 99 Ave SB 9% vs 2%.
+- Glenmore EB ramps are fed by too many Fairview/Fairmount interior trips.
+- Backlog: 37% of not-inserted cars are at Glenmore WB east (real, counted demand, blocked downstream). About 25% are entrance artefacts: the 58 Ave SE 27 m stub, Blackfoot SB (now 3 lanes), Horton Rd and 7 St SW.
+
+**Targets** (`build_demand.py`, on by default; `--no-tmc-split` gives main's):
+- direction splits from the turning counts, at 52–62 sites, keeping two-way levels;
+- count-audit fixes 3 and 6 (MACLEOD16/17 overrides, Glenmore 53/47 EB, GLENMORE8 at its 2022–24 mean);
+- FAIRMOUNT1 aliased to Centre St, which gives 75 sites.
+
+**Demand.**
+- `--od-pool`: through, in, out and local OD with gravity decay and several routes per OD.
+- `--entrance-targets`: each main entrance gets its downstream count.
+- `--two-pass`: through candidates are sampled first, then the rest against the residual.
+- Gates are printed and written to `demand_gates.json`. The through-share gate is replaced by straight-on share within 5 points at main-road approaches (gate 80%).
+
+**3-seed, 2 h, scored 4–5 pm, network f72f806, timings estimated per demand:**
+
+| demand | GEH<5 main targets | GEH<5 audited targets | GEH<10 (main / audited) | stuck | not in | entrances ok | straight ±5 | local starts (pool) | Y≥0.9 | 1-lane ramps >1,500 | local veh-km planned / simulated |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ctrl (main method) | 38% (36–40) | 21% (19–23) | 62 / 53 | 636 | 2,217 | 4/12 | 39% | 58% (32%) | 15 | 1 | 11% / 20% |
+| odtp (OD pool, entrance targets, two-pass, thinning) | 28% (26–30) | 29% (27–32) | 49 / 62 | 275 | 2,810 | 9/12 | 42% | 37% (32%) | 17 | 3 | 9% / 16% |
+| odtpnt (same, no thinning) | 13% (12–14) | 16% (14–18) | 24 / 24 | 1,186 | 17,358 | 11/12 | 32% | 49% (32%) | 30 | 6 | 14% / 27% (gridlocks) |
+
+Neither demand passes the gridlock gate (stuck under 0.5%, not inserted under 1%). Each demand scores best against the targets it was fitted to. Against the audited targets, odtp is +8 points GEH<5 and +9 GEH<10 with half the stuck cars. Main's targets have a ceiling of about 48% (count audit).
+
+**Tried, no gain:**
+- per-cell trip-end caps (cap1 is drastic, cap2 moves the load);
+- full absolute TMC turn targets (thinning collapses the pool; without thinning it gives 29% link GEH on paper);
+- `--optimize full` (479 distinct routes);
+- TMC lefts/rights only (entrance gates fail);
+- `--tmc-ratios` (routeSampler turn-ratio mode) did not finish in 45 min on the 95k-route pool.
+
+The local-street share is under 15% in the planned routes. It rises to 16–20% in simulation, which points at en-route rerouting (probability 0.5) rather than at the routeSampler routes. Left shares at Macleod are still 2–4× the counts in every variant: turn GEH<5 is 45% for ctrl and 40% for odtp, over 1,010 counted movements.
