@@ -16,3 +16,6 @@ sim/**/calibration_exp*.json
 sim/**/jam_report.json
 sim/**/lanes.*.xml
 sim/**/no_uturns.con.xml
+tests/saturation/t.*
+sim/**/right_on_red.nod.xml
+sim/**/runs/weave/

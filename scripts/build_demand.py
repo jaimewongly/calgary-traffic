@@ -292,14 +292,40 @@ def main(seed: int = 42, tt_from: str | None = None) -> None:
     keep_t: dict[tuple[str, str], float] = {}   # turn -> share to keep
     filtered = SIM / "candidates.kept.rou.xml"
 
-    # Turning movements at signals that need a lane of their own: (in, out) -> lanes
+    # Movements at signals and their practical capacity per lane. A side street
+    # meeting a bigger road only gets a small slice of the green, so all of its
+    # movements are capped low; on the main road, left turns get a short arrow
+    # phase and right turns a little more. (A flat 550/lane let the sampler load
+    # 71 Ave's turns onto Macleod until Webster gave Macleod only 32% of green.)
+    RANK = {"motorway": 6, "trunk": 5, "primary": 4, "secondary": 3, "tertiary": 2}
+
+    def rank(e) -> int:
+        t = e.getType().replace("highway.", "").split("|")[0].replace("_link", "")
+        return RANK.get(t, 1)
+
     turn_lanes: dict[tuple[str, str], set] = {}
+    turn_cap: dict[tuple[str, str], float] = {}
     for tls in net.getTrafficLights():
-        for lin, lout, _ in tls.getConnections():
+        conns_ = tls.getConnections()
+        top = max(rank(lin.getEdge()) for lin, _, _ in conns_)
+        for lin, lout, _ in conns_:
             ein, eout = lin.getEdge(), lout.getEdge()
             conns = ein.getConnections(eout)
-            if conns and conns[0].getDirection() in ("l", "L", "r", "R", "t"):
-                turn_lanes.setdefault((ein.getID(), eout.getID()), set()).add(lin.getID())
+            if not conns:
+                continue
+            d = conns[0].getDirection()
+            minor = rank(ein) < top and "_link" not in ein.getType()
+            if minor:
+                cap = 350
+            elif d in ("l", "L", "t"):
+                cap = 450
+            elif d in ("r", "R"):
+                cap = 600
+            else:
+                continue  # main-road through traffic: limited by the road capacity checks
+            mv = (ein.getID(), eout.getID())
+            turn_lanes.setdefault(mv, set()).add(lin.getID())
+            turn_cap[mv] = cap
 
     def write_filtered() -> int:
         kept = []
@@ -334,7 +360,7 @@ def main(seed: int = 42, tt_from: str | None = None) -> None:
             for (a_, _), n in moves.items():
                 per_edge[a_] = per_edge.get(a_, 0.0) + n
             for mv, ls in turn_lanes.items():
-                ratio = moves.get(mv, 0.0) / (550 * len(ls))
+                ratio = moves.get(mv, 0.0) / (turn_cap[mv] * len(ls))
                 worst_t[mv] = max(worst_t.get(mv, 0.0), ratio)
             for e_id, n in per_edge.items():
                 if e_id in counted:

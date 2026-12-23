@@ -174,6 +174,29 @@ def fixes(net) -> tuple[list[str], list[str], list[str]]:
     return sorted(set(to_set)), to_unset, unplaced
 
 
+def right_on_red() -> None:
+    """Pass 3. Alberta allows a right turn on red after a full stop; SUMO's
+    default signal doesn't, so every right-turner (off-ramps, side streets)
+    would wait for a green it doesn't need in real life."""
+    net = sumolib.net.readNet(str(NET))
+    tls_nodes = [n for n in net.getNodes() if n.getType() == "traffic_light"]
+    nod = OUT / "right_on_red.nod.xml"
+    nod.write_text("<nodes>\n" + "".join(
+        f'  <node id="{n.getID()}" x="{n.getCoord()[0]:.2f}" y="{n.getCoord()[1]:.2f}" type="traffic_light_right_on_red"/>\n'
+        for n in tls_nodes) + "</nodes>\n", encoding="utf-8")
+    tmp = NET.with_suffix(".pass2.xml")
+    NET.replace(tmp)
+    r = subprocess.run([str(Path(sumo.SUMO_HOME) / "bin" / "netconvert"), "--sumo-net-file", str(tmp),
+                        "--node-files", str(nod), "--output-file", str(NET), "--output.street-names", "true",
+                        "--no-turnarounds.except-deadend", "--no-warnings"])
+    if r.returncode != 0:
+        tmp.replace(NET)
+        print("  (right turn on red could not be applied; network left without it)")
+        return
+    tmp.unlink()
+    print(f"  right turn on red at {len(tls_nodes)} signals (Alberta rule)")
+
+
 def lane_patch(net) -> dict[str, int]:
     """Carry lanes through short stubs at junctions.
 
@@ -350,4 +373,5 @@ if __name__ == "__main__":
                         "--output.street-names", "true", "--no-turnarounds.except-deadend",
                         "--no-warnings", *extra], check=True)
         tmp.unlink()
+    right_on_red()
     report(sumolib.net.readNet(str(NET)))

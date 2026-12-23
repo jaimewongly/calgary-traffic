@@ -128,13 +128,24 @@ def main() -> None:
         spare = avail - sum(mins)
         shares = [yp / Y if Y > 0 else 1 / len(greens) for yp in y_phase]
         durs = [round(m + spare * s) for m, s in zip(mins, shares)]
+        # Right turn on red (Alberta): a right-turn link that is red becomes 's'
+        # (stop, then go when clear) at junctions built as right-on-red.
+        ror = set()
+        for lin, lout, idx in conns:
+            c = lin.getEdge().getConnections(lout.getEdge())
+            if c and c[0].getDirection() in ("r", "R") and "right_on_red" in lin.getEdge().getToNode().getType():
+                ror.add(idx)
+
+        def with_ror(state: str) -> str:
+            return "".join("s" if (i in ror and ch == "r") else ch for i, ch in enumerate(state))
+
         out.append(f'  <tlLogic id="{tls.getID()}" type="static" programID="estimated" offset="0">')
         k = 0
         for i, p in enumerate(phases):
             d = durs[k] if i in greens else p.duration
             if i in greens:
                 k += 1
-            out.append(f'    <phase duration="{d}" state="{p.state}"/>')
+            out.append(f'    <phase duration="{d}" state="{with_ror(p.state)}"/>')
         out.append("  </tlLogic>")
         cycle = sum(durs) + fixed
         rows.append({"tls": tls.getID(), "phases": len(greens), "Y": round(Y, 2), "cycle_s": round(cycle),
