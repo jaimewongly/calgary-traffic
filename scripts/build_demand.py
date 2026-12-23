@@ -424,7 +424,13 @@ LANE_CAP = {"motorway": 2000, "motorway_link": 1500, "trunk": 1800, "primary": 1
 
 
 def lane_cap(e) -> float:
-    return LANE_CAP.get(e.getType().replace("highway.", "").split("|")[0], 400)
+    t = e.getType().replace("highway.", "").split("|")[0]
+    # Short free-flow right-turn slips (no signal at their end) carry far more
+    # than a link road's lane: Blackfoot & 58 Ave counts 891/h and Manhattan
+    # 732/h on one-lane slips that the 700 x 0.9 cap held to 630 (review 8).
+    if t.endswith("_link") and e.getLength() < 150 and e.getToNode().getType() != "traffic_light":
+        return 1200
+    return LANE_CAP.get(t, 400)
 
 
 def tt_args(run: str | None) -> list[str]:
