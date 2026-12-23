@@ -110,7 +110,10 @@ def main() -> None:
     ap.add_argument("--routes", default=str(SIM / "demand.rou.xml"))
     ap.add_argument("--note", default="", help="free text for the results table")
     ap.add_argument("--detail", action="store_true",
-                    help="also write 15-minute edge data (ed15.xml), used by validate.py")
+                    help="also write 15-minute edge data (ed15.xml), used by validate.py and jam_map.py")
+    ap.add_argument("--fcd-sample", type=float, default=0.0, metavar="P",
+                    help="also record second-by-second positions (fcd.xml.gz, lon/lat) for a random "
+                         "share P of the cars (e.g. 0.02), used by drive_trips.py; off by default")
     ap.add_argument("--max-parallel", type=int, default=6,
                     help="most SUMO jobs this run holds at once (leaves slots for other threads)")
     a = ap.parse_args()
@@ -153,6 +156,14 @@ def main() -> None:
                 del base[i:i + (2 if i + 1 < len(base) and not base[i + 1].startswith("--") else 1)]
         args = [str(BIN / "sumo"), "-n", net, "-r", routes, "-a", ",".join(adds),
                 "-b", str(b), "-e", str(e), "--seed", str(k), *base, "--statistic-output", str(out / "stats.xml"), *extra]
+        if a.fcd_sample > 0:  # a small sample of cars, position every second, gzipped
+            args += ["--fcd-output", str(out / "fcd.xml.gz"), "--fcd-output.geo",
+                     "--fcd-output.attributes", "x,y,speed,lane",
+                     "--device.fcd.probability", str(a.fcd_sample), "--device.fcd.deterministic"]
+        # what was run, so jam_map.py / drive_trips.py can find the right network
+        (out / "run.json").write_text(json.dumps({"net": net, "routes": routes, "additional": adds,
+                                                  "begin": b, "end": e, "seed": k, "args": args}, indent=1),
+                                      encoding="utf-8")
         while sum(1 for *_, q, _s in procs if q.poll() is None) >= a.max_parallel:
             time.sleep(5)
         slot = take_slot()
