@@ -247,9 +247,30 @@ AERIAL_LANES = {
     "463680489#0":  "r|s|l",        # Chinook exit at 61 Ave: 3 lanes
     "460895719#0":  "rs|s|l",       # 42 Ave EB at Blackfoot: middle lane through only
     "453229248#0":  "s|s|l",        # 42 Ave WB at Blackfoot
-    "460544403#0":  "rs|s|s",       # 58 Ave EB at Blackfoot: lefts use the turning roadway
+    "460544403#0":  "s|s",          # 58 Ave EB at Blackfoot: 2 through; rights use slip 254240237 (review-5c)
     "460544413#0":  "rs|s",         # 58 Ave WB at Blackfoot: lefts use the turning roadway
+    # Manhattan Rd EB at Blackfoot (review-5c): stop line l,s,s; rights on the
+    # slip 251569760, fed by a 4-lane approach instead of one lane for 91 m.
+    "460544424#0":  "s|s|l",
+    "251569763-AddedOffRampEdge": "r|s|s|s",
+    "251569763":    "s|s",
+    # 71 Ave WB at Blackfoot (review-5c; OSM turn:lanes:backward=left|right)
+    "-202727239":   "r|l",
+    # Blackfoot SB at 71 Ave (review-5c): 4 lanes s,s,s,l; the 5th was the
+    # tail of the Glenmore ramp merge lane
+    "495775866":    "s|s|s|l",
 }
+
+# Explicit lane-to-lane wiring that goes with AERIAL_LANES: (from, to,
+# [(fromLane, toLane), ...]). Replaces every connection from -> to.
+AERIAL_CONS = [
+    ("1338653385", "460544403#0", [(1, 0), (2, 1)]),                  # 58 Ave EB; lane 0 keeps the slip
+    ("251569763", "251569763-AddedOffRampEdge", [(0, 0), (0, 1), (1, 2), (1, 3)]),
+    ("198384141#14", "251569763", [(0, 0), (1, 1)]),                  # Manhattan: lane 1 also goes straight
+    ("251569763-AddedOffRampEdge", "460544424#0", [(1, 0), (2, 1), (3, 2)]),
+    ("-1558039028#0", "-202727239", [(0, 0), (1, 1)]),                # 71 Ave WB; lane 1 keeps the frontage road
+    ("495775864", "495775866", [(0, 0), (1, 1), (2, 2), (3, 3), (4, 3)]),  # Blackfoot SB: ramp merge lane ends at the bar
+]
 
 
 def aerial_lanes() -> None:
@@ -287,6 +308,12 @@ def aerial_lanes() -> None:
                 else:
                     to = min(j, m - 1)
                 cons.append(f'  <connection from="{eid}" to="{o}" fromLane="{i}" toLane="{to}"/>')
+    for a_, b_, pairs in AERIAL_CONS:
+        if not (net.hasEdge(a_) and net.hasEdge(b_)):
+            print(f"  ! aerial wiring {a_} -> {b_}: edge not in the network")
+            continue
+        cons.append(f'  <delete from="{a_}" to="{b_}"/>')
+        cons += [f'  <connection from="{a_}" to="{b_}" fromLane="{fl}" toLane="{tl}"/>' for fl, tl in pairs]
     ef, cf = OUT / "aerial.edg.xml", OUT / "aerial.con.xml"
     ef.write_text("<edges>\n" + "\n".join(edges) + "\n</edges>\n", encoding="utf-8")
     cf.write_text("<connections>\n" + "\n".join(cons) + "\n</connections>\n", encoding="utf-8")
