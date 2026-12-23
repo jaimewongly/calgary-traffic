@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import json
 import re
 import shutil
 import sys
@@ -41,6 +42,8 @@ CEILING = (70, 78)   # realistic ceiling from the count audit
 
 # newest first: (when, what changed, in plain words)
 CHANGES = [
+    ("Dec 23, 10 am", "Your answers so far: drivers merge late (all the way to the end), sometimes run reds, and are pushy and impatient. "
+                      "Each is being tested as a change to the model's drivers. The driver sheet now has buttons, so you can answer the rest there."),
     ("Dec 23, morning", "The pictures now sit on a real street map, with big labels for the main roads."),
     ("Dec 23, 9 am", "The weaving sections on Glenmore, where cars merge on and off between ramps, now have the lengths "
                      "measured from aerial photos. One Blackfoot counter was being compared with the wrong piece of road; "
@@ -122,7 +125,7 @@ DRIVERS = [
     ("Keeping right", "Drivers don't move back to the right lane after passing.",
      "keep right 0 (off)", "matches", "Normal for city roads here."),
     ("Merging where a lane ends", "Drivers merge early, as soon as they see a gap. Nowhere in the model do drivers use both lanes and take turns at the merge point (a zipper).",
-     "no zipper merges", "probably not", "At busy times most Calgary drivers do zipper. Measured: at the Macleod on-ramp to Glenmore eastbound, the ramp lane is 5% full and the lane beside it 17%."),
+     "no zipper merges", "probably not", "Jaime: people go all the way to the end, then get in. A late-merge test is next. Measured: at the Macleod on-ramp to Glenmore eastbound, the ramp lane is 5% full and the lane beside it 17%."),
     ("Left turns on a green ball", "Drivers turn only when oncoming cars are far enough away, using SUMO's standard gap rules. A driver waiting inside the intersection can finish the turn when the light changes.",
      "SUMO's gap rules (default)", "unknown", "Real drivers often take the last left or two on the yellow; how closely the model copies that hasn't been checked."),
     ("Right on red", "Where it's allowed, drivers stop, then go when there's a gap.",
@@ -130,9 +133,9 @@ DRIVERS = [
     ("Yellow light", "A driver stops if they can stop comfortably, otherwise goes through.",
      "default", "matches", ""),
     ("Red light", "Nobody ever goes through a red.",
-     "never", "probably not", "A few real drivers clear the intersection on the early red."),
+     "never", "probably not", "Jaime: sometimes people run a red. A small share of red-light running is next to test."),
     ("Patience at side streets", "A driver waiting at a stop sign never gets pushier, however long they wait.",
-     "impatience 0 (default)", "probably not", "Real drivers nose out, or someone waves them in. Being tested now."),
+     "impatience 0 (default)", "probably not", "Jaime: drivers can be pushy and impatient. Being tested now."),
     ("Rerouting", "Half the cars have a navigation app. Every 2 minutes they check the last 5 minutes of travel times, and switch if another route is at least 20% faster. Routes favour main roads over side streets.",
      "50% of cars, 2 min, 20% faster, main roads ×3", "unknown", ""),
     ("A car stuck in the intersection", "If a car sits in the intersection for 20 s, the others treat it as if it weren't there and drive through.",
@@ -151,8 +154,10 @@ FUNNY = [
     ("Hard braking (\"slammed on the brakes\")", "22",
      "14 on Macleod. The hardest was 9 m/s², a full emergency stop. Usually a car cutting into a gap that's too short, or a light changing."),
     ("\"Crashes\" (cars overlapping)", "18",
-     "11 on a road (6 on 39 Ave SE, 3 on Elbow Dr) and 7 inside one intersection (6 at 75 Ave SW &amp; Macleod). These are quirks of the "
-     "road shapes, not real crashes; each car is lifted off and put back."),
+     "Far too many. Real life: the City's incident feed has about 1 reported crash on these roads per 10 weekday afternoons, 3–5 pm "
+     "(121 in 5 years, most at Glenmore &amp; Blackfoot). The feed misses minor ones, so the true number is somewhat higher, but nowhere near 18. "
+     "The model's are quirks, not real crashes: 6 happen at one junction near 75 Ave SW &amp; Macleod, on the same route every 20 minutes, "
+     "and 6 on a 7 m piece of 39 Ave SE, where cars bump into each other. Each car is lifted off and put back."),
     ("Trouble at the Glenmore merges and weaves", "0",
      "Cars weave at 47–74 km/h with none stuck."),
 ]
@@ -164,6 +169,9 @@ FUNNY_EXAMPLES = [
     "the model's driver waits at the end of its lane until it's moved on.",
 ]
 
+# Jaime's answers given in chat (her own picks in the browser override these)
+PREFILL = {"Merging where a lane ends": "no", "Red light": "no", "Patience at side streets": "no"}
+
 VERDICT = {"matches": ("Matches Calgary driving", "ok"), "probably not": ("Probably not", "no"),
            "unknown": ("Unknown", "unk"), "model shortcut": ("Model shortcut", "short")}
 
@@ -172,10 +180,6 @@ DRIVER_TEST = ""
 # Open questions for Jaime: (question, why it matters). Remove one once she answers it,
 # and add a CHANGES line saying what was done.
 QUESTIONS = [
-    ("At busy times, do drivers zipper merge where Glenmore ramps join (both lanes to the end, taking turns)? Or do most merge early?",
-     "The model's drivers merge early."),
-    ("Do drivers waiting at a side street get pushier the longer they wait, or does someone usually wave them in?",
-     "The model's drivers never get pushier. A test with more impatient drivers is running now."),
     ("When a driver is in the wrong lane near a turn, do they force their way over, or carry on and turn later?",
      "The model's drivers stop and wait for a gap. This causes 47 of the 192 cars that get stuck for 5 minutes."),
     ("How fast do people really drive on Macleod and Glenmore at 4-5 pm when it's moving: at the limit, or 10-15 km/h over?",
@@ -319,7 +323,9 @@ PAGE = """<!DOCTYPE html>
 def drivers_html(css: str) -> str:
     rows = "".join(
         f'<li><div class="top"><b>{html.escape(t)}</b><span class="v {VERDICT[v][1]}">{VERDICT[v][0]}</span></div>'
-        f'<p>{html.escape(d)}</p><p class="small">Setting: {html.escape(st)}{(" · " + html.escape(n)) if n else ""}</p></li>'
+        f'<p>{html.escape(d)}</p><p class="small">Setting: {html.escape(st)}{(" · " + html.escape(n)) if n else ""}</p>'
+        f'<div class="pick" data-k="{html.escape(t)}"><span class="small">You:</span>'
+        f'<button data-a="yes">Matches</button><button data-a="no">Doesn\'t match</button><button data-a="unsure">Not sure</button></div></li>'
         for t, d, st, v, n in DRIVERS)
     funny = "".join(f"<tr><td>{t}</td><td><b>{n}</b></td><td>{w}</td></tr>" for t, n, w in FUNNY)
     ex = "".join(f"<li>{html.escape(x)}</li>" for x in FUNNY_EXAMPLES)
@@ -332,7 +338,12 @@ def drivers_html(css: str) -> str:
   .v.unk { color:var(--muted); border-color:var(--muted); } .v.short { color:#6a4ce2; border-color:#6a4ce2; }
   @media (prefers-color-scheme: dark) { .v.ok { color:#4ade80; border-color:#4ade80; } .v.no { color:#f28b82; border-color:#f28b82; }
     .v.short { color:#a99bf2; border-color:#a99bf2; } }
-  td { vertical-align:top; }"""
+  td { vertical-align:top; }
+  .pick { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px; }
+  .pick button { font:inherit; font-size:14px; padding:8px 12px; min-height:40px; border-radius:999px; border:1.5px solid var(--line);
+    background:transparent; color:inherit; cursor:pointer; }
+  .pick button.on { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:700; }
+  #copy { width:100%; border:0; font:inherit; cursor:pointer; margin-top:14px; }"""
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -350,11 +361,46 @@ drivers merge. It's being fixed in the demand.</p>
 <p>Zipper merging does matter at the Glenmore merges and weaves, and at the 19 places where a lane ends outside a traffic light.
 There, the model's drivers merge early, not zipper. Today that doesn't cause jams: the Glenmore weaves flow at 47–74 km/h. It might
 once more cars use them.</p>{DRIVER_TEST}</section>
-<section class="card"><h2>The assumptions</h2><ul class="dr">{rows}</ul></section>
+<section class="card"><h2>The assumptions</h2>
+<p class="small">Tap what you think for each one. Your picks stay saved on this phone. When you're done, copy them and paste them to Claude.
+Answers you gave in chat are already filled in.</p>
+<ul class="dr">{rows}</ul>
+<button id="copy" class="btn">Copy my answers</button><p id="copied" class="small" aria-live="polite"></p></section>
 <section class="card"><h2>Odd effects, counted</h2>
 <p class="small">From one run of the current best model, 3–5 pm, with about 58,000 cars on the road.</p>
 <table><thead><tr><th>What</th><th>How many</th><th>Where</th></tr></thead><tbody>{funny}</tbody></table>
 <h3>Two examples</h3><ul>{ex}</ul></section>
+<script>
+const PREFILL = {json.dumps(PREFILL)};
+const KEY = "drivers-answers-v1";
+let saved = {{}};
+try {{ saved = JSON.parse(localStorage.getItem(KEY) || "{{}}"); }} catch (e) {{}}
+const answers = Object.assign({{}}, PREFILL, saved);
+const LABEL = {{yes: "Matches", no: "Doesn't match", unsure: "Not sure"}};
+function paint() {{
+  document.querySelectorAll(".pick").forEach(p => p.querySelectorAll("button").forEach(b => {{
+    const on = answers[p.dataset.k] === b.dataset.a;
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+  }}));
+}}
+document.querySelectorAll(".pick button").forEach(b => b.addEventListener("click", () => {{
+  const k = b.closest(".pick").dataset.k;
+  answers[k] = answers[k] === b.dataset.a ? undefined : b.dataset.a;
+  saved[k] = answers[k] || null;
+  try {{ localStorage.setItem(KEY, JSON.stringify(saved)); }} catch (e) {{}}
+  paint();
+}}));
+document.getElementById("copy").addEventListener("click", async () => {{
+  const lines = [...document.querySelectorAll(".pick")].filter(p => answers[p.dataset.k])
+      .map(p => "- " + p.dataset.k + ": " + LABEL[answers[p.dataset.k]]);
+  const text = "My driver sheet answers:\\n" + (lines.join("\\n") || "(none picked yet)");
+  const msg = document.getElementById("copied");
+  try {{ await navigator.clipboard.writeText(text); msg.textContent = "Copied " + lines.length + " answers. Paste them to Claude."; }}
+  catch (e) {{ const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
+         document.execCommand("copy"); t.remove(); msg.textContent = "Copied " + lines.length + " answers."; }}
+}});
+paint();
+</script>
 <footer>The simulation is <a href="https://eclipse.dev/sumo/">Eclipse SUMO</a>. "Setting" names are SUMO's own (lc… = lane changing).</footer>
 </main></body></html>
 """
