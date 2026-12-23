@@ -845,7 +845,7 @@ def main() -> None:
         if lost:
             sys.exit(f"GIF frame {k}: key colours {lost} lost in the palette")
     pal[0].save(gif, save_all=True, append_images=pal[1:], duration=[1400] * (len(pal) - 1) + [2800], loop=0,
-                optimize=False)
+                optimize=True)
     # the legend for the page, as data (build_viewer.py renders it as HTML)
     n_sites = [sum(1 for _, g in sites if lo <= g < hi) for lo, hi in [(0, 5), (5, 10), (10, 1e9)]] if sites else []
     leg = {"run": run.name, "net_sha256": rr.meta.get("net_sha256", ""), "metric": a.metric,
