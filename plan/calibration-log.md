@@ -345,3 +345,21 @@ Each item was re-checked on the current network, which includes review 8; all si
   - About 105–144 of each run's removals are collisions, which `--no-warnings` hides.
   - Departures dip in each hour's last 5 min, a `--write-flows number` artifact.
   - Local OSRM or GraphHopper isn't needed: the planned routes already behave like a navigation app.
+
+### Scores on net7 (Dec 23, main 75c3a22, old rerouting rule, 3 seeds, scored 4–5 pm)
+
+"−ent" means without the 8 count sites within 100 m of an entrance.
+
+| Run | GEH<5 main (−ent) | GEH<5 audited (−ent) | GEH<10 main / audited | Stuck / not in, % of inserted | Collisions | Local veh-km |
+|---|---|---|---|---|---|---|
+| ctrl | 12% (9%) | 14% (16%) | 27 / 27 | 3.9 / 17.1 | 252 | 27% |
+| odtp | **30% (29%)** | 23% (22%) | 48 / 53 | 0.63 / 6.8 | 115 | 19% |
+| ctrl, rerouting 0.1 | 14% | 15% | 27 / 23 | 6.9 / 22.6 | — | 15% |
+| ctrl, rerouting 0 | 9% | 14% | 17 / 22 | 7.7 / 25.2 | — | 12% |
+| odtp, rerouting 0.1 | 14% | 20% | 30 / 36 | 1.9 / 11.6 | — | 11% |
+| odtp, rerouting 0 | 6% | 8% | 13 / 17 | 3.5 / 17.8 | — | 9% |
+
+- **ctrl's drop from 38% is its own demand**, per review 10 item 2: it asks the 1-lane Macleod exit for 1,800–2,000/h, so Glenmore WB jams from 3 pm. The net7 network isn't the cause.
+- **odtp is now the better method on both target sets**, and is closest to the gridlock gate.
+- **Lower rerouting cuts local veh-km but wrecks the score.** That confirms review 10: the fix is the cost rule.
+- **Next:** n8 (75c3a22 + ecf167b) with departLane free, the new rerouting rule and the 1-lane ramp cap. Any 1-lane ramp over 1,450/h becomes a 1,400/h routeSampler target; crop-cut exits are exempt.
