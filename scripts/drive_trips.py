@@ -196,6 +196,10 @@ def analyse(vid: str, pts: list, net, end: float, info=None) -> dict | None:
     slim.append(path[-1])
     full_first = next((net.getLane(p[4]).getEdge().getName() for p in pts if _named(net, p[4])), first)
     full_last = next((net.getLane(p[4]).getEdge().getName() for p in reversed(pts) if _named(net, p[4])), last)
+    # Review 21: a trip born on an unnamed ramp read "Blackfoot Tr SE -> Blackfoot Tr SE". Name the ramp by
+    # the road it joins at its far end instead.
+    from_lbl = end_label(net, pts, 0, full_first)
+    to_lbl = end_label(net, pts, -1, full_last)
     got_in = info.got_in if info is not None else pts[0][0]
     wanted = info.wanted if info is not None else got_in
     arrive = None if driving else (info.arrival if info is not None else pts[-1][0] + 1.0)
@@ -204,10 +208,28 @@ def analyse(vid: str, pts: list, net, end: float, info=None) -> dict | None:
     length = info.route_length if info is not None else sum(p[3] * d for p, d in zip(pts, dts))
     return {"id": vid, "depart": got_in, "wanted": wanted, "arrive": arrive, "driving": driving,
             "tt": tt, "ff": ff, "wait": wait, "wait_out": got_in - wanted, "d2d": d2d, "delay": d2d - ff,
-            "nstops": len(stops), "length": length, "from": short(full_first), "to": short(full_last),
+            "nstops": len(stops), "length": length, "from": from_lbl, "to": to_lbl, "entrance": info.entrance if info else "",
             "seq": seq, "path": slim, "gaps": gaps,
             "stops": [[round(s[2], 5), round(s[1], 5), round(s[3]), clock(s[0]), short(s[4]) if s[4] else "", s[5]]
                       for s in places]}
+
+
+def end_label(net, pts: list, k: int, named: str) -> str:
+    """the trip's first (k=0) or last (k=-1) road. An unnamed first or last piece (a ramp, a service road)
+    is named after the other roads at its outer junction."""
+    try:
+        e = net.getLane(pts[k][4]).getEdge()
+    except Exception:
+        return short(named)
+    if e.isSpecial() or e.getName():
+        return short(e.getName() or named)
+    node = e.getFromNode() if k == 0 else e.getToNode()
+    near = [x.getName() for x in list(node.getIncoming()) + list(node.getOutgoing())
+            if x.getName() and road(x.getName()) != road(named)]
+    kind = "ramp" if "link" in e.getType() else "side road"
+    if near:
+        return f"{kind} {'from' if k == 0 else 'to'} {short(near[0])}"
+    return f"{kind} {'onto' if k == 0 else 'off'} {short(named)}"
 
 
 def _named(net, lane: str) -> bool:
@@ -263,8 +285,9 @@ def patterns(trips: list[dict], glenmore_lat: float) -> list[tuple[str, str, lis
         return order(t, "Southland", "Macleod") and metres_on(t, "Southland")[0] >= 600 \
             and metres_on(t, "Macleod Trail")[0] >= 600
 
+    # review 13 and 21: "end to end" was wrong (the trip started on Heritage); say what the rule checks
     return [("Heritage → north on Macleod → Glenmore", "her", [t for t in trips if her_mac_glen(t)]),
-            ("Blackfoot northbound, end to end", "bf", [t for t in trips if blackfoot_nb(t)]),
+            ("North on Blackfoot for 3 km or more", "bf", [t for t in trips if blackfoot_nb(t)]),
             ("Across on 42 Ave", "42", [t for t in trips if ave42(t)]),
             ("Glenmore westbound, through", "gm", [t for t in trips if glenmore_wb(t)]),
             ("Southland → Macleod", "sl", [t for t in trips if southland_mac(t)])]
@@ -289,10 +312,10 @@ PAGE = r"""<!DOCTYPE html>
 <style>
   :root { --bg:#eef0f3; --sheet:#fff; --ink:#1d2330; --muted:#687182; --line:#e3e6eb; --chip:#fff; --tile:#f2f4f7;
     --accent:#1d2330; --badge-bg:#e8f1fb; --badge-ink:#1f5b99; --route:#1f5b99;
-    --s0:#2f9e5a; --s1:#e9c43b; --s2:#ef7a2e; --s3:#b3261e; --shadow:0 2px 12px rgba(20,24,36,.12); }
+    --s0:#2c7fb8; --s1:#e3b40f; --s2:#e66101; --s3:#6b0f1a; --shadow:0 2px 12px rgba(20,24,36,.12); }
   [data-theme="dark"] { --bg:#1b1d22; --sheet:#22252c; --ink:#eef0f4; --muted:#9aa1ad; --line:#343843; --chip:#2a2e36;
     --tile:#2a2e36; --accent:#8ab4f8; --badge-bg:#1f2c3d; --badge-ink:#8ab4f8; --route:#8ab4f8;
-    --s0:#3fbf6f; --s1:#f2d04a; --s2:#f5893a; --s3:#e5483d; --shadow:0 2px 12px rgba(0,0,0,.4); }
+    --s0:#5aa9e6; --s1:#f5d142; --s2:#f08a24; --s3:#e8384f; --shadow:0 2px 12px rgba(0,0,0,.4); }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--ink);
     font:15px/1.4 Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
@@ -305,13 +328,15 @@ PAGE = r"""<!DOCTYPE html>
   [data-theme="dark"] .leaflet-control-attribution { background:rgba(34,37,44,.8); color:#9aa1ad; }
   .top { position:fixed; top:max(14px, env(safe-area-inset-top)); left:14px; right:14px; z-index:1000; display:flex; gap:10px; pointer-events:none; }
   .card { background:var(--chip); border-radius:16px; box-shadow:var(--shadow); pointer-events:auto; }
-  .title { flex:1; padding:12px 16px; display:flex; gap:10px; align-items:baseline; min-width:0; }
-  .title b { font-size:17px; white-space:nowrap; }
-  .title span { color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .title { flex:1; padding:8px 14px; display:flex; flex-direction:column; justify-content:center; min-width:0; text-decoration:none; color:inherit; }
+  .title b { font-size:17px; line-height:1.2; }
+  .title span { color:var(--muted); font-size:12.5px; line-height:1.3; overflow-wrap:anywhere; }
   .iconbtn { width:48px; height:48px; border:0; color:var(--ink); font-size:20px; cursor:pointer; }
   .sheet { position:fixed; z-index:1000; left:0; right:0; bottom:0; max-height:50vh; background:var(--sheet);
     border-radius:22px 22px 0 0; box-shadow:0 -4px 20px rgba(0,0,0,.12); padding:10px 16px calc(16px + env(safe-area-inset-bottom)); overflow-y:auto; }
-  .grab { width:40px; height:4px; border-radius:2px; background:var(--line); margin:0 auto 10px; }
+  .grab { display:block; width:100%; height:28px; margin:-6px 0 4px; padding:0; border:0; background:none; cursor:grab; touch-action:none; }
+  .grab::before { content:""; display:block; width:44px; height:5px; border-radius:3px; background:var(--muted); opacity:.55; margin:0 auto; }
+  .sheet.small { max-height:none; height:132px; overflow:hidden; } .sheet.big { max-height:none; height:86vh; }
   .sub { color:var(--muted); margin:2px 0 8px; font-size:13.5px; }
   .trip { border-top:1px solid var(--line); padding:10px 4px; cursor:pointer; }
   .trip[aria-selected="true"] { background:var(--tile); border-radius:12px; border-top-color:transparent; }
@@ -350,15 +375,15 @@ PAGE = r"""<!DOCTYPE html>
 <body>
 <div id="map" aria-label="Map of sample trips"></div>
 <div class="top">
-  <div class="card title"><span>Macleod model</span><span>›</span><b>Drive along</b><span>· __RUN__</span></div>
+  <a class="card title" href="./" aria-label="Back to the progress page"><b>Drive along</b><span>‹ Calgary traffic model · run __RUN__</span></a>
   <button class="card iconbtn" id="theme" title="Light or dark" aria-label="Switch light or dark">◐</button>
 </div>
 <section class="sheet" aria-label="Sample trips">
-  <div class="grab"></div>
+  <button class="grab" id="grab" aria-label="Show more or less of the trip list" aria-expanded="true"></button>
   <div class="head">__HEAD__</div>
   <div class="sub">__N__ of them below, __WINDOW__. Tap one to see where it was slow and where it stood still.</div>
-  <div class="legend"><span>Speed over each 75 m, stops included:</span><span><i style="background:var(--s0)"></i>≥70% of limit</span><span><i style="background:var(--s1)"></i>50–70%</span>
-    <span><i style="background:var(--s2)"></i>30–50%</span><span><i style="background:var(--s3)"></i>&lt;30%</span><span><i class="stop"></i>stood still (size = time)</span><span>○ start ● end</span>
+  <div class="legend"><span>Speed over each 75 m, stops included:</span><span><i style="background:var(--s0);height:3px"></i>≥70% of limit</span><span><i style="background:var(--s1);height:5px"></i>50–70%</span>
+    <span><i style="background:var(--s2);height:7px"></i>30–50%</span><span><i style="background:var(--s3);height:9px"></i>&lt;30% (the thicker, the slower)</span><span><i class="stop"></i>stood still (size = time)</span><span>○ start ● end</span>
     <span><i class="dash"></i>the model moved the car on</span></div>
   <div id="list"></div>
   <p class="note"><span class="badge">Simulation</span> __NOTE__</p>
@@ -370,6 +395,7 @@ PAGE = r"""<!DOCTYPE html>
 const TRIPS = __DATA__;
 const ROADS = __ROADS__;
 const END = "__END__";
+const WEIGHT = [4, 6, 8, 10];   // line width by speed class: colour is never the only cue (review 21)
 (function () {
   const $ = (id) => document.getElementById(id);
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -432,13 +458,13 @@ const END = "__END__";
         .bindTooltip("Waiting to get in here · " + t.from, { direction: "top" }).addTo(sel);
       L.circleMarker([p[0][0], p[0][1]], { radius: 7, color: css("--ink"), weight: 3, fillColor: css("--sheet"), fillOpacity: 1 }).addTo(sel);
     } else {
-      segs(p).forEach((g) => L.polyline(g.map((q) => [q[0], q[1]]), { color: css("--sheet"), weight: 10, opacity: 0.9 }).addTo(sel));
+      segs(p).forEach((g) => L.polyline(g.map((q) => [q[0], q[1]]), { color: css("--sheet"), weight: 14, opacity: 0.9 }).addTo(sel));
       segs(p).forEach((g) => {
         let run = [g[0]];
         for (let k = 1; k < g.length; k++) {
           run.push(g[k]);
           if (k === g.length - 1 || g[k + 1][2] !== g[k][2]) {
-            L.polyline(run.map((q) => [q[0], q[1]]), { color: cols[g[k][2]], weight: 6, lineCap: "round" }).addTo(sel);
+            L.polyline(run.map((q) => [q[0], q[1]]), { color: cols[g[k][2]], weight: WEIGHT[g[k][2]], lineCap: "round" }).addTo(sel);
             run = [g[k]];
           }
         }
@@ -469,6 +495,7 @@ const END = "__END__";
       <div class="r">${t.from} → ${t.to}</div>
       <div class="sub" style="margin:0">via ${t.via}</div>
       <div class="times">${t.times}</div>
+      ${t.note ? `<div class="of">${t.note}</div>` : ""}
       ${t.outside ? `
       <div class="nums">
         <div><b class="late">${mm(t.d2d)}</b><span>waited so far</span></div>
@@ -487,6 +514,30 @@ const END = "__END__";
     el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") pick(+el.dataset.i); });
   });
   let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { map.invalidateSize(); if (current >= 0) pick(current); }, 200); });
+  // The grab bar: tap to cycle the list between half, small and tall; or drag it (review 13 and 21: it did nothing)
+  const sheet = document.querySelector(".sheet"), grab = $("grab");
+  const setSize = (sz) => {
+    sheet.classList.toggle("small", sz === "small"); sheet.classList.toggle("big", sz === "big");
+    sheet.style.height = ""; grab.setAttribute("aria-expanded", sz !== "small");
+    if (sz !== "big" && current >= 0) setTimeout(() => pick(current), 220);
+  };
+  let size = "half", drag = null;
+  grab.addEventListener("pointerdown", (e) => { drag = { y: e.clientY, h: sheet.offsetHeight, moved: false }; grab.setPointerCapture(e.pointerId); });
+  grab.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dy = drag.y - e.clientY;
+    if (Math.abs(dy) > 6) drag.moved = true;
+    if (drag.moved) { sheet.classList.remove("small", "big"); sheet.style.maxHeight = "none";
+      sheet.style.height = Math.max(110, Math.min(innerHeight * 0.9, drag.h + dy)) + "px"; }
+  });
+  grab.addEventListener("pointerup", () => {
+    if (!drag) return;
+    const moved = drag.moved, h = sheet.offsetHeight; drag = null; sheet.style.maxHeight = "";
+    if (moved) size = h < innerHeight * 0.3 ? "small" : h > innerHeight * 0.65 ? "big" : "half";
+    else size = { half: "small", small: "big", big: "half" }[size];
+    setSize(size);
+  });
+  grab.addEventListener("click", (e) => { if (e.detail === 0) { size = { half: "small", small: "big", big: "half" }[size]; setSize(size); } });
   drawAll();
   map.fitBounds(all.getBounds(), { padding: [20, 20] });
   pick(0);
@@ -504,6 +555,32 @@ const END = "__END__";
 
 def km(m: float) -> str:
     return f"{m / 1000:.1f}"
+
+
+def route_length(net, edges: list[str]) -> float:
+    """metres along a route, the distance inside each junction included (review 21: the plan added up the road
+    pieces only and came out 13-28% short of the driven length). Needs the net read withInternal=True.
+    Checked on 200 arrived cars: within 0.4% of tripinfo's routeLength (pieces alone: 17% short)."""
+    total = 0.0
+    for a, b in zip(edges, edges[1:] + [None]):
+        if not net.hasEdge(a):
+            continue
+        ea = net.getEdge(a)
+        total += ea.getLength()
+        if b is None or not net.hasEdge(b):
+            continue
+        best = None
+        for c in ea.getOutgoing().get(net.getEdge(b), []):
+            v, L, guard = c.getViaLaneID(), 0.0, 0
+            while v and guard < 8:      # an internal lane can be split in two; follow it to the end
+                ln = net.getLane(v)
+                L += ln.getLength()
+                oc = ln.getOutgoing()
+                v = oc[0].getViaLaneID() if oc and oc[0].getViaLaneID() else None
+                guard += 1
+            best = L if best is None else min(best, L)
+        total += best or 0.0
+    return total
 
 
 def route_line(net, edges: list[str]) -> list[list]:
@@ -629,11 +706,20 @@ def main() -> None:
     plan_len = {}
     drv = {t["id"] for t in chosen if t["driving"]}
     for vid, (edges, _) in rr.last_routes(drv).items():
-        plan_len[vid] = sum(net.getEdge(e).getLength() for e in edges if net.hasEdge(e))
+        plan_len[vid] = route_length(net, edges)
     out = []
     for t in chosen:
         via = [short(n[0]) for n in t["seq"] if n[0] and n[1] >= 250]
+        if not via:   # review 21: a trip that never left Elbow Drive read "via side streets"
+            via = [short(n[0]) for n in t["seq"] if n[0]]
         via = [v for i, v in enumerate(via) if i == 0 or via[i - 1] != v][:5]
+        note = ""
+        if t["kind"] == "Unluckiest sampled trip" and t["length"] < 1000 and t["tt"] > 1200:
+            ent = net.getEdge(t["entrance"]).getName() if t.get("entrance") and net.hasEdge(t["entrance"]) else ""
+            where = short(road(ent)) if ent else "its entrance"
+            note = (f"It covered only {round(t['length']):,} m in {round(t['tt'] / 60)} minutes on the road, after "
+                    f"{round(t['wait_out'] / 60)} minutes waiting outside: the queue at the model's {where} entrance. "
+                    "That is a fault of the model (too many cars sent there), not of the real street.")
         if t["driving"]:
             pl = plan_len.get(t["id"])
             last = f"still driving at {END} · {round(t['tt'] / 60)} min in · {km(t['length'])}" + \
@@ -647,7 +733,7 @@ def main() -> None:
         out.append({k: t[k] for k in ("kind", "matches", "from", "to", "nstops", "path", "stops", "gaps", "driving")} |
                    {"id": t["id"], "departClock": clock(t["depart"]), "tt": round(t["tt"]), "ff": round(t["ff"]),
                     "wait": round(t["wait"]), "d2d": round(t["d2d"]), "waitOut": round(t["wait_out"]), "times": times,
-                    "via": " · ".join(via) or "side streets"})
+                    "via": " · ".join(via) or "unnamed roads only", "note": note})
         print(f"  {t['kind']:<40} {t['id']:<22} {clock(t['wanted'])}/{clock(t['depart'])} {out[-1]['from']} -> "
               f"{out[-1]['to']}: door to door {mmss(t['d2d'])} (waited {mmss(t['wait_out'])}, free {mmss(t['ff'])}), "
               f"stood {mmss(t['wait'])}, {t['nstops']} stops{' STILL DRIVING' if t['driving'] else ''}"
@@ -664,7 +750,7 @@ def main() -> None:
             e1 = next((net.getEdge(e) for e in reversed(c.edges) if net.hasEdge(e) and net.getEdge(e).getName()), None)
             named = [road(net.getEdge(e).getName()) for e in c.edges if net.hasEdge(e) and net.getEdge(e).getName()]
             via = [short(v) for i, v in enumerate(named) if i == 0 or named[i - 1] != v][1:5]
-            plan_m = sum(net.getEdge(e).getLength() for e in c.edges if net.hasEdge(e))
+            plan_m = route_length(net, c.edges)
             if line:
                 out.append({"kind": "Still waiting", "matches": 1, "outside": True, "id": c.id,
                             "from": short(e0.getName()) if e0 and e0.getName() else "edge of the map",

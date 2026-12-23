@@ -1,9 +1,15 @@
 """Where it jams: phone-sized snapshots of a run, 3-5 pm.
 
 Each panel is one time slice. Main roads are coloured by how fast cars move
-compared with the speed limit (or by lane occupancy); side streets are only
-coloured where they are jammed. The counted roads are drawn as dots coloured by
-the 4-5 pm GEH against the City's counts (green <5, amber 5-10, red >10).
+compared with the speed limit, except the last 150 m into a traffic light,
+which is coloured by the delay per car there against that light's cycle.
+Side streets are only drawn where they hold a standing queue, or in purple where traffic cuts through. The
+counted roads are drawn as dots by the 4-5 pm GEH against the City's counts
+(circle <5, square 5-10, cross >10). Colours get darker as it gets worse, and
+lines get thicker, so colour is never the only cue.
+
+The GIF has no legend in it: jam_map_legend.json, written beside it, holds the
+legend for the progress page (build_viewer.py).
 
 Cars that want to enter but find the road ahead full wait outside the map;
 each entrance with 20 or more waiting gets a white badge with the count
@@ -52,14 +58,31 @@ from run_reader import FOOTER, NO_DIAG, ReaderError, Run, driving_long_at  # noq
 ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / "sim" / "macleod"
 
-# same traffic colours as docs/index.html (--s0..--s3)
-GOOD, FAIR, POOR, BAD = "#2f9e5a", "#e9c43b", "#ef7a2e", "#b3261e"
+# Review 21 (finding 6): a scale that gets darker as it gets worse, checked with the
+# dataviz palette validator (all pairs, light surface): worst colour-blind pair 8.8
+# (purple against blue, deutan), worst of the four road colours 13.5 (yellow against
+# orange, deutan); the old green/yellow/orange/red scored 4.5. Line width is the
+# second cue: the worse the class, the thicker the line. drive_trips.py uses the same.
+GOOD, FAIR, POOR, BAD = "#2c7fb8", "#e3b40f", "#e66101", "#6b0f1a"
+CLASS_W = [1.0, 1.2, 1.5, 1.9]       # line-width factor by class
 INK, MUTED, BG, STREET = "#1d2330", "#687182", "#ffffff", "#d9dde3"
 MAJOR = ("highway.motorway", "highway.primary", "highway.secondary", "highway.tertiary", "link")
+# Review 21 (finding 1) and review 13: on a piece that ends at a traffic light, slow
+# average speed is mostly the red light, so it is classed by the delay per car against
+# that light's cycle. Everywhere else, by speed against the limit. The legend says both.
+DELAY_CUTS = [0.5, 1.0, 2.0]         # delay per car, in cycles of the light
+APPROACH_M = 150.0                   # "into a light": the last 150 m before the stop line
 METRICS = {  # (attribute, class edges low->high badness, labels)
-    "speed": ("speed ÷ limit", [0.7, 0.5, 0.3], ["free (≥70% of limit)", "slow (50–70%)", "crawling (30–50%, filling)", "jammed (<30%, full)"]),
+    "speed": ("speed ÷ limit; last 150 m into a light: delay per car, in light cycles", [0.7, 0.5, 0.3],
+              ["moving: ≥70% of limit · at a light, under ½ cycle", "slow: 50–70% · at a light, ½–1 cycle",
+               "queue: 30–50% · at a light, 1–2 cycles", "standing queue: <30% · at a light, over 2 cycles"]),
     "occupancy": ("lane occupancy", [10, 20, 35], ["<10% occupied", "10–20%", "20–35%", ">35% (queue)"]),
 }
+# The same, split for the HTML legend on the progress page (written to jam_map_legend.json)
+LEGEND_ROWS = [("moving", "70% of the limit or more", "under half a cycle (an ordinary red)"),
+               ("slow", "50–70% of the limit", "half to one cycle"),
+               ("queue", "30–50% of the limit", "1–2 cycles: misses a green"),
+               ("standing queue", "under 30% of the limit", "over 2 cycles: misses 2+ greens")]
 LABELS = [  # (match on edge name, label text)
     ("Macleod Trail", "Macleod Tr"), ("Blackfoot Trail", "Blackfoot Tr"), ("Glenmore Trail", "Glenmore Tr"),
     ("Heritage Drive", "Heritage Dr"), ("42 Avenue", "42 Ave"), ("58 Avenue", "58 Ave"),
@@ -73,8 +96,8 @@ LABELS = [  # (match on edge name, label text)
 # "Present" is the mean number of cars on the street (review 8: a standing
 # queue has few cars entering, so a cars/h filter hid the worst queues).
 SIDE_MIN_PRESENT, CUT_MIN_PER_H, CUT_MAX_ENDS = 1.5, 150.0, 0.2
-# Main roads: "crawling" needs this lane occupancy (%), "jammed" this much.
-OCC_CRAWL, OCC_JAM = 15.0, 25.0
+# A main road held back upstream ("few cars reached here") must also be under this lane occupancy (%).
+OCC_CRAWL = 15.0
 CUT = "#7b3fbf"
 # Review 17 (4d): badges for cars waiting outside, lifts, starved roads.
 BADGE_MIN, BADGE_MERGE_M = 20, 400.0
@@ -145,10 +168,12 @@ def merge(blocks: list[dict]) -> dict:
             a["n"] += 1
             a["entered"] += x.get("entered", 0.0) + x.get("departed", 0.0)
             a["ends"] += x.get("departed", 0.0) + x.get("arrived", 0.0)
+            a["timeLoss"] += x.get("timeLoss", 0.0)
     out = {}
     hours = 0.25 * len(blocks)
     for eid, a in acc.items():
         out[eid] = {"sampledSeconds": a["w"], "speed": a["speed"] / a["w"] if a["w"] else 0.0,
+                    "delay": a["timeLoss"] / a["entered"] if a["entered"] else 0.0,
                     "occupancy": a["occupancy"] / len(blocks), "entered": a["entered"],
                     "per_hour": a["entered"] / hours if hours else 0.0,
                     "present": a["w"] / (hours * 3600) if hours else 0.0,
@@ -193,12 +218,35 @@ def badness(val: float, metric: str) -> int:
     return [GOOD, FAIR, POOR, BAD].index(colour_for(val, metric))
 
 
+def site_style(g: float) -> tuple[str, str]:
+    """count-site dot: colour and shape (shape is the second cue: circle pass, square near, cross miss)."""
+    return (GOOD, "o") if g < 5 else (FAIR, "s") if g < 10 else (BAD, "X")
+
+
+def delay_class(cycles: float) -> int:
+    return sum(cycles >= c for c in DELAY_CUTS)
+
+
+def read_cycles(add_files: list) -> dict[str, float]:
+    """tls id -> cycle length (s), from the run's additional files (last program loaded wins)."""
+    out: dict[str, float] = {}
+    for f in add_files:
+        p = Path(f)
+        if not p.exists() or p.suffix != ".xml":
+            continue
+        for m in re.finditer(r'<tlLogic\b[^>]*\bid="([^"]+)"[^>]*>(.*?)</tlLogic>', p.read_text(encoding="utf-8"), re.S):
+            durs = [float(d) for d in re.findall(r'<phase\b[^>]*\bduration="([\d.]+)"', m.group(2))]
+            if durs:
+                out[m.group(1)] = sum(durs)
+    return out
+
+
 BASEMAP_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
 BASEMAP_CREDIT = "Background map: Esri, HERE, Garmin, © OpenStreetMap contributors."
 BASEMAP_ALPHA = 0.32
 
 
-def basemap(net, z: int = 14):
+def basemap(net, z: int = 14, cache_dir: Path | None = None):
     """A faint grey street map behind the model's roads (Jaime: you couldn't see the
     surrounding roads). Esri World Street Map tiles for the network's box, stitched,
     turned grey so it never competes with the jam colours, cached under runs/.
@@ -207,7 +255,7 @@ def basemap(net, z: int = 14):
     import math as _m
     import numpy as np
     from PIL import Image as _I
-    cache = SIM / "runs" / f"basemap_z{z}.png"
+    cache = (cache_dir or SIM / "runs") / f"basemap_z{z}.png"
     (x0, y0), (x1, y1) = net.getBBoxXY()
     pad = 600
     lo0, la0 = net.convertXY2LonLat(x0 - pad, y0 - pad)
@@ -240,12 +288,27 @@ def basemap(net, z: int = 14):
 
 
 class Map:
-    def __init__(self, net_path: Path):
+    def __init__(self, net_path: Path, add_files: list | None = None, cache_dir: Path | None = None):
         print(f"reading {net_path}")
-        self.net = sumolib.net.readNet(str(net_path))
+        self.net = sumolib.net.readNet(str(net_path), withPrograms=True)
         self.edges = {e.getID(): e for e in self.net.getEdges()}
+        # incoming edge -> cycle (s) of the light it ends at: the net's own program, replaced by the run's
+        # signal file where it has one
+        cyc = {}
+        for t in self.net.getTrafficLights():
+            progs = t.getPrograms()
+            if progs:
+                cyc[t.getID()] = sum(ph.duration for ph in list(progs.values())[-1].getPhases())
+        cyc.update(read_cycles(add_files or []))
+        self.cycle: dict[str, float] = {}
+        for t in self.net.getTrafficLights():
+            for in_lane, _, _ in t.getConnections():
+                eid = in_lane.getEdge().getID()
+                if t.getID() in cyc and cyc[t.getID()] > 0:
+                    self.cycle[eid] = max(self.cycle.get(eid, 0.0), cyc[t.getID()])
+        print(f"  {len(self.cycle)} signal approaches, cycles from {len(cyc)} lights")
         self.bg = [e.getShape() for e in self.net.getEdges() if e.allows("passenger")]
-        self.basemap = basemap(self.net)
+        self.basemap = basemap(self.net, cache_dir=cache_dir)
         (x0, y0), (x1, y1) = self.net.getBBoxXY()
         self.box = (x0, x1, y0, y1)
         self.labels = []
@@ -336,11 +399,63 @@ class Map:
         t = e.getType()
         return any(k in t for k in MAJOR)
 
+    def approach_chain(self, eid: str) -> list[str]:
+        """the last APPROACH_M before a light: the stop-line piece, then the pieces behind it while the road
+        is a single chain (one main road in, no other light), until 150 m from the stop line."""
+        chain, cur, dist = [eid], self.edges[eid], self.edges[eid].getLength()
+        while dist < APPROACH_M:
+            preds = [q for q in cur.getIncoming() if q.getFunction() != "internal" and self.major(q)]
+            if len(preds) != 1 or preds[0].getID() in self.cycle or preds[0].getID() in chain:
+                break
+            cur = preds[0]
+            chain.append(cur.getID())
+            dist += cur.getLength()
+        return chain
+
+    def classify(self, data: dict, metric: str, starved: set) -> dict[str, int]:
+        """edge -> class 0..3 for every piece with traffic.
+
+        Review 21 (finding 1), following review 13: the last 150 m into a traffic light is classed by the delay
+        per car on it (summed over its pieces) against the light's cycle; a red light slows every approach,
+        so speed there says little. Everywhere else, speed against the limit. No piece is skipped: a short
+        stop-line piece shares the class of the approach it ends."""
+        k = {}
+        for eid, x in data.items():
+            e = self.edges.get(eid)
+            if e is None or x["sampledSeconds"] < 30 or eid in starved:
+                continue
+            k[eid] = badness(x["speed"] / e.getSpeed() if metric == "speed" else x["occupancy"], metric)
+        if metric != "speed":
+            return k
+        if not hasattr(self, "_chains"):
+            self._chains = {eid: self.approach_chain(eid) for eid in self.cycle if eid in self.edges}
+        at_light: dict[str, int] = {}
+        for eid, chain in self._chains.items():
+            if eid not in k:
+                continue
+            d = sum(data[c].get("delay", 0.0) for c in chain if c in data)
+            c3 = delay_class(d / self.cycle[eid])
+            for c in chain:
+                if c in k:
+                    at_light[c] = max(at_light.get(c, 0), c3)
+        k.update(at_light)
+        return k
+
+    def jam_km(self, data: dict, metric: str, starved: set | None = None) -> list[float]:
+        """main-road km in each class (both directions counted)."""
+        out = [0.0, 0.0, 0.0, 0.0]
+        for eid, c in self.classify(data, metric, starved or set()).items():
+            e = self.edges[eid]
+            if self.major(e):
+                out[c] += e.getLength() / 1000
+        return out
+
     def draw(self, ax, data: dict, metric: str, sites: list, title: str, lw_scale: float = 1.0,
              badges: list | None = None, lifts: list | None = None, starved: set | None = None) -> None:
         cut = []
         starved = starved or set()
         thin = []
+        cls = self.classify(data, metric, starved)
         ax.set_facecolor(BG)
         if self.basemap is not None:
             img, ext = self.basemap
@@ -352,22 +467,10 @@ class Map:
         for eid in starved:
             if eid in self.edges:
                 thin.append(self.edges[eid].getShape())
-        for eid, x in data.items():
-            e = self.edges.get(eid)
-            if e is None or x["sampledSeconds"] < 30 or eid in starved:
-                continue
-            val = x["speed"] / e.getSpeed() if metric == "speed" else x["occupancy"]
-            k = badness(val, metric)
-            if metric == "speed" and self.major(e):
-                # Review 13: cars waiting at an ordinary red light make the
-                # average speed low on every signal approach, so in the first
-                # quarter-hour 39 of 61 approaches read orange or red. A jam
-                # also fills the road: require occupancy for the worse colours.
-                occ = x["occupancy"]
-                if occ < OCC_CRAWL:
-                    k = min(k, 1)
-                elif occ < OCC_JAM:
-                    k = min(k, 2)
+        for eid, k in cls.items():
+            e, x = self.edges[eid], data[eid]
+            # Review 13 found ordinary red lights read as jams on every approach. That is now handled by
+            # classing approaches by delay against the cycle (classify), so the legend's bands hold as drawn.
             if not self.major(e):
                 if x.get("present", 1e9) < SIDE_MIN_PRESENT:
                     continue  # near-empty street: a car or two at a stop sign is not a jam
@@ -378,10 +481,9 @@ class Map:
                     continue
                 if not queued:
                     continue  # side streets only when there is a real queue (not just a stop sign)
-            if self.major(e) and k == 3 and e.getLength() < 60 and "traffic_light" in e.getToNode().getType():
-                continue  # a short stop-line piece is red whenever its light is (review 8)
             segs[k].append(e.getShape())
-            widths[k].append((0.9 + 0.55 * min(e.getLaneNumber(), 4)) * lw_scale if self.major(e) else 1.0 * lw_scale)
+            base = (0.9 + 0.55 * min(e.getLaneNumber(), 4)) if self.major(e) else 1.0
+            widths[k].append(base * CLASS_W[k] * lw_scale)
         for k, col in enumerate([GOOD, FAIR, POOR, BAD]):  # worst drawn on top
             if segs[k]:
                 ax.add_collection(LineCollection(segs[k], colors=col, linewidths=widths[k], zorder=2 + k,
@@ -408,8 +510,9 @@ class Map:
             # right-hand side of travel, so both directions show
             px, py = (by - ay0) / L * 45, -(bx - ax0) / L * 45
             mx, my = (ax0 + bx) / 2 + px, (ay0 + by) / 2 + py
-            col = GOOD if g < 5 else FAIR if g < 10 else BAD
-            ax.scatter([mx], [my], s=60 * lw_scale, c=col, edgecolors=INK, linewidths=1.4, zorder=12)
+            col, mk = site_style(g)
+            ax.scatter([mx], [my], s=(60 if mk == "o" else 70) * lw_scale, c=col, marker=mk, edgecolors=INK,
+                       linewidths=1.4, zorder=12)
         x0, x1, y0, y1 = self.box
         # room above and below the map for the waiting badges
         ax.set_xlim(x0 - 50, x1 + 50); ax.set_ylim(y0 - 50 - (220 if badges else 0), y1 + 50 + (330 if badges else 0))
@@ -483,17 +586,18 @@ def legend(fig, metric: str, sites: list, hour: int, y: float, fs: float = 11, s
            starved: bool = False) -> None:
     """stacked: road key above the count-site key (narrow GIF frames)."""
     name, _, labels = METRICS[metric]
-    h1 = [Line2D([], [], color=c, lw=5, solid_capstyle="round") for c in [GOOD, FAIR, POOR, BAD, CUT]]
-    labels = list(labels) + ["cut-through street"]
+    h1 = [Line2D([], [], color=c, lw=3.2 * w, solid_capstyle="round") for c, w in zip([GOOD, FAIR, POOR, BAD], CLASS_W)]
+    h1.append(Line2D([], [], color=CUT, lw=3.2, solid_capstyle="round"))
+    labels = list(labels) + ["cut-through side street (side streets shown only when queued or cut through)"]
     if starved:
         h1.append(Line2D([], [], color=MUTED, lw=1.4, ls=(0, (3, 2))))
         labels.append(KEY_STARVED)
     y1 = y + ((fs * 2.9 + 6) / 72 / fig.get_figheight() if stacked and sites else 0)
-    fig.legend(h1, labels, loc="lower left", bbox_to_anchor=(0.02, y1), ncol=2, frameon=False, fontsize=fs,
+    fig.legend(h1, labels, loc="lower left", bbox_to_anchor=(0.02, y1), ncol=1, frameon=False, fontsize=fs,
                title=f"Roads: {name}", title_fontsize=fs, alignment="left", handlelength=1.6)
     if sites:
         n = [sum(1 for _, g in sites if lo <= g < hi) for lo, hi in [(0, 5), (5, 10), (10, 1e9)]]
-        h2 = [Line2D([], [], marker="o", ls="", ms=10, mfc=c, mec=INK, mew=1.4) for c in [GOOD, FAIR, BAD]]
+        h2 = [Line2D([], [], marker=mk, ls="", ms=10, mfc=c, mec=INK, mew=1.4) for c, mk in map(site_style, (0, 7, 20))]
         fig.legend(h2, [f"GEH <5 ({n[0]})", f"5–10 ({n[1]})", f">10 ({n[2]})"],
                    loc="lower left" if stacked else "lower right",
                    bbox_to_anchor=(0.02 if stacked else 0.98, y), ncol=3 if stacked else 1, frameon=False, fontsize=fs,
@@ -536,6 +640,25 @@ def keys(fig, fs: float, badge: bool, lift: bool, footer: str) -> float:
                                   mew=1.3, transform=fig.transFigure))
         y += nl * lh + 0.12
     return y
+
+
+def to_palette(img, flat: list[int]):
+    """RGB image -> P image on the given palette, each colour to its exact nearest entry, no dithering.
+    (Pillow's quantize(palette=...) is approximate: it moved pure white and the darkest red to neighbours.)"""
+    import numpy as np
+    from PIL import Image
+    pal = np.array(flat, dtype=np.int32).reshape(-1, 3)
+    a = np.asarray(img.convert("RGB"), dtype=np.int32)
+    key = (a[..., 0] << 16) | (a[..., 1] << 8) | a[..., 2]
+    uniq, inv = np.unique(key.ravel(), return_inverse=True)
+    cols = np.stack([(uniq >> 16) & 255, (uniq >> 8) & 255, uniq & 255], axis=1)
+    best = np.empty(len(uniq), dtype=np.uint8)
+    for k in range(0, len(uniq), 4096):
+        d = ((cols[k:k + 4096, None, :] - pal[None, :, :]) ** 2).sum(axis=2)
+        best[k:k + 4096] = d.argmin(axis=1)
+    out = Image.fromarray(best[inv].reshape(key.shape), "P")
+    out.putpalette(flat)
+    return out
 
 
 def main() -> None:
@@ -592,10 +715,11 @@ def main() -> None:
         print(f"{len(lifts)} cars moved on after standing too long (sumo.log; stats.xml says {rr.stats.get('teleports')})")
     ed15 = read_intervals(ed15p)
     have = sorted({ib for ib, _, _ in ed15})
-    m = Map(net)
+    m = Map(net, rr.meta.get("additional", []), run.parent.parent if run.parent.name == "exp" else run.parent)
     sites = geh_by_site(run, a.geh_hour, ed15)
     prefix = a.out_prefix or run / "jam_map"
-    title_run = f"{run.name} · {Path(net).parent.name}/{Path(net).name}"
+    # review 21: the file name is every network there has ever been; the hash names this one
+    title_run = f"{run.name} · network {rr.meta.get('net_sha256', '?')[:12]}"
     plan = rr.plan_entries(m.net, a.begin, a.end, 900) if rr.has_trips else {}
     geh_b, geh_e = a.geh_hour * 3600, (a.geh_hour + 1) * 3600
 
@@ -652,6 +776,10 @@ def main() -> None:
     fig, axs = plt.subplots(nrow, ncol, figsize=(pw * ncol, pw * aspect * nrow + 4.3), squeeze=False)
     fig.patch.set_facecolor(BG)
     ex = [extras(b, e, d) for b, e, d in sl]
+    kms = [(b, e, m.jam_km(d, a.metric, x[2])) for (b, e, d), x in zip(sl, ex)]
+    if a.metric == "speed" and len(kms) > 1:
+        headline += (f" Standing queue on main roads: {kms[-1][2][3]:.1f} km at {clock(kms[-1][0])}–{clock(kms[-1][1])}, "
+                     f"{kms[0][2][3]:.1f} km at {clock(kms[0][0])}–{clock(kms[0][1])}.")
     any_badge = any(x[0] for x in ex); any_lift = any(x[1] for x in ex); any_starved = any(x[2] for x in ex)
     for ax in list(axs.flat)[len(sl):]:
         ax.set_visible(False)
@@ -666,7 +794,7 @@ def main() -> None:
     top = 1 - (1.05 + nl * 0.22) / H
     used = keys(fig, 11, any_badge, any_lift, footer)
     legend(fig, a.metric, sites, a.geh_hour, (used + 0.05) / H, fs=11, stacked=True, starved=any_starved)
-    fig.subplots_adjust(left=0.01, right=0.99, top=top, bottom=(used + (2.25 if sites else 1.5)) / H, wspace=0.03, hspace=0.1)
+    fig.subplots_adjust(left=0.01, right=0.99, top=top, bottom=(used + (3.1 if sites else 2.3)) / H, wspace=0.03, hspace=0.1)
     for ax, (b, e, d), (bd, lf, st, nw, ss) in zip(axs.flat, sl, ex):
         print(f"  {clock(b)}-{clock(e)}: {nw} waiting, {len(bd)} badges, {len(lf)} lift places, {len(st)} starved roads")
         if st:
@@ -680,11 +808,13 @@ def main() -> None:
         return
 
     # ---- GIF, one bigger frame per slice ----
+    # Review 21 (finding 2): the legend is not in the frames any more. At phone width its text was about
+    # 6 px high; the progress page shows it as text under the picture, from jam_map_legend.json.
     from PIL import Image
     frames = []
     for b, e, d in slices(a.gif_step):
         bd, lf, st, nw, ss = extras(b, e, d)
-        fig = plt.figure(figsize=(5.4, 5.4 * aspect + 4.6))
+        fig = plt.figure(figsize=(5.4, 5.4 * aspect + 1.25))
         fig.patch.set_facecolor(BG)
         H = fig.get_figheight()
         fig.text(0.02, 1 - 0.12 / H, f"Where it jams · {run.name}", fontsize=10, color=MUTED, va="top")
@@ -692,18 +822,41 @@ def main() -> None:
             line = (f"At {clock(e)}: {nw:,} cars waiting to get onto the map, "
                     f"{driving_long_at(rr, e):,} driving for over 20 minutes.")
             fig.text(0.02, 1 - 0.36 / H, wrap(line, fig, 9.5), fontsize=9.5, color=INK, va="top", linespacing=1.3)
-        used = keys(fig, 9, bool(bd), bool(lf), footer)
-        leg_h = 2.0 if sites else 1.35
-        legend(fig, a.metric, ss, a.geh_hour, (used + 0.05) / H, fs=9.5, stacked=True, starved=bool(st))
-        ax = fig.add_axes([0.01, (used + leg_h + 0.1) / H, 0.98, 1 - (used + leg_h + 0.1 + 1.0) / H])
+        ax = fig.add_axes([0.01, 0.1 / H, 0.98, 1 - 1.15 / H])
         m.draw(ax, d, a.metric, ss, panel_title(b, e, nw), lw_scale=1.25, badges=bd, lifts=lf, starved=st)
         fig.canvas.draw()
         frames.append(Image.frombuffer("RGBA", fig.canvas.get_width_height(), fig.canvas.buffer_rgba()).convert("RGB"))
         plt.close(fig)
     gif = prefix.with_suffix(".gif")
-    pal = [f.quantize(colors=160, method=Image.Quantize.MEDIANCUT) for f in frames]  # 64 merged purple into grey
+    # Review 21: each frame got its own 256 colours, and purple (cut-through) seldom made the cut, so it turned
+    # the grey of "few cars reached here". One palette for every frame, with the key colours in it exactly.
+    keyc = [GOOD, FAIR, POOR, BAD, CUT, INK, MUTED, BG, STREET, "#000000"]
+    rgb = [tuple(int(h[k:k + 2], 16) for k in (1, 3, 5)) for h in keyc]
+    strip = Image.new("RGB", (frames[0].width, len(frames) * frames[0].height))
+    for k, f in enumerate(frames):
+        strip.paste(f, (0, k * f.height))
+    rest = strip.quantize(colors=256 - len(rgb), method=Image.Quantize.MEDIANCUT).getpalette()[:3 * (256 - len(rgb))]
+    flat = [c for t in rgb for c in t] + rest
+    pal = [to_palette(f, flat) for f in frames]
+    for k, q in enumerate(pal):   # the key colours must survive in every frame that drew them
+        have = {c for _, c in q.convert("RGB").getcolors(256)}
+        orig = {c for _, c in frames[k].getcolors(1 << 24)}
+        lost = [keyc[i] for i, c in enumerate(rgb) if c in orig and c not in have]
+        if lost:
+            sys.exit(f"GIF frame {k}: key colours {lost} lost in the palette")
     pal[0].save(gif, save_all=True, append_images=pal[1:], duration=[1400] * (len(pal) - 1) + [2800], loop=0,
-                optimize=True)
+                optimize=False)
+    # the legend for the page, as data (build_viewer.py renders it as HTML)
+    n_sites = [sum(1 for _, g in sites if lo <= g < hi) for lo, hi in [(0, 5), (5, 10), (10, 1e9)]] if sites else []
+    leg = {"run": run.name, "net_sha256": rr.meta.get("net_sha256", ""), "metric": a.metric,
+           "colours": [GOOD, FAIR, POOR, BAD], "widths": CLASS_W, "cut": CUT, "muted": MUTED,
+           "rows": [list(r) for r in LEGEND_ROWS], "delay_cuts": DELAY_CUTS, "approach_m": APPROACH_M,
+           "sites": n_sites, "site_hour": [clock(geh_b), clock(geh_e)],
+           "jam_km": [[clock(b), clock(e), [round(v, 2) for v in km]] for b, e, km in kms],
+           "key_badge": KEY_BADGE, "key_lift": KEY_LIFT, "key_starved": KEY_STARVED, "footer": footer,
+           "headline": headline, "frames": len(frames), "frame_ms": 1400}
+    (prefix.parent / (prefix.name + "_legend.json")).write_text(json.dumps(leg, indent=1, ensure_ascii=False),
+                                                                encoding="utf-8")
     print(f"wrote {gif} ({len(frames)} frames)")
 
 
