@@ -476,3 +476,37 @@ Turn GEH<5 is 45% for ctrl8 and 41% for odtp8, over 1,010 CalTRACS movements. Ne
   - Side streets are now mostly free, with only a few short cut-through pieces.
   - The jams are on Macleod (58 Ave to Glenmore, and south of Heritage), 42 Ave and Blackfoot at Glenmore.
   - `jam_map.py --sites FILE` chooses the target set for the dots.
+
+### Aerial pass 3 (Dec 23, `review-11`, `plan/aerial-check-11.md`): what was done
+
+Each item was checked on the current network; all of them held. After the rebuild every lane is fed, the signal plans are conflict-free, and all count edges in both target sets exist.
+
+**Done:**
+- **1. BLACKF4 A (`1560907168`, 2,115/h):**
+  - 3 through lanes for 411 m, where the net had 2;
+  - a 63 m piece `1560907168_n` with the slip and a left bay;
+  - `460544426#0` now `s|s|s|l`.
+- **2. 58 Ave EB into Blackfoot:** 2 through lanes; all Blackfoot-bound traffic had shared one lane for 95 m.
+- **3. Heritage EB into Blackfoot:** `199120402` is now 3 lanes, then a new 61 m piece `199120402_e` with 4 lanes; `468622631` has 5 lanes, wired lane for lane.
+- **4. Macleod at Glenmore:** both ramp slips are fed from Macleod, and the SB lane shift is gone. Review 9's "5 lanes" items there were false alarms: review 9 left junction interiors out of its lengths.
+- **5. Blackfoot SB at 71 Ave:** the ramp merge lane (lane 0) now runs 85 m, on a new piece `495775864_s`, where it ended in 23 m on the median side.
+- **9. Blackfoot NB at 71 Ave:** 100 m kerb right lane on `253744928#1_n`. Its hand phases were renamed to the new piece.
+- **10. `460544407#0_s`:** lane 0 is right-only, and through lanes go lane for lane.
+- **ELBOW5 A (`1475145921#0`):** now 3 lanes, `rs|s|l`.
+
+**Not yet done:**
+- **6. 58 Ave WB and 46 Ave WB at Blackfoot:** they start as 4–61 m stubs from unfed nodes, so a car's turn is fixed by where it is born. Each needs a 150 m feeder edge.
+- **7–8.** Weave and merge lengths, measured tip to tip:
+
+  | Weave or merge | Photo | Net |
+  |---|---|---|
+  | Glenmore weaves | 245, 222, 153, 161 m | 196, 144, 116, 137 m |
+  | Macleod on-ramp to Glenmore EB | 147 m | 84 m |
+  | Collector merge | at least 150 m | 74 m |
+
+  These need nodes moved.
+- **BLACKF8 B:** 2 lanes, not 3. No effect, since it's an exit.
+
+**Also found:**
+- `sim/macleod/demand.rou.xml` on main is the pre-review-3 demand, and it no longer loads.
+- Main's default demand needs to be rebuilt with the merged method (ctrl8 or odtp8) on this network.

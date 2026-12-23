@@ -267,7 +267,7 @@ AERIAL_LANES = {
     "232815437#1":  "rs|s",         # 42 Ave EB leaving Macleod: 2 lanes
     "198384136#7":  "r|s|s",        # 42 Ave EB at Manhattan: slip lane + 2 through
     "198384137#4":  "rs|ls",        # 42 Ave WB at Manhattan
-    "460544426#0":  "r|s|s|s|l",    # Blackfoot NB at 46 Ave: left bay, 3 through, right
+    "460544426#0":  "s|s|s|l",      # review 11: rights leave on slip 251569762 upstream    # Blackfoot NB at 46 Ave: left bay, 3 through, right
     "460544424#0":  "r|s|s|l",      # Manhattan Rd EB at Blackfoot
     "460544417#0":  "r|s|s|l",      # 46 Ave WB at Blackfoot
     "464665350#1":  "rs|s|s|l",     # Macleod NB at 39 Ave (median lane went to a parking lot)
@@ -296,7 +296,7 @@ AERIAL_LANES.update({
     # Macleod SB at Southland: kerb lane >=215 m, left bay ~150 m
     "1443991191#6_s": "rs|s|s|s|s", "1425971199#1": "rs|s|s|s|s", "1425971199#2": "s|s|s|s|s",
     # Blackfoot SB south of Manhattan: 3 lanes mid-block, kerb lane the last 100 m, no median bay
-    "460544407#0": "s|s|s", "460544407#0_s": "rs|s|s|sl",
+    "460544407#0_s": "r|s|s|sl",    # review 11: lane 0 right only
     # Blackfoot NB at 42 Ave: no pinch to 3 where the road is 6 wide
     "465134762": "s|s|s|s|s|s", "465134761": "s|s|s|s|s|s", "453229256": "s|s|s|s|s|s",
     # count-site lane counts
@@ -306,9 +306,19 @@ AERIAL_LANES.update({
 })
 # Split a piece of road this many metres from its downstream end; the new
 # downstream piece gets the second id (review 9: bays shorter than the piece).
-AERIAL_SPLITS = {"1443991191#6": (110, "1443991191#6_s"), "460544407#0": (100, "460544407#0_s")}
+AERIAL_SPLITS = {"1443991191#6": (110, "1443991191#6_s"), "460544407#0": (100, "460544407#0_s"),
+                 # review 11
+                 "1560907168": (50, "1560907168_n"), "199120402": (54, "199120402_e"),
+                 "495775864": (85, "495775864_s"), "253744928#1": (100, "253744928#1_n")}
+AERIAL_LANES.update({
+    "253744928#1_n": "r|s|s|s",     # Blackfoot NB at 71 Ave: kerb right lane the last 100 m
+    "1475145921#0": "rs|s|l",       # ELBOW5 A: 3 lanes, not 4
+})
 # Lane count only; wiring comes from AERIAL_CONS (both moves are "straight").
-AERIAL_NUMLANES = {"200876378#1-AddedOffRampEdge": 4}
+AERIAL_NUMLANES = {"200876378#1-AddedOffRampEdge": 4, "460544407#0": 3,
+                   # review 11
+                   "1560907168": 3, "1560907168_n": 5, "199120402": 3, "199120402_e": 4, "468622631": 5,
+                   "495775864": 4, "495775864_s": 4}
 
 # Explicit lane-to-lane wiring that goes with AERIAL_LANES: (from, to,
 # [(fromLane, toLane), ...]). Replaces every connection from -> to.
@@ -318,7 +328,28 @@ AERIAL_CONS = [
     ("198384141#14", "251569763", [(0, 0), (1, 1)]),                  # Manhattan: lane 1 also goes straight
     ("251569763-AddedOffRampEdge", "460544424#0", [(1, 0), (2, 1), (3, 2)]),
     ("-1558039028#0", "-202727239", [(0, 0), (1, 1)]),                # 71 Ave WB; lane 1 keeps the frontage road
-    ("495775864", "495775866", [(0, 0), (1, 1), (2, 2), (3, 3), (4, 3)]),  # Blackfoot SB: ramp merge lane ends at the bar
+    # Blackfoot SB at 71 Ave (review 11): the ramp merge lane (lane 0) ends 85 m before the bar
+    ("202727240", "495775864", [(0, 0), (1, 1), (2, 2), (3, 3)]),
+    ("495775864", "495775864_s", [(0, 0), (1, 0), (2, 1), (3, 2), (3, 3)]),
+    ("495775864_s", "495775866", [(0, 0), (1, 1), (2, 2), (3, 3)]),
+    # Blackfoot NB at Manhattan (review 11): 3 through lanes all the way, slip and left bay at the end
+    ("1560907168", "1560907168_n", [(0, 0), (0, 1), (1, 2), (2, 3), (2, 4)]),
+    ("1560907168_n", "251569762", [(0, 0)]),
+    ("1560907168_n", "460544426#0", [(1, 0), (2, 1), (3, 2), (4, 3)]),
+    # 58 Ave EB into Blackfoot (review 11): two through lanes, not one
+    ("453658299", "1551626254", [(0, 0), (0, 1), (1, 2)]),
+    ("1551626254", "1338653387", [(1, 0), (2, 1), (2, 2)]),
+    ("1338653387", "1338653386", [(0, 0), (0, 1), (1, 2), (2, 3), (2, 4)]),
+    # Heritage EB into Blackfoot (review 11): right lane, 2 through, lefts of 128 and 85 m
+    ("468622641", "199120402", [(0, 0), (0, 1), (1, 2)]),
+    ("199120402", "199120402_e", [(0, 0), (1, 1), (2, 2), (2, 3)]),
+    ("199120402_e", "468622631", [(0, 0), (1, 1), (2, 2), (3, 3), (3, 4)]),
+    ("468622631", "468622630", [(0, 0), (1, 1), (2, 2), (3, 3), (4, 4)]),
+    # Macleod at Glenmore (review 11): feed the ramp slips from Macleod, SB lanes not shifted
+    ("1570329008", "464635535", [(0, 0), (1, 1), (2, 2), (3, 3), (3, 4)]),
+    ("460544442#2", "464635537#0", [(0, 0), (0, 1), (1, 2), (2, 3), (3, 4)]),
+    # Blackfoot SB at 53 Ave (review 11)
+    ("460544407#0", "460544407#0_s", [(0, 0), (0, 1), (1, 2), (2, 3)]),
     ("200876378#1-AddedOffRampEdge", "453229260", [(0, 0), (1, 1), (2, 2)]),  # Blackfoot SB at 42 Ave, s|s|s|L
     ("200876378#1-AddedOffRampEdge", "453229265#0", [(3, 0)]),
 ]
