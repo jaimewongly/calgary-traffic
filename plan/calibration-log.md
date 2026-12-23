@@ -31,3 +31,17 @@ GEH < 5 is the share of the 70 counted road-directions within GEH 5. The target 
 | 9 | **Right turn on red** at all 74 signals (Alberta rule; SUMO's default doesn't allow it) | All signals | 17% | — | 2,680 | Clean A/B on round 8 demand: GEH unchanged, slightly fewer stuck cars (3,185 → 2,680) and cars not getting in (8,717 → 8,105). Realistic, so it stays. |
 
 **Next suspect:** junction blocking. At the Glenmore → Centre St ramp signal, left-turners with a protected green lose most of it waiting for cross-street cars stuck *inside* the junction. The same pattern showed up at Blackfoot and Macleod, so it's worth testing network-wide (e.g. faster junction-blocker relief, keep-clear markings).
+
+### Rounds 10–13 (Dec 22, evening): faster A/B testing
+
+New tool, `scripts/experiment.py`: runs variants side by side on the *same* demand (3–4 pm), now with `--seeds N`. Lesson from the first multi-seed test: **one seed wanders about ±3 points of GEH<5**, so any change smaller than that needs 3+ seeds before it counts.
+
+| Round | Change | GEH<5 | GEH<10 | Stuck | Not in | Verdict |
+|---|---|---|---|---|---|---|
+| 10a | Junction-blocker relief 20 s → 5 s / 2 s, impatience | 30–31% | 51–54% | — | — | Within noise. Not the main limit. |
+| 10b | Insert cars on any free lane / random lane | 26–27% | 50–53% | worse | — | Worse. Kept `best`. |
+| 10c | Rerouting share 0 / 10 / 25 / 50 / 75 / 100% | 16 / 21 / 19 / **29** / 27 / 21% | | 932 → 127 | | 50% stays: fewer reroute and jams lock up, more and everyone piles onto the same detour. |
+| 10d | One more travel-time feedback pass in demand (tt from round 9) | 29 → 30% | 51 → 56% | | | Kept. |
+| 11 | **Lane pinches**: short stretches narrower than the road on both sides (e.g. 42 Ave SE goes 2 → 1 → 2 lanes for 27 m at a signal; first jam of the afternoon formed there at 3:04 pm). 61 stubs and pinches widened. | 28% (3-seed) | 55% | | | Kept (1-seed read 33%; 3-seed baseline for the next test). |
+| 12 | **Left-turn bays** OSM leaves out: on main-road approaches to signals where the leftmost lane is shared through/left, add a left-only lane with ~60 m storage. 53 pieces. Watching Macleod SB at 50.9724 showed the left lane losing 246 of 420 green s behind one car waiting to turn left. | **34%** (3-seed, 30–36) | **60%** | | | Kept. |
+| 13 | **Green splits by linear program** instead of Webster's ratio share. Webster charged a left turn with both an arrow and a permissive green to *both* phases, starving Macleod's through phase (71 Ave: Macleod SB through got 32% of the cycle). The LP picks greens that maximise the worst movement's capacity/demand margin (lexicographic max-min, "water-filling"), counting each movement once. | **38%** (3-seed, 37–39) | **62%** | 333 | 1,812 | Kept as default (`--split lp`). Delivered/count 0.73 → 0.78. |

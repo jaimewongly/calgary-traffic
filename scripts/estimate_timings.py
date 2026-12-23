@@ -66,6 +66,54 @@ def movement_flows(hour: int) -> dict[tuple[str, str], float]:
     return flows
 
 
+def lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, cycle):
+    """Green times (s) that maximise the smallest capacity/demand ratio over
+    all movements. A movement earns capacity in every phase it is green in,
+    full rate when protected (G), reduced when permissive (g), so a left turn
+    with an arrow and a permissive green is counted once, not twice."""
+    from scipy.optimize import linprog
+    k = len(greens)
+    cap = defaultdict(lambda: [0.0] * k)   # movement -> capacity per second of green, per phase
+    for j, i in enumerate(greens):
+        for idx, ch in enumerate(phases[i].state):
+            if ch in "Gg" and idx in move_of_link:
+                mv = move_of_link[idx]
+                rate = len(lanes_per_move[mv]) * (SAT if ch == "G" else SAT_PERMISSIVE) / 3600.0
+                cap[mv][j] = max(cap[mv][j], rate)
+    mvs = [(mv, c, flows.get(mv, 0.0) / 3600.0 * cycle) for mv, c in cap.items() if flows.get(mv, 0.0) > 0]
+    if not mvs:
+        return None
+    # Lexicographic max-min ("water-filling"): raise the worst movement's
+    # capacity/demand ratio as far as it goes, lock it, then do the same for
+    # the rest, so no phase is left at its minimum when it could use time.
+    level = [None] * len(mvs)
+    g = None
+    for _ in range(len(mvs)):
+        free = [i for i, l in enumerate(level) if l is None]
+        if not free:
+            break
+        A, b = [], []
+        for i, (mv, c, d) in enumerate(mvs):
+            if level[i] is None:
+                A.append([-x for x in c] + [d]); b.append(0.0)            # t*d <= sum g*c
+            else:
+                A.append([-x for x in c] + [0.0]); b.append(-level[i] * d * 0.999)
+        r = linprog(c=[0.0] * k + [-1.0], A_ub=A, b_ub=b, A_eq=[[1.0] * k + [0.0]], b_eq=[avail],
+                    bounds=[(m, None) for m in mins] + [(0, None)], method="highs")
+        if not r.success:
+            break
+        g, t = list(r.x[:k]), r.x[k]
+        marg = r.ineqlin.marginals
+        tight = [i for i in free if abs(marg[i]) > 1e-9]
+        for i in (tight or free):
+            level[i] = t
+    if g is None:
+        return None
+    out = [int(round(x)) for x in g]
+    out[max(range(k), key=lambda j: g[j])] += int(avail - sum(out))   # keep the cycle length exact
+    return out
+
+
 def main() -> None:
     global C_MIN
     ap = argparse.ArgumentParser()
@@ -73,6 +121,9 @@ def main() -> None:
                     help="design hour (17 = 5-6 pm); 0 = each movement at its own busiest hour (tested: worse)")
     ap.add_argument("--min-cycle", type=float, default=C_MIN)
     ap.add_argument("--out", default=str(SIM / "timings_estimated.add.xml"))
+    ap.add_argument("--split", choices=["webster", "lp"], default="lp",
+                    help="webster: share by each phase's critical ratio (counts a movement green in two phases "
+                         "twice); lp: choose greens that maximise the worst movement's capacity/demand margin")
     a = ap.parse_args()
     C_MIN = a.min_cycle
 
@@ -128,6 +179,10 @@ def main() -> None:
         spare = avail - sum(mins)
         shares = [yp / Y if Y > 0 else 1 / len(greens) for yp in y_phase]
         durs = [round(m + spare * s) for m, s in zip(mins, shares)]
+        if a.split == "lp" and spare > 0:
+            lp = lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, avail + fixed)
+            if lp is not None:
+                durs = lp
         # Right turn on red (Alberta): a right-turn link that is red becomes 's'
         # (stop, then go when clear) at junctions built as right-on-red.
         ror = set()
