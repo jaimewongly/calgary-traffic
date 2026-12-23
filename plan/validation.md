@@ -66,4 +66,27 @@ These thresholds are ours. The question is whether one seed is enough to tell va
 
 ## Current best run (wave40, 3 seeds, 3–5 pm, scored 4–5 pm)
 
-RESULTS_PLACEHOLDER
+The run: `experiment.py --hours 2 --seeds 3 --detail` with the wave40 timings on `demand_fix10`. Network: main at 60247c3, with keep-clear off. Calibration score for this run: 23% GEH<5 and 49% GEH<10 (seeds 20–26%). Full output: `validate.py sim/macleod/runs/exp/wave40`. **18 pass, 46 fail, 6 info.**
+
+| Check | Result (3 seeds) | Reading |
+|---|---|---|
+| Fairmount NB volume | 353–381 vs 353/h, **pass 3/3** | Good. |
+| Fairmount SB volume | 396–417 vs 715/h, GEH 12–14, fail | Too few southbound cars. |
+| Fairmount split (hold-out) | 46–48% NB vs **33%**, fail | Calibration assumes 50/50 here. The real road is 2:1 southbound at 4–5 pm. |
+| Blackfoot N of 42 Av, both ways | 469–735 vs 1,399–1,659/h, GEH 25–34, fail | Sim carries only a third to a half of the measured flow. This edge is calibrated: the flow-map target is 1,388/h, which agrees with the station NB. So the miss is the network or demand failing to deliver, not a bad target. It matches the Blackfoot losses in the interchange brief. |
+| Blackfoot split (hold-out) | 39–47% vs 46%, pass 2/3 | Fine. |
+| Macleod N of Heritage NB | 1,391–1,491 vs 1,597/h, pass 2/3 | Fine. |
+| Macleod N of Heritage SB | 2,010–2,093 vs 2,853/h, GEH 15–17, fail | Southbound Macleod short by about 800/h. |
+| Macleod N of 53 Av | NB 1,259–1,296 vs 1,524 (GEH 6–7); SB 1,678–1,827 vs 2,270 (GEH 10–13), fail | Same pattern, milder. |
+| 15-minute shape | Real PHF 0.91–0.98, a flat hour. Sim PHF 0.61–0.96, lumpy; Blackfoot SB down to 24 cars in one quarter | The real roads run near-saturated and steady. The sim pulses: queues lock up and release. Only Fairmount NB and one Heritage NB seed pass. |
+| Macleod corridor time (5.3 km, free flow 5.3 min) | NB 24–28 min (12–13 km/h), SB 23–24 min, **LOS F**, 19–23% of free flow | Gridlock-level. No measured reference, but 5× free flow over the whole corridor is well beyond normal heavy PM traffic. |
+| Seed stability | GEH<5 spread 6 pts; flow CV median 4.7% (worst 24%); travel-time CV 2–8%, **all pass** | 3 seeds are enough to rank variants. Single-site flows still swing up to 24%. |
+
+**What it says:** the hold-out data agrees with the GEH diagnosis, which is under-delivery on SB Macleod and Blackfoot. It adds two things GEH can't see:
+1. Fairmount's direction split is badly assumed. That points at the 50/50 rule in `build_demand.py`. Where a permanent station or a CalTRACS count exists, use its measured split.
+2. The simulated hour is jammed and pulsing where the real one is steady near capacity. Corridor speed at a fifth of free flow is the clearest single sign. A network fix should raise the PHF and the corridor speed as well as GEH.
+
+## Ideas for more hold-out data
+
+- **CalTRACS turning-movement counts** (see `plan/data-requests.md`): about 330 count locations in the network, many from 2022–26. Keep a few intersections out of calibration and check their turning shares.
+- **Logging the City's live travel-time feed** on weekday PM peaks. Useful only if a segment fits inside the network, which none does today.

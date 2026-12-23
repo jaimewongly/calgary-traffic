@@ -54,3 +54,15 @@ New tool, `scripts/experiment.py`: runs variants side by side on the *same* dema
 |---|---|---|---|---|---|---|
 | 15 | Baseline: Webster timing / LP timing | 16% / **20%** | 34% / **43%** | 2,906 / 2,609 | 9,397 / 8,234 | LP holds up over 2 h. |
 | 16 | **Green wave on Macleod southbound**: 17 signals on one 150 s cycle, offsets so each southbound through green starts when the platoon from upstream arrives (checked in SUMO: offsets line up to the second). 50 / 40 km/h platoon. | 20 / **22%** | 45 / 45% | 2,644 / 2,545 | 8,130 / 8,157 | 40 km/h kept. |
+
+### Hold-out validation (Dec 22, branch `holdout-validation`)
+
+`scripts/validate.py` checks runs against data calibration doesn't use: City permanent stations (Fairmount, Blackfoot, two on Macleod), the 15-minute shape, Macleod corridor travel time, and seed stability. See `plan/validation.md`.
+
+wave40 (3 seeds, 23% / 49%) scores **18 pass, 46 fail**:
+- Blackfoot N of 42 Av carries a third to a half of the measured flow.
+- Macleod SB runs about 800/h short at Heritage.
+- Fairmount is really 2:1 southbound, where calibration assumes 50/50.
+- The real hour is flat (PHF 0.95+); the sim's pulses.
+- The Macleod corridor runs at 12–14 km/h (LOS F).
+- Seed stability passes.
