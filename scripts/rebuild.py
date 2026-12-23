@@ -115,6 +115,16 @@ def main() -> None:
                 "--repair", "--weights.priority-factor", "3", "-o", str(out), "--no-step-log"], "duarouter")
     (SIM / "macleod.rou.alt.xml").unlink(missing_ok=True)
     (SIM / "demand.rou.alt.xml").unlink(missing_ok=True)
+    # The driver settings come from build_demand.DRIVER_VTYPE, not from the committed demand file
+    import re as _re
+    vt = _re.search(r"DRIVER_VTYPE = \((.*?)\)\n", (ROOT / "scripts" / "build_demand.py").read_text(encoding="utf-8"), _re.S)
+    vtype = "".join(_re.findall(r"'([^']*)'", vt.group(1))).replace("\\n", "")
+    txt = out.read_text(encoding="utf-8")
+    txt, n = _re.subn(r"[ \t]*<vType id=\"car\"[^>]*/>", vtype.rstrip(), txt, count=1)
+    if n != 1:
+        stop("no car vType in the demand to replace")
+    out.write_text(txt, encoding="utf-8")
+    print("   drivers:", _re.search(r'lcStrategic="[^"]*".*?impatience="[^"]*"', vtype).group(0))
     before, after = routes_of(DEMAND_SRC), routes_of(out)
     n_before = sum(n for _, n in before.values())
     lost = n_before - len(after)

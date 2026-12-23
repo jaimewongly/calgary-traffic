@@ -766,3 +766,26 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
   - stuck cars fell 19% and not-inserted fell 7%, which is the target the change was aimed at (wrong-lane and yield teleports);
   - it matches local driver behaviour.
 - **r19 is stacked on top:** late merge (`lcStrategic` 0.3) and early-red running (`jmDriveAfterRedTime` 0.5), with `--diag`.
+
+### r19: late merging and early-red running, on top of the r18 pushier drivers (Jaime's answers), Dec 23
+
+| Variant | GEH<5 | GEH<10 | Stuck | Not inserted | Every seed | Seed-mean | Mean GEH |
+|---|---|---|---|---|---|---|---|
+| r19_pushy | 54% (52–58) | 73% | 163 | 2,104 | 38/73 | 39/73 | 8.06 |
+| r19_late (`lcStrategic` 0.3) | 58% (56–59) | 74% | 174 | 1,888 | 38/73 | 43/73 | 7.72 |
+| r19_red (`jmDriveAfterRedTime` 0.5) | 53% (49–56) | 71% | 172 | 2,133 | 35/73 | 37/73 | 8.31 |
+
+- **Late merge.**
+  - Per seed: +7, +1, +5, +0 and +5 (mean +3.8). Neutral by the rule, but no seed got worse, and not-inserted fell 10%.
+  - **Adopted** into `DRIVER_VTYPE`.
+  - It doesn't produce zipper merging: at the Glenmore EB Macleod on-ramp the ramp lane is 3.2% → 3.0% occupied. A real zipper would need zipper nodes.
+- **Early-red running.**
+  - Per seed: +4, −5, −1, −4 and +0. It also raised emergency braking in seed 1 from 18 to 401.
+  - **Rejected.**
+- **Collisions in seed 1 went up with the pushier drivers:** 33 in r19_pushy, against 18 in r17_len.
+- **Review 18 actions, all on main:**
+  - `DRIVER_VTYPE` is now the one source of driver settings, and `rebuild.py` writes it into the repaired demand.
+  - The 75 Ave SW frontage-road junction 172682787 is joined to the Macleod signal.
+  - The 39 Ave SE service stubs 1450412543/1450412564 are removed.
+  - Repair share after the rebuild: 21.8%.
+  - The A/B is r20.

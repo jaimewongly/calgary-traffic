@@ -133,6 +133,9 @@ SNAP_M = 45      # how far from a City signal we look for the junction to signal
 FORCED_JOINS = [
     "12368523551 12368523552 12368523553 12368523555 4499930209 4499930218",          # Blackfoot & 42 Ave
     "2600328343 2600328388 74823699 74823691 4721615160 4721615163 4721615167 4721615173 4721615175",  # Blackfoot & 58 Ave
+    # Review 18: the frontage road joined 75 Ave SW at a give-way junction just before the
+    # Macleod signal; red queues stood across it and side-street cars drove through them.
+    "172682787 13151607091 13151607092",                                               # Macleod & 75 Ave SW
 ]
 
 
@@ -323,7 +326,10 @@ AERIAL_LANES.update({
 })
 # Review 14: the "plaza" legs at Macleod & 39 Ave are two driveway mouths at
 # car-lot corners with no signal heads; as signal legs they took 18 s a cycle.
-AERIAL_REMOVE = ["482385667", "-482385667", "1450412539", "-1450412539"]
+AERIAL_REMOVE = ["482385667", "-482385667", "1450412539", "-1450412539",
+                 # Review 18: two empty service stubs split 39 Ave SE's approach to Macleod into
+                 # 7 m pieces with give-way junctions; collisions came from cars crossing the red queue.
+                 "1450412543", "-1450412543", "1450412564", "-1450412564"]
 # Lane count only; wiring comes from AERIAL_CONS (both moves are "straight").
 AERIAL_NUMLANES = {"200876378#1-AddedOffRampEdge": 4, "460544407#0": 3,
                    # review 11

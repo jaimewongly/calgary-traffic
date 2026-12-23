@@ -38,9 +38,10 @@ TOOLS = Path(sumo.SUMO_HOME) / "tools"
 
 # The model's drivers (see plan/driver-behaviour.md). r18 (Dec 23): pushier and more
 # impatient, lcAssertive 1.5 -> 2.5 and impatience 0 -> 0.5 (Jaime: "drivers can be
-# kind of pushy and impatient"); stuck cars -19%. Change driver settings only here.
+# kind of pushy and impatient"); stuck cars -19%. r19: later lane changes, lcStrategic 1 -> 0.3
+# (Jaime: people go to the end, then get in); not-inserted -10%. Change driver settings only here.
 DRIVER_VTYPE = ('    <vType id="car" accel="2.6" decel="4.5" sigma="0.2" length="5" minGap="2.5" '
-                'speedFactor="normc(1,0.1,0.8,1.2)" lcStrategic="1" lcCooperative="1" lcSpeedGain="0.5" lcKeepRight="0" '
+                'speedFactor="normc(1,0.1,0.8,1.2)" lcStrategic="0.3" lcCooperative="1" lcSpeedGain="0.5" lcKeepRight="0" '
                 'lcAssertive="2.5" impatience="0.5" jmIgnoreFoeProb="0" jmDriveAfterRedTime="-1"/>\n')
 
 BEGIN_H, END_H = 15, 19          # simulate 3-7 pm; 3-4 pm is warm-up
