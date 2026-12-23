@@ -634,7 +634,11 @@ TARGET_5ST = False         # --target-5st
 # 87 roads over capacity in the plan instead of 30, and GEH<5 fell 41% -> 23% with
 # 3,260 cars never in. routeSampler reuses the 15% it keeps, so a floor is no limit.
 THIN_FLOOR = 0.0
-STREET_CAPS = True         # --no-street-count-caps: no cap below the street's own count
+# --street-count-caps: no cap below the street's own count (review 18). Opt-in: on
+# main's net (Dec 23, 3 seeds, 2 h, floor 0) it was neutral to slightly worse
+# (+5, +0, +4 for leaving it off), and as a default it changed main's own recipe.
+STREET_CAPS = False
+TURN_TARGETS: list = []    # --turn-target FROM TO N: one more turn target, N/h at 4-5 pm
 
 
 def _hv(site: dict, h: int) -> float:
@@ -1220,7 +1224,7 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
         ramps18 = review18_sites(net, sites, ramp_4814000)
     print((f"  capacity thinning: a road or turn keeps at least {THIN_FLOOR:.0%} of its routes (--thin-floor)"
            if THIN_FLOOR else "  capacity thinning: no floor (--thin-floor sets one)")
-          + ("; no cap below the street's own count, whole street (--no-street-count-caps to turn off)" if STREET_CAPS else ""))
+          + ("; no cap below the street's own count, whole street (--street-count-caps)" if STREET_CAPS else ""))
     targets = write_targets(sites)
     ent: list = []
     ramp_caps: list = []    # (edge, pseudo-site) for one-lane ramps the sampler overloads
@@ -1401,6 +1405,29 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
         for mv in counted_turns:       # a counted movement needs no capacity guess
             turn_lanes.pop(mv, None)
         print(f"  {len(counted_turns)} counted turning movements as targets ({tf.name})")
+
+    if TURN_TARGETS:
+        from tmc_turns import MAX_GAP, HOUR_FILL
+        for f_, t_, _ in TURN_TARGETS:
+            if not (net.hasEdge(f_) and net.hasEdge(t_)):
+                raise SystemExit(f"STOP: --turn-target {f_} {t_}: edge not in the network")
+        fill = {15: HOUR_FILL[15], 16: 1.0, 17: HOUR_FILL[17], 18: HOUR_FILL[17] * HOUR_FILL[17]}
+        tf_old = Path(turn_args[1]) if turn_args else None
+        if tf_old and "--turn-files" not in turn_args[:1]:
+            raise SystemExit("STOP: --turn-target works with turn files, not --tmc-ratios")
+        txt_t = tf_old.read_text(encoding="utf-8") if tf_old else "<data>\n" + "".join(
+            f'  <interval id="t{h}" begin="{h * 3600}" end="{(h + 1) * 3600}">\n  </interval>\n'
+            for h in range(BEGIN_H, END_H)) + "</data>\n"
+        for h in range(BEGIN_H, END_H):
+            add = "".join(f'    <edgeRelation from="{f_}" to="{t_}" count="{round(n_ * fill[h])}"/>\n'
+                          for f_, t_, n_ in TURN_TARGETS)
+            txt_t = re.sub(rf'(<interval id="t{h}"[^>]*>\n)', lambda m: m.group(1) + add, txt_t, count=1)
+        tf_new = SIM / "turns.extra.xml"
+        tf_new.write_text(txt_t, encoding="utf-8")
+        turn_args = ["--turn-files", str(tf_new), "--turn-max-gap", str(MAX_GAP)] + turn_args[4:]
+        for f_, t_, n_ in TURN_TARGETS:
+            turn_lanes.pop((f_, t_), None)
+            print(f"  turn target {f_} -> {t_}: {n_:.0f}/h at 4-5 pm (--turn-target)")
 
     n_kept = len(blocks)
     for rnd in range(1, 17 if thin else 2):
@@ -1638,8 +1665,12 @@ if __name__ == "__main__":
     ap.add_argument("--thin-floor", type=float, default=THIN_FLOOR,
                     help="least share of its routes a thinned road or turn keeps (default 0: the old compounding; "
                          "review 18 suggested 0.15, which left the plan over capacity on 87 roads)")
-    ap.add_argument("--no-street-count-caps", action="store_true",
-                    help="allow capacity caps below the street's own count (the old rule)")
+    ap.add_argument("--street-count-caps", action="store_true",
+                    help="review 18: no capacity cap below the street's own count, anywhere on the street")
+    ap.add_argument("--no-street-count-caps", action="store_true", help="(the default; kept so older commands run)")
+    ap.add_argument("--turn-target", nargs=3, action="append", default=[], metavar=("FROM", "TO", "N"),
+                    help="one more routeSampler turn target, N cars/h at 4-5 pm (other hours by the turning-count "
+                         "hour fill); e.g. review 22: -254096346#1 464665351#0 96 (39 Ave SE right)")
     ap.add_argument("--no-thin", action="store_true", help="one routeSampler pass, no capacity thinning")
     ap.add_argument("--allow-ramp-overload", action="store_true", help="write the demand even if a one-lane ramp is over 1,500/h")
     ap.add_argument("--no-tmc-split", action="store_true", help="keep the 50/50 direction split (old targets)")
@@ -1654,8 +1685,8 @@ if __name__ == "__main__":
         EXPRESSWAY_CAPS = True
     THIN_FLOOR = a_.thin_floor
     TARGET_5ST = a_.target_5st
-    if a_.no_street_count_caps:
-        STREET_CAPS = False
+    STREET_CAPS = a_.street_count_caps and not a_.no_street_count_caps
+    TURN_TARGETS[:] = [(f_, t_, float(n_)) for f_, t_, n_ in a_.turn_target]
     if a_.ramp_upper_limits:
         RAMP_UPPER = True
     if a_.allow_ramp_overload:
