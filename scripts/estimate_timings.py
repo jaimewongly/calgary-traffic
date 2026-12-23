@@ -461,6 +461,8 @@ def main() -> None:
                           net if a.gap else None, link_lane=link_lane, lane_flow=lane_flow)
             if lp is not None:
                 durs = lp
+        if durs and spare > 0:     # keep the cycle exact after rounding (wave signals must all be 150 s)
+            durs[max(range(len(durs)), key=lambda j: durs[j])] += int(round(avail - sum(durs)))
         # Right turn on red (Alberta): a right-turn link that is red becomes 's'
         # (stop, then go when clear) at junctions built as right-on-red.
         ror = set()
@@ -469,8 +471,26 @@ def main() -> None:
             if c and c[0].getDirection() in ("r", "R") and "right_on_red" in lin.getEdge().getToNode().getType():
                 ror.add(idx)
 
+        out_lane = {idx: lout.getID() for lin, lout, idx in conns}
+
         def with_ror(state: str) -> str:
-            return "".join("s" if (i in ror and ch == "r") else ch for i, ch in enumerate(state))
+            st = list(state)
+            # Two full-priority links into one lane: the turn yields ('g').
+            seen = {}
+            for i in sorted(range(len(st)), key=lambda i: link_dir.get(i) != "s"):
+                if st[i] == "G" and i in out_lane:
+                    if out_lane[i] in seen:
+                        st[i] = "g"
+                    else:
+                        seen[out_lane[i]] = i
+            # Right on red only where nothing green enters the same road, and
+            # one right-on-red per road (SUMO flags both as having priority).
+            busy = {move_of_link[i][1] for i, ch in enumerate(st) if ch in "Gg" and i in move_of_link}
+            for i, ch in enumerate(st):
+                if i in ror and ch == "r" and move_of_link[i][1] not in busy:
+                    st[i] = "s"
+                    busy.add(move_of_link[i][1])
+            return "".join(st)
 
         if len(greens) == 1 and "r" not in phases[greens[0]].state:
             # One phase and nothing ever crosses: a permanent green (review 6:
@@ -531,5 +551,48 @@ def main() -> None:
           f"cycles {cycles[0]}-{cycles[-1]} s, median {cycles[len(cycles) // 2]} s; {over} over capacity (Y >= 0.95)")
 
 
+def clear_ror_conflicts(add_file: Path) -> None:
+    """Ask SUMO which links conflict and drop right-on-red ('s') from the
+    offending phase; repeat until SUMO reports none caused by an 's'."""
+    import subprocess
+    import sumo
+    exe = Path(sumo.SUMO_HOME) / "bin" / "sumo"
+    fixed = 0
+    for _ in range(20):
+        r = subprocess.run([str(exe), "-n", str(SIM / "macleod.net.xml"), "-a", str(add_file), "-e", "1",
+                            "--no-step-log"], capture_output=True, text=True)
+        hits = re.findall(r"tlLogic '([^']+)' is incompatible .*?mutual conflict between link indices "
+                          r"\d+,\d+ tl indices (\d+),(\d+) phase (\d+)", r.stdout + r.stderr)
+        txt = add_file.read_text(encoding="utf-8")
+        changed = False
+        for tid, a_, b_, ph in hits:
+            if "'estimated'" not in (r.stdout + r.stderr):
+                break
+            m = re.search(rf'(<tlLogic id="{re.escape(tid)}"[^>]*programID="estimated"[^>]*>)(.*?)(</tlLogic>)', txt, re.S)
+            if not m:
+                continue
+            phases = re.findall(r'<phase [^>]*/>', m.group(2))
+            k = int(ph)
+            if k >= len(phases):
+                continue
+            st = re.search(r'state="([^"]+)"', phases[k]).group(1)
+            idx = next((int(x) for x in (a_, b_) if st[int(x)] == "s"), None)
+            if idx is None:
+                continue
+            new = phases[k].replace(f'state="{st}"', f'state="{st[:idx]}r{st[idx + 1:]}"')
+            body = m.group(2).replace(phases[k], new, 1)
+            txt = txt[:m.start(2)] + body + txt[m.end(2):]
+            changed = True
+            fixed += 1
+        if not changed:
+            break
+        add_file.write_text(txt, encoding="utf-8")
+    if fixed:
+        print(f"  right-on-red removed from {fixed} phase links where SUMO found a conflict")
+
+
 if __name__ == "__main__":
     main()
+    import sys as _sys
+    _o = next((_sys.argv[i + 1] for i, x in enumerate(_sys.argv) if x == "--out"), str(SIM / "timings_estimated.add.xml"))
+    clear_ror_conflicts(Path(_o))

@@ -226,6 +226,85 @@ def late_bays() -> None:
     print(f"  late left-turn bays on {len(bays)} more pieces (warnings in netconvert_pass4.log)")
 
 
+# Stop-line lane layouts read from the City's 2025 aerial photos (review-5,
+# confirmed by a blind second reader on review-5b, 95% agreement). Lanes are
+# listed right to left; each lane gets the moves named (r right, s through,
+# l left). Applied last, so they override everything the rules above guessed.
+AERIAL_LANES = {
+    "1425971197#0": "r|s|s|s|l",    # Macleod SB at Southland
+    "459807827#0":  "r|s|s|l|l",    # Southland EB at Macleod
+    "460544443#0":  "r|s|s|s|l",    # Macleod NB at 71 Ave (left bay, 3 through, right)
+    "202727237":    "l|l",          # Glenmore off-ramp at Blackfoot: two lefts
+    "198384138#0":  "rs|s|l",       # 42 Ave WB at Macleod: 3 lanes (photo: slip + lefts; through layout assumed)
+    "232815437#1":  "rs|s",         # 42 Ave EB leaving Macleod: 2 lanes
+    "198384136#7":  "r|s|s",        # 42 Ave EB at Manhattan: slip lane + 2 through
+    "198384137#4":  "rs|ls",        # 42 Ave WB at Manhattan
+    "460544426#0":  "r|s|s|s|l",    # Blackfoot NB at 46 Ave: left bay, 3 through, right
+    "460544424#0":  "r|s|s|l",      # Manhattan Rd EB at Blackfoot
+    "460544417#0":  "r|s|s|l",      # 46 Ave WB at Blackfoot
+    "464665350#1":  "rs|s|s|l",     # Macleod NB at 39 Ave (median lane went to a parking lot)
+    "464665346#1":  "rs|s|s|l",     # Macleod SB at 39 Ave: 4 lanes, no right-only lane
+    "463680489#0":  "r|s|l",        # Chinook exit at 61 Ave: 3 lanes
+    "460895719#0":  "rs|s|l",       # 42 Ave EB at Blackfoot: middle lane through only
+    "453229248#0":  "s|s|l",        # 42 Ave WB at Blackfoot
+    "460544403#0":  "rs|s|s",       # 58 Ave EB at Blackfoot: lefts use the turning roadway
+    "460544413#0":  "rs|s",         # 58 Ave WB at Blackfoot: lefts use the turning roadway
+}
+
+
+def aerial_lanes() -> None:
+    """Pass 5: apply AERIAL_LANES (lane counts and per-lane moves)."""
+    net = sumolib.net.readNet(str(NET))
+    edges, cons = [], []
+    for eid, spec in AERIAL_LANES.items():
+        if not net.hasEdge(eid):
+            print(f"  ! aerial lane fix: {eid} not in the network")
+            continue
+        e = net.getEdge(eid)
+        lanes = [set(x) for x in spec.split("|")]
+        n = len(lanes)
+        if n != e.getLaneNumber():
+            edges.append(f'  <edge id="{eid}" numLanes="{n}"/>')
+        targets = {}
+        for o, cs in e.getOutgoing().items():
+            d = cs[0].getDirection()
+            d = {"L": "l", "R": "r"}.get(d, d)
+            if d in "lrs":
+                targets[o.getID()] = (d, o.getLaneNumber())
+        avail = {d for d, _ in targets.values()}
+        for i, ls in enumerate(lanes):       # a lane whose moves don't exist here goes straight
+            if not (ls & avail):
+                lanes[i] = {"s"} if "s" in avail else set(avail)
+        cons += [f'  <delete from="{eid}" to="{o}"/>' for o in targets]
+        for o, (d, m) in targets.items():
+            use = [i for i, ls in enumerate(lanes) if d in ls]
+            k = len(use)
+            for j, i in enumerate(use):
+                if d == "s":
+                    to = 0 if k == 1 else min(m - 1, round(j * (m - 1) / (k - 1)))
+                elif d == "l":
+                    to = max(0, m - k + j)
+                else:
+                    to = min(j, m - 1)
+                cons.append(f'  <connection from="{eid}" to="{o}" fromLane="{i}" toLane="{to}"/>')
+    ef, cf = OUT / "aerial.edg.xml", OUT / "aerial.con.xml"
+    ef.write_text("<edges>\n" + "\n".join(edges) + "\n</edges>\n", encoding="utf-8")
+    cf.write_text("<connections>\n" + "\n".join(cons) + "\n</connections>\n", encoding="utf-8")
+    tmp = NET.with_suffix(".pass4.xml")
+    NET.replace(tmp)
+    with open(OUT / "netconvert_pass5.log", "w", encoding="utf-8") as log:
+        r = subprocess.run([str(Path(sumo.SUMO_HOME) / "bin" / "netconvert"), "--sumo-net-file", str(tmp),
+                            "--edge-files", str(ef), "--connection-files", str(cf), "--output-file", str(NET),
+                            "--output.street-names", "true", "--no-turnarounds.except-deadend"],
+                           stdout=log, stderr=subprocess.STDOUT)
+    if r.returncode != 0:
+        tmp.replace(NET)
+        print("  ! aerial lane fixes could not be applied; see netconvert_pass5.log")
+        return
+    tmp.unlink()
+    print(f"  aerial lane layouts on {len(AERIAL_LANES)} approaches ({len(edges)} lane-count changes)")
+
+
 def right_on_red() -> None:
     """Pass 3. Alberta allows a right turn on red after a full stop; SUMO's
     default signal doesn't, so every right-turner (off-ramps, side streets)
@@ -715,4 +794,5 @@ if __name__ == "__main__":
         tmp.unlink()
     right_on_red()
     late_bays()
+    aerial_lanes()
     report(sumolib.net.readNet(str(NET)))
