@@ -257,3 +257,22 @@ All four are done and checked lane by lane on the rebuilt network; signal plans 
 - **Still open:** the EB on-ramp from Fairmount and its 196 m weave are what gate the WB off-ramp. Next: a probe of the EB merge on the new demand, and checking the ramp lane counts (`4483124` and `4813998` have no OSM `lanes` tag, so they are 1 lane) against imagery.
 
 **Interchange helper, merged as log only (branch `interchange-geometry` 6718cb9 kept for reference).** Its opt-in `--joint-diamonds` / `--ramp-length` showed no gain (main baseline 26% vs 24% with one controller for both ramp terminals, 3 seeds each, old demand repaired) and conflicted with main's later rewrites, so the code was not merged. Its diagnosis of Glenmore WB stands and should be re-checked on the new demand: the loss starts at the Centre St / Fairmount ramp terminals (42 m apart, 21 m of road between). Fairmount SB lane 1 carries through and left together; left-turners wait for the EB on-ramp, which backs up from a 196 m weave on Glenmore EB; the 21 m fills, Centre St SB stops inside the WB terminal, and the WB off-ramp then passes only 200–350/h, its queue reaching the 144 m weave. Main's lead-phase rule (review 6) now handles shared through/left lanes at arrows. Still to check: off-ramps `4483124` and `4813998` have no lanes tag (1 lane; the untagged-lanes rule only covers primary/secondary) and need an aerial check; `--ramp-length 250` would remove four Blackfoot count edges.
+
+### Residential red on the jam map (Dec 23, Jaime's question)
+
+**Question:** in the old-network test run (`devtools_oldnet`), what were the short red stubs on residential streets?
+- **Answer:** mostly (b), rat-running.
+  - 203 side-street pieces were red at 4:30–5:00.
+  - Only 2 of them had most of their cars starting or ending a trip there, so (c), local trips, is ruled out.
+  - 55 carried fewer than 20 cars, so (d), a colouring artifact, explains about a quarter.
+  - 44 feed straight onto a main road, so some (a), spillback, is in there too.
+  - The busiest carried 200–360 cars per half hour with almost no trips starting there.
+- **Residential and unclassified streets carry 25% of vehicle-km**, while real cities usually see about 10–15% on local streets.
+  - Speeds there are already 40 km/h, so the speed limit isn't the cause.
+  - The purple shows up at 3:00, before the main roads jam, so it isn't only rerouting around jams: the routes themselves use local streets.
+
+**Jam map changes:**
+- side streets under 40 cars/h are hidden;
+- busy side streets (150+ cars/h, under 20% of cars starting or ending there) are drawn purple as cut-through traffic.
+
+**New check for each run:** local-street share of vehicle-km at or below about 15%.

@@ -51,6 +51,13 @@ LABELS = [  # (match on edge name, label text)
 ]
 
 
+# Side streets: hide below this many cars/h (a few stopped cars on an empty
+# street read as "jammed" by speed alone); draw as cut-through traffic when
+# busy and almost no trip starts or ends there (Jaime's question, Dec 23).
+SIDE_MIN_PER_H, CUT_MIN_PER_H, CUT_MAX_ENDS = 40.0, 150.0, 0.2
+CUT = "#7b3fbf"
+
+
 def clock(t: float) -> str:
     h, m = divmod(int(t) // 60, 60)
     return f"{(h - 1) % 12 + 1}:{m:02d}"
@@ -78,10 +85,14 @@ def merge(blocks: list[dict]) -> dict:
             a["occupancy"] += x.get("occupancy", 0.0)
             a["n"] += 1
             a["entered"] += x.get("entered", 0.0) + x.get("departed", 0.0)
+            a["ends"] += x.get("departed", 0.0) + x.get("arrived", 0.0)
     out = {}
+    hours = 0.25 * len(blocks)
     for eid, a in acc.items():
         out[eid] = {"sampledSeconds": a["w"], "speed": a["speed"] / a["w"] if a["w"] else 0.0,
-                    "occupancy": a["occupancy"] / len(blocks), "entered": a["entered"]}
+                    "occupancy": a["occupancy"] / len(blocks), "entered": a["entered"],
+                    "per_hour": a["entered"] / hours if hours else 0.0,
+                    "ends_share": a["ends"] / a["entered"] if a["entered"] else 1.0}
     return out
 
 
@@ -155,6 +166,7 @@ class Map:
         return any(k in t for k in MAJOR)
 
     def draw(self, ax, data: dict, metric: str, sites: list, title: str, lw_scale: float = 1.0) -> None:
+        cut = []
         ax.set_facecolor(BG)
         ax.add_collection(LineCollection(self.bg, colors=STREET, linewidths=0.5 * lw_scale, zorder=1))
         segs = [[], [], [], []]
@@ -165,14 +177,22 @@ class Map:
                 continue
             val = x["speed"] / e.getSpeed() if metric == "speed" else x["occupancy"]
             k = badness(val, metric)
-            if not self.major(e) and (k < 3 or x["occupancy"] < 25 or e.getLength() < 60):
-                continue  # side streets only when there is a real queue (not just a stop sign)
+            if not self.major(e):
+                if x.get("per_hour", 1e9) < SIDE_MIN_PER_H:
+                    continue  # near-empty street: a couple of stopped cars is not a jam
+                if x.get("per_hour", 0) >= CUT_MIN_PER_H and x.get("ends_share", 1) < CUT_MAX_ENDS:
+                    cut.append(e.getShape())   # cut-through: busy, and almost nobody starts or ends here
+                    continue
+                if k < 3 or x["occupancy"] < 25 or e.getLength() < 60:
+                    continue  # side streets only when there is a real queue (not just a stop sign)
             segs[k].append(e.getShape())
             widths[k].append((0.9 + 0.55 * min(e.getLaneNumber(), 4)) * lw_scale if self.major(e) else 1.0 * lw_scale)
         for k, col in enumerate([GOOD, FAIR, POOR, BAD]):  # worst drawn on top
             if segs[k]:
                 ax.add_collection(LineCollection(segs[k], colors=col, linewidths=widths[k], zorder=2 + k,
                                                  capstyle="round"))
+        if cut:
+            ax.add_collection(LineCollection(cut, colors=CUT, linewidths=2.2 * lw_scale, zorder=7, capstyle="round"))
         halo = [pe.withStroke(linewidth=3, foreground="white")]
         for text, x, y, ang in self.labels:
             ax.text(x, y, text, rotation=ang, ha="center", va="center", fontsize=8.5 * lw_scale ** 0.5,
@@ -200,7 +220,8 @@ class Map:
 def legend(fig, metric: str, sites: list, hour: int, y: float, fs: float = 11, stacked: bool = False) -> None:
     """stacked: road key above the count-site key (narrow GIF frames)."""
     name, _, labels = METRICS[metric]
-    h1 = [Line2D([], [], color=c, lw=5, solid_capstyle="round") for c in [GOOD, FAIR, POOR, BAD]]
+    h1 = [Line2D([], [], color=c, lw=5, solid_capstyle="round") for c in [GOOD, FAIR, POOR, BAD, CUT]]
+    labels = list(labels) + [f"cut-through ({CUT_MIN_PER_H:.0f}+ cars/h, few start here)"]
     y1 = y + (0.72 / fig.get_figheight() if stacked and sites else 0)
     fig.legend(h1, labels, loc="lower left", bbox_to_anchor=(0.02, y1), ncol=2, frameon=False, fontsize=fs,
                title=f"Roads: {name}", title_fontsize=fs, alignment="left", handlelength=1.6)
