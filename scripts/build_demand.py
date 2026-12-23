@@ -373,14 +373,21 @@ def main(seed: int = 42, tt_from: str | None = None) -> None:
     turn_cap: dict[tuple[str, str], float] = {}
     for tls in net.getTrafficLights():
         conns_ = tls.getConnections()
-        top = max(rank(lin.getEdge()) for lin, _, _ in conns_)
+        # The main road is the biggest *non-ramp* road at the signal. (A ramp
+        # ranked as its freeway made Macleod and Blackfoot the "side street"
+        # at every Glenmore ramp terminal and capped their through traffic at
+        # 350/lane; found by the independent review, Dec 23.)
+        ranks = [rank(lin.getEdge()) for lin, _, _ in conns_ if "_link" not in lin.getEdge().getType()]
+        top = max(ranks) if ranks else max(rank(lin.getEdge()) for lin, _, _ in conns_)
         for lin, lout, _ in conns_:
             ein, eout = lin.getEdge(), lout.getEdge()
             conns = ein.getConnections(eout)
             if not conns:
                 continue
             d = conns[0].getDirection()
-            minor = rank(ein) < top and "_link" not in ein.getType()
+            # Only real side streets (tertiary and smaller). Secondary arterials
+            # crossing Macleod (Heritage, Southland, 58 Ave) get a full phase.
+            minor = rank(ein) < top and rank(ein) <= RANK["tertiary"] and "_link" not in ein.getType()
             if minor:
                 cap = 350
             elif d in ("l", "L", "t"):
