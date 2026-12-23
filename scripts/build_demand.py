@@ -226,6 +226,36 @@ def count_sites(net) -> list[dict]:
     return sites
 
 
+TMC_SPLIT = True
+
+
+def apply_tmc_splits(net, sites: list[dict]) -> int:
+    """Replace the assumed 50/50 direction split by the split the City's turning
+    counts show on either side of the section (review 4, finding 1: Blackfoot is
+    23/77 to 33/67). Keeps each section's two-way hourly total. Returns how many
+    sites changed."""
+    if not TMC_SPLIT:
+        return 0
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from tmc_turns import direction_splits
+    splits = direction_splits(net, sites)
+    by_sec: dict[str, list] = {}
+    for s in sites:
+        by_sec.setdefault(s["section"], []).append(s)
+    n = 0
+    for sec, ss in by_sec.items():
+        if sec not in splits or len(ss) != 2 or not all("assumed" in s["source"] for s in ss):
+            continue
+        for h in ss[0]["hourly"]:
+            two_way = sum(s["hourly"][h] for s in ss)
+            for s in ss:
+                s["hourly"][h] = round(two_way * splits[sec][s["dir"]])
+        for s in ss:
+            s["source"] = f"two-way total from the daily count; direction split {splits[sec][s['dir']]:.0%} from CalTRACS turning counts"
+            n += 1
+    return n
+
+
 def write_targets(sites: list[dict], extra: list[tuple[str, dict]] = ()) -> Path:
     """Hourly count targets for routeSampler. `extra`: (edge, site) pairs that
     take that site's count as their own target too (main entrances)."""
@@ -507,6 +537,10 @@ def demand_gates(routes: Path, net, sites: list[dict], fringe_src: set, fringe_d
         if (e0.getName() or "").startswith(("Macleod", "Glenmore")):
             res["through"].append({"road": e0.getName(), "section": site["section"],
                                    "share": round(thru / tot, 2) if tot else 0.0, "ok": tot > 0 and thru / tot > 0.4})
+    from tmc_turns import straight_shares
+    ss = straight_shares(net, flows, hour=hour)
+    res["straight_share"] = ss
+    res["straight_within_5"] = round(sum(abs(x["planned"] - x["counted"]) <= 0.05 for x in ss) / len(ss), 2) if ss else None
     tot = sum(n for n, _ in flows)
     res["local_start"] = round(sum(n for n, r in flows if is_local(r[0])) / tot, 3) if tot else 0
     res["local_start_pool"] = round(sum(is_local(r[0]) for r in pool_routes) / len(pool_routes), 3)
@@ -517,14 +551,19 @@ def demand_gates(routes: Path, net, sites: list[dict], fringe_src: set, fringe_d
             if "_link" in ex.getType() and ex.getLaneNumber() == 1:
                 ramp[x] = ramp.get(x, 0.0) + n
     res["ramps_over_1500"] = {k: round(v) for k, v in ramp.items() if v > 1500}
-    ok = (all(x["ok"] for x in res["entrances"]) and all(x["ok"] for x in res["through"])
+    ok = (all(x["ok"] for x in res["entrances"]) and (res["straight_within_5"] or 0) >= 0.8
           and res["local_start"] <= res["local_start_pool"] + 0.02 and not res["ramps_over_1500"])
     res["pass"] = ok
     print(f"Demand gates at {hour}-{hour + 1} h ({'PASS' if ok else 'FAIL'}):")
     for x in res["entrances"]:
         print(f"  entrance {x['road'][:22]:22} -> {x['section']:10} planned {x['planned']:5} count {x['count']:5}  {'ok' if x['ok'] else 'OFF'}")
     for x in res["through"]:
-        print(f"  through share {x['road'][:22]:22} at {x['section']:10} {x['share']:4.0%}  {'ok' if x['ok'] else 'LOW'}")
+        print(f"  (info) entrance-to-exit share {x['road'][:22]:22} at {x['section']:10} {x['share']:4.0%}  ")
+    if ss:
+        worst = sorted(ss, key=lambda x: -abs(x["planned"] - x["counted"]))[:4]
+        print(f"  straight-on share within 5 points of the count at {res['straight_within_5']:.0%} of "
+              f"{len(ss)} main-road approaches (gate 80%); worst: "
+              + ", ".join(f"{x['name'][:24]} {x['leg']} {x['planned']:.0%} vs {x['counted']:.0%}" for x in worst))
     print(f"  local-street starts {res['local_start']:.0%} (pool {res['local_start_pool']:.0%})")
     print(f"  single-lane ramps over 1,500/h: {res['ramps_over_1500'] or 'none'}")
     return res
@@ -597,9 +636,11 @@ def trip_ends(routes: Path, net, fringe_src: set, fringe_dst: set) -> dict:
 def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
          trip_end_cap: float = 0.0, out_name: str = "demand.rou.xml", tmc: bool = False,
          thin: bool = True, tmc_moves: str = "left,straight,right", od_pool: bool = False,
-         entrance_targets: bool = False, minimize_vehicles: float = 0.0, two_pass: bool = False) -> None:
+         entrance_targets: bool = False, minimize_vehicles: float = 0.0, two_pass: bool = False,
+         tmc_ratios: bool = False, tmc_ratio_tol: float = 0.1) -> None:
     net = sumolib.net.readNet(str(NET))
     sites = count_sites(net)
+    print(f"  direction split from turning counts at {apply_tmc_splits(net, sites)} sites")
     (SIM / "count_sites.json").write_text(json.dumps(sites, indent=1), encoding="utf-8")
     secs = {s["section"] for s in sites}
     print(f"Count targets: {len(sites)} edge-directions from {len(secs)} counted sections")
@@ -721,7 +762,19 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     # left/right shares where the City counted, which the random candidates
     # otherwise get wrong (Macleod lefts were planned at 2-4x the counted ones).
     turn_args: list[str] = []
-    if tmc:
+    if tmc_ratios:
+        # Turn *ratios* from the turning counts; the levels come from the link
+        # targets (absolute turn counts from other years and single days
+        # contradict the link targets: review 4, finding 3).
+        from tmc_turns import write_turn_ratios, MAX_GAP
+        tf = write_turn_ratios(net)
+        turn_args = ["--turn-ratio-files", str(tf), "--turn-max-gap", str(MAX_GAP),
+                     "--turn-ratio-tolerance", str(tmc_ratio_tol)]
+        n_r = len(set(re.findall(r'from="([^"]+)" to="([^"]+)"', tf.read_text(encoding="utf-8"))))
+        for mv in set(re.findall(r'from="([^"]+)" to="([^"]+)"', tf.read_text(encoding="utf-8"))):
+            turn_lanes.pop(mv, None)
+        print(f"  {n_r} counted turning shares as ratio targets ({tf.name})")
+    elif tmc:
         from tmc_turns import write_turns, MAX_GAP
         tf = write_turns(net, moves=tuple(tmc_moves.split(",")))
         turn_args = ["--turn-files", str(tf), "--turn-max-gap", str(MAX_GAP)]
@@ -765,8 +818,12 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
             out_a, out_b = SIM / "demand.through.rou.xml", SIM / "demand.rest.rou.xml"
             print(f"  pass 1: {len(ff_blocks):,} through candidates; pass 2: the other {len(vb) - len(ff_blocks):,}")
             sample(ffile, targets, turn_args, out_a, "a")
-            res_e, res_t = residual_targets(out_a, targets, Path(turn_args[1]) if turn_args else None)
-            sample(rfile, res_e, (["--turn-files", str(res_t), *turn_args[2:]] if res_t else []), out_b, "b")
+            if tmc_ratios:   # shares apply to whatever is added; no residual needed
+                res_e, _ = residual_targets(out_a, targets, None)
+                sample(rfile, res_e, turn_args, out_b, "b")
+            else:
+                res_e, res_t = residual_targets(out_a, targets, Path(turn_args[1]) if turn_args else None)
+                sample(rfile, res_e, (["--turn-files", str(res_t), *turn_args[2:]] if res_t else []), out_b, "b")
             ta, tb = out_a.read_text(encoding="utf-8"), out_b.read_text(encoding="utf-8")
             fl = re.findall(r"    <flow .*?</flow>\n", ta, flags=re.S) + re.findall(r"    <flow .*?</flow>\n", tb, flags=re.S)
             fl.sort(key=lambda x: float(re.search(r'begin="([\d.]+)"', x).group(1)))   # SUMO wants departures in order
@@ -854,22 +911,29 @@ if __name__ == "__main__":
                     help="main entrances get the first downstream count as a target")
     ap.add_argument("--minimize-vehicles", type=float, default=0.0,
                     help="routeSampler --minimize-vehicles (prefer routes that serve many counts)")
+    ap.add_argument("--tmc-ratios", action="store_true", help="CalTRACS turning shares as routeSampler turn-ratio targets")
+    ap.add_argument("--tmc-ratio-tol", type=float, default=0.1, help="routeSampler --turn-ratio-tolerance")
     ap.add_argument("--two-pass", action="store_true",
                     help="sample entrance-to-exit candidates first, then the rest against the leftover counts")
     ap.add_argument("--od-pool", action="store_true",
                     help="structured candidate pool (through/inbound/outbound/local) instead of randomTrips")
     ap.add_argument("--no-thin", action="store_true", help="one routeSampler pass, no capacity thinning")
+    ap.add_argument("--no-tmc-split", action="store_true", help="keep the 50/50 direction split (old targets)")
     ap.add_argument("--no-street-aliases", action="store_true",
                     help="leave out sections matched only through SECTION_STREET (for A/B)")
     ap.add_argument("--sites-only", action="store_true",
                     help="only rewrite count_sites.json and counts.edgedata.xml (no routing)")
     a_ = ap.parse_args()
+    if a_.no_tmc_split:
+        TMC_SPLIT = False
     if a_.no_street_aliases:
         SECTION_STREET.clear()
     if a_.sites_only:
-        sites = count_sites(sumolib.net.readNet(str(NET)))
+        net_ = sumolib.net.readNet(str(NET))
+        sites = count_sites(net_)
+        print(f"  direction split from turning counts at {apply_tmc_splits(net_, sites)} sites")
         (SIM / "count_sites.json").write_text(json.dumps(sites, indent=1), encoding="utf-8")
         print(f"{len(sites)} count sites; wrote {write_targets(sites).relative_to(ROOT)}")
     else:
         main(a_.seed, a_.tt_from, a_.reuse_candidates, a_.trip_end_cap, a_.out, a_.tmc, not a_.no_thin, a_.tmc_moves, a_.od_pool,
-             a_.entrance_targets, a_.minimize_vehicles, a_.two_pass)
+             a_.entrance_targets, a_.minimize_vehicles, a_.two_pass, a_.tmc_ratios, a_.tmc_ratio_tol)

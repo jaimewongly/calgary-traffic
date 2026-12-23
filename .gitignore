@@ -27,3 +27,9 @@ sim/**/netconvert_pass4.log
 sim/**/backup_pre_*/
 sim/**/joins.nod.xml
 sim/**/netconvert_pass1.log
+sim/**/candidates.*.rou.xml
+sim/**/demand.*.rou.xml
+sim/**/counts.residual.xml
+sim/**/turns*.xml
+sim/**/demand_gates.json
+sim/**/d_*.rou.xml
