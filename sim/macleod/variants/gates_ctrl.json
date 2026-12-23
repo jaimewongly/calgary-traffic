@@ -1,0 +1,637 @@
+{
+ "entrances": [
+  {
+   "entrance": "-480642837",
+   "road": "Heritage Drive SE",
+   "section": "HERITAGE5",
+   "planned": 590,
+   "count": 921,
+   "ok": false
+  },
+  {
+   "entrance": "1340646383",
+   "road": "Southland Drive SW",
+   "section": "SOUTHL5",
+   "planned": 750,
+   "count": 1215,
+   "ok": false
+  },
+  {
+   "entrance": "1551216239#0",
+   "road": "Southland Drive SE",
+   "section": "SOUTHL8",
+   "planned": 669,
+   "count": 1256,
+   "ok": false
+  },
+  {
+   "entrance": "198487391#0",
+   "road": "Macleod Trail S",
+   "section": "MACLEOD17",
+   "planned": 659,
+   "count": 1495,
+   "ok": false
+  },
+  {
+   "entrance": "200345622#6",
+   "road": "Elbow Drive SW",
+   "section": "ELBOW6",
+   "planned": 975,
+   "count": 1183,
+   "ok": false
+  },
+  {
+   "entrance": "200363292",
+   "road": "Glenmore Trail SW",
+   "section": "GLENMORE7",
+   "planned": 1777,
+   "count": 3816,
+   "ok": false
+  },
+  {
+   "entrance": "200876378#0",
+   "road": "Blackfoot Trail SE",
+   "section": "BLACKF2A",
+   "planned": 697,
+   "count": 1598,
+   "ok": false
+  },
+  {
+   "entrance": "204201284#0",
+   "road": "Macleod Trail S",
+   "section": "MACLEOD12",
+   "planned": 1909,
+   "count": 2786,
+   "ok": false
+  },
+  {
+   "entrance": "217100822",
+   "road": "Glenmore Trail SE",
+   "section": "GLENMORE10",
+   "planned": 3992,
+   "count": 4810,
+   "ok": false
+  },
+  {
+   "entrance": "459820282",
+   "road": "Blackfoot Trail SE",
+   "section": "BLACKF8",
+   "planned": 509,
+   "count": 1128,
+   "ok": false
+  },
+  {
+   "entrance": "465120934#0",
+   "road": "Elbow Drive SW",
+   "section": "ELBOW3",
+   "planned": 0,
+   "count": 728,
+   "ok": false
+  },
+  {
+   "entrance": "468618133#0",
+   "road": "Heritage Drive SW",
+   "section": "HERITAGE2",
+   "planned": 704,
+   "count": 873,
+   "ok": false
+  }
+ ],
+ "through": [
+  {
+   "road": "Macleod Trail S",
+   "section": "MACLEOD17",
+   "share": 0.07,
+   "ok": false
+  },
+  {
+   "road": "Glenmore Trail SW",
+   "section": "GLENMORE7",
+   "share": 0.85,
+   "ok": true
+  },
+  {
+   "road": "Macleod Trail S",
+   "section": "MACLEOD12",
+   "share": 0.08,
+   "ok": false
+  },
+  {
+   "road": "Glenmore Trail SE",
+   "section": "GLENMORE10",
+   "share": 0.84,
+   "ok": true
+  }
+ ],
+ "straight_share": [
+  {
+   "name": "GLENMORE TR SW & MACLEOD TR SW",
+   "leg": "north",
+   "counted": 0.6198521647307286,
+   "planned": 0.80999528524281,
+   "approach": 2121
+  },
+  {
+   "name": "GLENMORE TR SW & MACLEOD TR SW",
+   "leg": "south",
+   "counted": 0.6307471264367817,
+   "planned": 0.8229706390328152,
+   "approach": 1158
+  },
+  {
+   "name": "86 AV SE & MACLEOD TR S",
+   "leg": "north",
+   "counted": 0.863672814755413,
+   "planned": 0.9593872461702886,
+   "approach": 2807
+  },
+  {
+   "name": "MACLEOD TR S & 90 AV SE",
+   "leg": "north",
+   "counted": 0.9080793420416062,
+   "planned": 0.9279738086576937,
+   "approach": 2749
+  },
+  {
+   "name": "MACLEOD TR S & 90 AV SE",
+   "leg": "south",
+   "counted": 0.9302802460697197,
+   "planned": 0.9925017041581459,
+   "approach": 1467
+  },
+  {
+   "name": "61 AV SW & MACLEOD TR SW",
+   "leg": "north",
+   "counted": 0.8942267172355668,
+   "planned": 0.9244410177332305,
+   "approach": 2594
+  },
+  {
+   "name": "61 AV SW & MACLEOD TR SW",
+   "leg": "south",
+   "counted": 0.7883381924198251,
+   "planned": 0.9644149577804584,
+   "approach": 1658
+  },
+  {
+   "name": "SOUTHLAND DR SW & SACRAMENTO DR SW",
+   "leg": "east",
+   "counted": 0.8023952095808383,
+   "planned": 0.7144385026737968,
+   "approach": 935
+  },
+  {
+   "name": "SOUTHLAND DR SW & SACRAMENTO DR SW",
+   "leg": "west",
+   "counted": 0.9196919691969196,
+   "planned": 1.0,
+   "approach": 750
+  },
+  {
+   "name": "BONAVENTURE DR SE & HERITAGE DR SE",
+   "leg": "east",
+   "counted": 0.7302158273381295,
+   "planned": 0.8349705304518664,
+   "approach": 1018
+  },
+  {
+   "name": "BONAVENTURE DR SE & HERITAGE DR SE",
+   "leg": "west",
+   "counted": 0.6875,
+   "planned": 0.8253493013972056,
+   "approach": 1002
+  },
+  {
+   "name": "HERITAGE DR SW & HORTON RD SW",
+   "leg": "east",
+   "counted": 1.0,
+   "planned": 1.0,
+   "approach": 458
+  },
+  {
+   "name": "HERITAGE DR SW & HORTON RD SW",
+   "leg": "west",
+   "counted": 0.8365921787709497,
+   "planned": 0.5247813411078717,
+   "approach": 1029
+  },
+  {
+   "name": "ACADIA DR SE & SOUTHLAND DR SE",
+   "leg": "east",
+   "counted": 0.7184579439252337,
+   "planned": 0.8355754857997011,
+   "approach": 669
+  },
+  {
+   "name": "ACADIA DR SE & SOUTHLAND DR SE",
+   "leg": "west",
+   "counted": 0.8244473342002601,
+   "planned": 0.9128367670364501,
+   "approach": 631
+  },
+  {
+   "name": "MACLEOD TR SW & 46 AV SW",
+   "leg": "north",
+   "counted": 0.9834815756035579,
+   "planned": 0.9882168106834249,
+   "approach": 2546
+  },
+  {
+   "name": "MACLEOD TR S & 42 AV SW",
+   "leg": "north",
+   "counted": 0.8661170003926187,
+   "planned": 0.8737613097802671,
+   "approach": 2321
+  },
+  {
+   "name": "MACLEOD TR S & 42 AV SW",
+   "leg": "south",
+   "counted": 0.8788300835654597,
+   "planned": 0.7233921457029027,
+   "approach": 1757
+  },
+  {
+   "name": "MACLEOD TR SW & 45 AV SW",
+   "leg": "north",
+   "counted": 0.9893992932862191,
+   "planned": 0.996039603960396,
+   "approach": 2525
+  },
+  {
+   "name": "MACLEOD TR SW & 45 AV SW",
+   "leg": "south",
+   "counted": 0.9786432160804021,
+   "planned": 0.99375,
+   "approach": 1760
+  },
+  {
+   "name": "HERITAGE DR SW & HADDON RD SW",
+   "leg": "east",
+   "counted": 0.8457943925233645,
+   "planned": 0.7684859154929577,
+   "approach": 1136
+  },
+  {
+   "name": "HERITAGE DR SW & HADDON RD SW",
+   "leg": "west",
+   "counted": 0.8992700729927007,
+   "planned": 1.0,
+   "approach": 873
+  },
+  {
+   "name": "58 AV SW & MACLEOD TR SW",
+   "leg": "north",
+   "counted": 0.8634280476626948,
+   "planned": 0.812888198757764,
+   "approach": 2576
+  },
+  {
+   "name": "58 AV SW & MACLEOD TR SW",
+   "leg": "south",
+   "counted": 0.7990392313851081,
+   "planned": 0.7949720670391062,
+   "approach": 1790
+  },
+  {
+   "name": "69 AV SE & MACLEOD TR S",
+   "leg": "north",
+   "counted": 0.986028641285365,
+   "planned": 0.9838945827232797,
+   "approach": 2732
+  },
+  {
+   "name": "69 AV SE & MACLEOD TR S",
+   "leg": "south",
+   "counted": 0.9943502824858758,
+   "planned": 0.9849330357142857,
+   "approach": 1792
+  },
+  {
+   "name": "MACLEOD TR S & 73 AV SW",
+   "leg": "north",
+   "counted": 0.9852748691099477,
+   "planned": 0.9850174216027875,
+   "approach": 2870
+  },
+  {
+   "name": "MACLEOD TR S & 73 AV SW",
+   "leg": "south",
+   "counted": 0.9439252336448598,
+   "planned": 0.9726027397260274,
+   "approach": 1606
+  },
+  {
+   "name": "HERITAGE DR SE & ASHWORTH RD SE",
+   "leg": "east",
+   "counted": 0.8585972850678733,
+   "planned": 0.7645722937168812,
+   "approach": 1321
+  },
+  {
+   "name": "HERITAGE DR SE & ASHWORTH RD SE",
+   "leg": "west",
+   "counted": 0.9558441558441558,
+   "planned": 0.9484536082474226,
+   "approach": 1067
+  },
+  {
+   "name": "BLACKFOOT TR SE & 42 AV SE",
+   "leg": "north",
+   "counted": 0.7346791636625811,
+   "planned": 1.0,
+   "approach": 565
+  },
+  {
+   "name": "BLACKFOOT TR SE & 42 AV SE",
+   "leg": "south",
+   "counted": 0.717206132879046,
+   "planned": 0.9753954305799648,
+   "approach": 569
+  },
+  {
+   "name": "SOUTHLAND DR SE & FAIRMOUNT DR SE",
+   "leg": "west",
+   "counted": 0.8696774193548387,
+   "planned": 0.8387909319899244,
+   "approach": 794
+  },
+  {
+   "name": "50 AV SW & MACLEOD TR SW",
+   "leg": "north",
+   "counted": 0.912621359223301,
+   "planned": 0.7688402967590785,
+   "approach": 2561
+  },
+  {
+   "name": "50 AV SW & MACLEOD TR SW",
+   "leg": "south",
+   "counted": 0.9142857142857143,
+   "planned": 0.815954415954416,
+   "approach": 1755
+  },
+  {
+   "name": "BLACKFOOT TR SE & HERITAGE DR SE",
+   "leg": "east",
+   "counted": 0.794841735052755,
+   "planned": 0.7845659163987139,
+   "approach": 622
+  },
+  {
+   "name": "BLACKFOOT TR SE & HERITAGE DR SE",
+   "leg": "south",
+   "counted": 0.5564610011641443,
+   "planned": 0.5029469548133595,
+   "approach": 509
+  },
+  {
+   "name": "BLACKFOOT TR SE & HERITAGE DR SE",
+   "leg": "west",
+   "counted": 0.6426991150442478,
+   "planned": 0.18595450049455983,
+   "approach": 1011
+  },
+  {
+   "name": "MACLEOD TR S & SOUTHLAND DR SE",
+   "leg": "north",
+   "counted": 0.8737270875763747,
+   "planned": 0.6036224312086381,
+   "approach": 2871
+  },
+  {
+   "name": "MACLEOD TR S & SOUTHLAND DR SE",
+   "leg": "east",
+   "counted": 0.5825147347740668,
+   "planned": 0.574757281553398,
+   "approach": 515
+  },
+  {
+   "name": "MACLEOD TR S & SOUTHLAND DR SE",
+   "leg": "south",
+   "counted": 0.7287853577371048,
+   "planned": 0.6340740740740741,
+   "approach": 675
+  },
+  {
+   "name": "MACLEOD TR S & SOUTHLAND DR SE",
+   "leg": "west",
+   "counted": 0.4880212954747116,
+   "planned": 0.4634433962264151,
+   "approach": 848
+  },
+  {
+   "name": "SOUTHLAND DR SE & BONAVENTURE DR SE",
+   "leg": "east",
+   "counted": 0.733264675592173,
+   "planned": 0.9473684210526315,
+   "approach": 1083
+  },
+  {
+   "name": "SOUTHLAND DR SE & BONAVENTURE DR SE",
+   "leg": "west",
+   "counted": 0.7426751592356687,
+   "planned": 0.9892818863879957,
+   "approach": 933
+  },
+  {
+   "name": "FAIRVIEW DR SE & HERITAGE DR SE",
+   "leg": "east",
+   "counted": 0.9654850746268657,
+   "planned": 0.9903536977491961,
+   "approach": 933
+  },
+  {
+   "name": "FAIRVIEW DR SE & HERITAGE DR SE",
+   "leg": "west",
+   "counted": 0.9407806191117093,
+   "planned": 0.8870333988212181,
+   "approach": 1018
+  },
+  {
+   "name": "4 ST SW & MACLEOD TR SW",
+   "leg": "north",
+   "counted": 0.9971240755957272,
+   "planned": 0.9893711248892826,
+   "approach": 2258
+  },
+  {
+   "name": "4 ST SW & MACLEOD TR SW",
+   "leg": "south",
+   "counted": 0.9929123711340206,
+   "planned": 0.8798211291224147,
+   "approach": 1789
+  },
+  {
+   "name": "BLACKFOOT TR SE & 53 AV SE",
+   "leg": "north",
+   "counted": 0.9132007233273056,
+   "planned": 0.8969267139479905,
+   "approach": 2115
+  },
+  {
+   "name": "BLACKFOOT TR SE & 53 AV SE",
+   "leg": "south",
+   "counted": 0.9537313432835821,
+   "planned": 0.8528553563984994,
+   "approach": 2399
+  },
+  {
+   "name": "5 ST SE & SOUTHLAND DR SE",
+   "leg": "east",
+   "counted": 0.9508970727101038,
+   "planned": 1.0,
+   "approach": 642
+  },
+  {
+   "name": "5 ST SE & SOUTHLAND DR SE",
+   "leg": "west",
+   "counted": 0.9584450402144772,
+   "planned": 0.6491769547325102,
+   "approach": 972
+  },
+  {
+   "name": "HERITAGE DR SW & HEALY DR SW",
+   "leg": "east",
+   "counted": 0.9987849331713244,
+   "planned": 0.9827784156142365,
+   "approach": 871
+  },
+  {
+   "name": "HERITAGE DR SW & HEALY DR SW",
+   "leg": "west",
+   "counted": 0.992526158445441,
+   "planned": 1.0,
+   "approach": 862
+  },
+  {
+   "name": "BLACKFOOT TR SE & MANHATTAN RD SE",
+   "leg": "north",
+   "counted": 0.9112820512820513,
+   "planned": 0.9908088235294118,
+   "approach": 1632
+  },
+  {
+   "name": "BLACKFOOT TR SE & MANHATTAN RD SE",
+   "leg": "south",
+   "counted": 0.751101321585903,
+   "planned": 0.8158236057068742,
+   "approach": 1542
+  },
+  {
+   "name": "MACLEOD TR S & 99 AV SE",
+   "leg": "north",
+   "counted": 0.9209302325581395,
+   "planned": 0.8453150242326333,
+   "approach": 2476
+  },
+  {
+   "name": "MACLEOD TR S & 99 AV SE",
+   "leg": "south",
+   "counted": 0.9164281625643961,
+   "planned": 1.0,
+   "approach": 659
+  },
+  {
+   "name": "2 ST SE & SOUTHLAND DR SE",
+   "leg": "east",
+   "counted": 0.992936427850656,
+   "planned": 1.0,
+   "approach": 850
+  },
+  {
+   "name": "2 ST SE & SOUTHLAND DR SE",
+   "leg": "west",
+   "counted": 0.9807938540332907,
+   "planned": 0.812015503875969,
+   "approach": 1032
+  },
+  {
+   "name": "SOUTHLAND DR SW & SOUTHPORT RD SW",
+   "leg": "west",
+   "counted": 0.6685552407932012,
+   "planned": 1.0,
+   "approach": 1215
+  },
+  {
+   "name": "71 AV SE & BLACKFOOT TR SE",
+   "leg": "north",
+   "counted": 0.9044632976761343,
+   "planned": 1.0,
+   "approach": 1703
+  },
+  {
+   "name": "71 AV SE & BLACKFOOT TR SE",
+   "leg": "south",
+   "counted": 0.9354527938342967,
+   "planned": 1.0,
+   "approach": 1739
+  },
+  {
+   "name": "MACLEOD TR S & 75 AV SW",
+   "leg": "south",
+   "counted": 0.9251583189407023,
+   "planned": 0.8943952802359882,
+   "approach": 1695
+  },
+  {
+   "name": "BLACKFOOT TR SE & 58 AV SE",
+   "leg": "north",
+   "counted": 0.902948402948403,
+   "planned": 1.0,
+   "approach": 2161
+  },
+  {
+   "name": "BLACKFOOT TR SE & 58 AV SE",
+   "leg": "south",
+   "counted": 0.6291118421052632,
+   "planned": 0.7143993635640413,
+   "approach": 2514
+  },
+  {
+   "name": "MACLEOD TR S & HERITAGE DR SE",
+   "leg": "north",
+   "counted": 0.7967479674796748,
+   "planned": 0.8559617058311575,
+   "approach": 2298
+  },
+  {
+   "name": "MACLEOD TR S & HERITAGE DR SE",
+   "leg": "east",
+   "counted": 0.5119182746878547,
+   "planned": 0.46886446886446886,
+   "approach": 819
+  },
+  {
+   "name": "MACLEOD TR S & HERITAGE DR SE",
+   "leg": "south",
+   "counted": 0.7374338624338624,
+   "planned": 0.9389942291838417,
+   "approach": 1213
+  },
+  {
+   "name": "MACLEOD TR S & HERITAGE DR SE",
+   "leg": "west",
+   "counted": 0.5415549597855228,
+   "planned": 0.6019108280254777,
+   "approach": 628
+  },
+  {
+   "name": "GLENMORE TR SE & BLACKFOOT TR SE",
+   "leg": "north",
+   "counted": 0.600762267746546,
+   "planned": 1.0,
+   "approach": 2357
+  },
+  {
+   "name": "GLENMORE TR SE & BLACKFOOT TR SE",
+   "leg": "south",
+   "counted": 0.4597510373443983,
+   "planned": 0.6417489421720733,
+   "approach": 2127
+  }
+ ],
+ "straight_within_5": 0.36,
+ "local_start": 0.51,
+ "local_start_pool": 0.234,
+ "ramps_over_1500": {},
+ "pass": false
+}

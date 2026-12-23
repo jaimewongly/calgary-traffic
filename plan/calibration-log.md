@@ -387,3 +387,31 @@ Neither demand passes the gridlock gate (stuck under 0.5%, not inserted under 1%
 - `--tmc-ratios` (routeSampler turn-ratio mode) did not finish in 45 min on the 95k-route pool.
 
 The local-street share is under 15% in the planned routes. It rises to 16–20% in simulation, which points at en-route rerouting (probability 0.5) rather than at the routeSampler routes. Left shares at Macleod are still 2–4× the counts in every variant: turn GEH<5 is 45% for ctrl and 40% for odtp, over 1,010 counted movements.
+
+**Final demand-helper batch (Dec 23, 75c3a22 + ecf167b, net7).** Both demands were built with departLane free and the new ramp rule: a one-lane ramp over 1,450/h becomes a 1,400/h routeSampler target, crop-cut exits are exempt, and the build stops if a ramp is still over 1,500. Up to 16 thinning rounds, timings estimated from each demand, 3 seeds, 2 h, scored 4–5 pm. "−ent" leaves out the 8 count sites within 100 m of an entrance.
+
+| demand | GEH<5 main 73 (−ent) | GEH<5 audited 73 (−ent) | GEH<10 main / aud | stuck / not in (% of inserted) | collisions | local veh-km planned / sim |
+|---|---|---|---|---|---|---|
+| ctrl8 (main method) | **37%** (37–38) (42%) | 34% (32–36) (36%) | 57 / 53 | 0.90% / 3.1% | 114 | 10% / 11% |
+| odtp8 (OD pool, entrance targets, two-pass) | 28% (26–30) (28%) | **37%** (36–38) (37%) | 52 / **66** | 0.68% / 3.7% | 37 | 7% / 8% |
+
+**Gates:**
+- ctrl8:
+  - entrances 7 of 12;
+  - straight ±5 at 36% of approaches;
+  - local starts 51% against a pool of 23% (fail);
+  - ramps OK;
+  - Y≥0.9 at 17 signals.
+- odtp8:
+  - entrances 6 of 12;
+  - straight ±5 at 36%;
+  - local starts 28% against a pool of 32% (pass);
+  - ramps OK;
+  - Y≥0.9 at 14 signals.
+
+Turn GEH<5 is 45% for ctrl8 and 41% for odtp8, over 1,010 CalTRACS movements. Neither demand passes the gridlock gate yet. ecf167b's rerouting rule brought local veh-km to about 10%.
+
+**Earlier batch on net7, with the old rerouting rule (for the record):**
+- ctrl gridlocked: 12% / 14%, stuck 3.9%, not inserted 17%.
+- odtp: 30% / 23%, stuck 0.6%, not inserted 6.8%.
+- Rerouting at 0.1 or 0 made both worse (6–20% GEH<5): rerouting carries overflow.
