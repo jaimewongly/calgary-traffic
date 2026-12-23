@@ -824,3 +824,10 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
   - stops on nodes reached only by sub-5 m pieces from one signal (12202869616, 58 Ave & 1A St, allowlisted);
   - stops if a route's first or last edge vanishes.
 - **The driver package against r17_len (review 20):** r18 + r19 together come out +7, +7, +5, +5 and +11 per seed, so the package passes the seed rule.
+- **r23 result:** the five-node 75 Ave join.
+  - 59% (58–60), 74% GEH<10, not-inserted 1,856, 42/73 passing every seed.
+  - Per seed −1, −1, +1, +1 and +0: neutral.
+  - Collisions fell from 21–26 to 16–22 per run, its target. MACLEOD13–15 S pass all 5 seeds; MACLEOD15 S is 2,733.
+  - **Adopted**, with its lock and signal file. Rebuilt net hash c9a7f27f78c2, the same as the tested arm.
+  - From the r19 net, the crash fixes together took collisions from 31–37 to 16–22 per run with the score unchanged.
+- **Adopted headline: 59% GEH<5 (5-seed mean of r23_join5).**
