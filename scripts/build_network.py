@@ -244,6 +244,8 @@ def late_bays() -> None:
     with open(OUT / "netconvert_pass4.log", "w", encoding="utf-8") as log:
         r = subprocess.run([str(Path(sumo.SUMO_HOME) / "bin" / "netconvert"), "--sumo-net-file", str(tmp),
                             "--edge-files", str(ef), "--connection-files", str(cf), "--output-file", str(NET),
+                            *(["--remove-edges.explicit", ",".join(x for x in AERIAL_REMOVE if net.hasEdge(x))]
+                              if any(net.hasEdge(x) for x in AERIAL_REMOVE) else []),
                             "--output.street-names", "true", "--no-turnarounds.except-deadend"],
                            stdout=log, stderr=subprocess.STDOUT)
     if r.returncode != 0:
@@ -316,7 +318,12 @@ AERIAL_LANES.update({
     # 42 Ave WB at 39 Ave SE (review 12): right and through had shared lane 0
     # (1,122/h) while lane 1 was left-only into a driveway with 0 cars
     "-198384136#2": "r|s",
+    # 39 Ave SE SB at 42 Ave (review 14): 2 lanes for 72 m, left arrows in the median lane
+    "254096346#11": "rs|l",
 })
+# Review 14: the "plaza" legs at Macleod & 39 Ave are two driveway mouths at
+# car-lot corners with no signal heads; as signal legs they took 18 s a cycle.
+AERIAL_REMOVE = ["482385667", "-482385667", "1450412539", "-1450412539"]
 # Lane count only; wiring comes from AERIAL_CONS (both moves are "straight").
 AERIAL_NUMLANES = {"200876378#1-AddedOffRampEdge": 4, "460544407#0": 3,
                    # review 11

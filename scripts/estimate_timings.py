@@ -95,7 +95,6 @@ HAND_PHASES = {
         {"464665346#1": "*"},
         {"464665346#1": "sr", "464665350#1": "sr~l"},   # SB left protected only (review 13: 14 s + yield could not carry 348/h)
         {"-254096346#1": "sr~l", "4450427#1": "sr~l"},
-        {"-482385667": "sr~l", "1450412539": "sr~l"},
     ],
 }
 

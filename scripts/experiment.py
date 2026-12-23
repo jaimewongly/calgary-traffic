@@ -115,6 +115,9 @@ def main() -> None:
     ap.add_argument("--seeds", type=int, default=1, help="run each variant this many times (SUMO --seed 1..N) and average")
     ap.add_argument("--routes", default=str(SIM / "demand.rou.xml"))
     ap.add_argument("--note", default="", help="free text for the results table")
+    ap.add_argument("--diag", action="store_true",
+                    help="seed 1 also writes tripinfo.xml (unfinished trips too), 15-min lane data (lanes15.xml) "
+                         "and every car's route with edge exit times (vehroutes.xml.gz, for turn counts), for reviews")
     ap.add_argument("--sites", default=str(SIM / "count_sites.json"),
                     help="count-site file to score against (default: the audited 73 in count_sites.json)")
     ap.add_argument("--detail", action="store_true",
@@ -139,6 +142,9 @@ def main() -> None:
         out.mkdir(parents=True, exist_ok=True)
         q = (f'<edgeData id="q" period="900" begin="{b}" file="ed15.xml" excludeEmpty="true"/>'
              if a.detail else "")
+        diag = a.diag and k == 1   # review 14: lane data and turn counts for one seed of every run
+        if diag:
+            q += f'<laneData id="l15" period="900" begin="{b}" file="lanes15.xml" excludeEmpty="true"/>'
         (out / "o.add.xml").write_text(
             f'<additional><edgeData id="h" period="3600" begin="{b}" file="ed.xml" excludeEmpty="true"/>{q}</additional>\n',
             encoding="utf-8")
@@ -168,6 +174,11 @@ def main() -> None:
             args += ["--fcd-output", str(out / "fcd.xml.gz"), "--fcd-output.geo",
                      "--fcd-output.attributes", "x,y,speed,lane",
                      "--device.fcd.probability", str(a.fcd_sample), "--device.fcd.deterministic"]
+        if diag:   # every trip, including the ones still driving or waiting to get in at the end
+            args += ["--tripinfo-output", str(out / "tripinfo.xml"), "--tripinfo-output.write-unfinished",
+                     # each car's edges with the time it left each one: turn counts per hour
+                     "--vehroute-output", str(out / "vehroutes.xml.gz"), "--vehroute-output.exit-times",
+                     "--vehroute-output.write-unfinished"]
         # what was run, so jam_map.py / drive_trips.py can find the right network
         (out / "run.json").write_text(json.dumps({"net": net, "routes": routes, "additional": adds,
                                                   "begin": b, "end": e, "seed": k, "args": args}, indent=1),

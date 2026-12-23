@@ -570,3 +570,36 @@ Stuck fell from 406 to 386, and not inserted from 3,069 to 2,707. The gridlock g
   - Handle the 6 signal lanes with no feed or exit.
   - Fix the 18 s plaza phase at 39 Ave, which serves 0 vehicles.
 - **Jaime's visuals:** made from `r13_sbprot_s2`, the 50% model, as `jam_map_50pct.*` and `drive_trips_50pct*` in her notes folder.
+
+### Review 14 (Dec 23, `review-14`, `plan/independent-review-14.md`): what was done
+
+**Where the backlog sits** (2,299 not inserted on `r13_sbprot`):
+
+| Area | Not inserted | Share |
+|---|---|---|
+| Elbow / Sifton / Riverdale | 1,567 | 68% |
+| Macleod SB into Southland | 594 | 26% |
+| Macleod & 39 Ave | 120 | 5% |
+
+**With the demand helper:**
+- **Item 1, Elbow:**
+  - aerial: the loop's lanes are wired backwards, Sifton EB is 2 lanes and Elbow SB at Sifton is 2;
+  - demand: 371/h detour 6.3 km via Lansdowne, 413/h are born on a 2.4 m link, Sifton EB gets 0 of about 480;
+  - target: the ELBOW4 A direction split needs settling.
+- **Item 2, Southland:**
+  - turns are planned at 3,841/h against 1,739 counted, and the SB left at 483 against 102;
+  - Macleod NB and Southland EB each have one through lane too many at the bar.
+- **Item 4, OD pool rules:** drop routes over 1.8× the straight-line distance, give ramp `9608497` a target, cap local sources.
+
+**Done on main:**
+- **Item 3 (part):**
+  - the "plaza" legs at Macleod & 39 Ave are driveway mouths, so `AERIAL_REMOVE` drops them and the hand plan loses that phase;
+  - 39 Ave SE SB at 42 Ave is now `rs|l`.
+  - Score (`r14_net`, 3 seeds): 48% GEH<5 (45–51), 72% GEH<10, 2,283 not inserted. That's neutral against 50% (49–51), within seed noise. Kept, because both match the photos.
+- **Not yet done, item 3:** the LRT and freight crossing on 39 Ave SE, 88–107 m east of Macleod, isn't in the network. The plan sends 555/h over it against a count of 204, and only 63 down the 42 Ave slip against 427. The fix needs a signal that closes the road part of the time, plus a matching router penalty.
+- **Item 5, outputs:** `experiment.py --diag`. Seed 1 writes:
+  - `tripinfo.xml`, unfinished trips included;
+  - `lanes15.xml`, 15-minute lane data;
+  - `vehroutes.xml.gz`, with edge exit times, so turn counts come from routes.
+
+  SUMO 1.29 wrote nothing for an `edgeRelations` element, and the docs don't list a turn output.

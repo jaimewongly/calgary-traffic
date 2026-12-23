@@ -213,10 +213,12 @@
     <phase duration="3" state="yyysrrrsrrrrr"/>
   </tlLogic>
   <tlLogic id="GS_31364860" type="static" programID="estimated" offset="0">
-    <phase duration="61" state="GGsrrGGGgsrr"/>
+    <phase duration="52" state="GGsrrGGGgsrr"/>
     <phase duration="3" state="yysrryyyysrr"/>
-    <phase duration="53" state="srGGgsrrrGGg"/>
-    <phase duration="3" state="sryyysrrryyy"/>
+    <phase duration="45" state="srGGgsrrrGGg"/>
+    <phase duration="3" state="rrGGgsrrryyy"/>
+    <phase duration="14" state="srGGGsrrrrrr"/>
+    <phase duration="3" state="sryyysrrrsrr"/>
   </tlLogic>
   <tlLogic id="GS_31364863" type="static" programID="estimated" offset="47">
     <phase duration="129" state="GGgrrGG"/>
@@ -358,14 +360,12 @@
     <phase duration="4" state="srrrryyysrrrryyy"/>
   </tlLogic>
   <tlLogic id="cluster_10216135056_13302702747_27337902_4752133606_#1more" type="static" programID="estimated" offset="0">
-    <phase duration="29" state="GGGgGgGGGrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"/>
-    <phase duration="4" state="GGGgGgGyyssrrrsrrrrrrrrrrrrrrrrrrrrrrr"/>
-    <phase duration="45" state="GGGgGgGrrrrrrrGGGgGgGggrrrrrrrrrrrrrrr"/>
-    <phase duration="4" state="yyyyyyyrrssrrryyyyyyyyyrsrrrssrrrsrrrr"/>
-    <phase duration="46" state="rrrrrrrrrGGGggrrrrrrrrrrrrrrGGGggrrrrr"/>
-    <phase duration="4" state="srrrrrrrryyyyysrrsrrrrrrrrrryyyyyrrrrs"/>
-    <phase duration="14" state="rrrrrrrrrrrrrrrrrrrrrrrgGGGgrrrrrGGGgG"/>
-    <phase duration="4" state="srrrrrrrrssrrrsrrrrrrrryyyyyrsrrryyyyy"/>
+    <phase duration="33" state="GGGGGsrrrrrrrrrr"/>
+    <phase duration="4" state="GGGGysrrsrrrrrrr"/>
+    <phase duration="52" state="GGGGrrrrGGGGgrrr"/>
+    <phase duration="4" state="yyyyrsrryyyyysrr"/>
+    <phase duration="53" state="rrrrrGGgrrrrrGGg"/>
+    <phase duration="4" state="srrrryyysrrrryyy"/>
   </tlLogic>
   <tlLogic id="cluster_11800010674_12588680133_172682934_2434370559_#1more" type="static" programID="estimated" offset="143">
     <phase duration="74" state="srrrrrrGGGGgsrrGGGg"/>
@@ -414,7 +414,7 @@
     <phase duration="70" state="GGGGgrrrrGGGGgrrr"/>
     <phase duration="4" state="yyyyyrrrrGGGGgsrr"/>
     <phase duration="14" state="rrrrrrrrrGGGGGsrr"/>
-    <phase duration="4" state="rrrrrsrrryyyyysrr"/>
+    <phase duration="4" state="srrrrsrrryyyyysrr"/>
     <phase duration="40" state="rrrrrGGggrrrrrGGg"/>
     <phase duration="4" state="srrrryyyysrrrryyy"/>
   </tlLogic>
