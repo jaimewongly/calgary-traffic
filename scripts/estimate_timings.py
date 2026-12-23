@@ -19,7 +19,7 @@ Results are labelled ESTIMATED everywhere: they replace netconvert's placeholder
 Writes sim/macleod/timings_estimated.add.xml and a readable summary
 sim/macleod/timings_estimated.csv.
 
-Run:  .venv/Scripts/python scripts/estimate_timings.py [--hour 17]
+Run:  .venv/Scripts/python scripts/estimate_timings.py [--hour 16]
 """
 from __future__ import annotations
 
@@ -61,6 +61,26 @@ HAND_PHASES = {
         "GGGGGG" "rr" "rrrG" "rr" "rrrG",
         "GGGGGG" "GG" "rrrr" "rr" "rrrr",
         "GGGGGG" "rr" "rrrr" "GG" "rrrr",
+    ],
+    # Blackfoot & 58 Ave (force-joined in 82dce05). netconvert built six
+    # phases with Blackfoot SB through green in one (review 4). Links: 0-1
+    # WB link road left; 2-4 Blackfoot NB through, 5-6 NB left lanes; 7-10
+    # 58 Ave EB (right, through x2, left); 11-12 EB link road left (conflicts
+    # with SB through); 13-15 Blackfoot SB through; 16 SB left lane; 17-20
+    # 58 Ave WB (right, through x2, left).
+    "GS_cluster_2600328343": [
+        "GGGGG" "rr" "rrrr" "rr" "GGG" "r" "rrrr",     # Blackfoot through both ways
+        "rrrrr" "GG" "Grrr" "rr" "rrr" "G" "Grrr",     # Blackfoot lefts both ways
+        "rrrrr" "rr" "GGGg" "rr" "rrr" "r" "GGGg",     # 58 Ave both ways
+        "GGGGG" "rr" "Grrr" "GG" "rrr" "r" "rrrr",     # EB link road with NB through
+    ],
+    # Blackfoot & 71 Ave (T). No left arrow for Blackfoot SB onto 71 Ave
+    # (review 4: 259/h against ~2,500 opposing). Links: 0-2 71 Ave WB;
+    # 3 NB right, 4-6 NB through; 7-11 SB through; 12 SB left (lane 4 shared).
+    "cluster_30001761_74823429": [
+        "rrr" "GGGG" "GGGGG" "g",
+        "rrr" "rrrr" "GGGGG" "G",
+        "GGG" "Grrr" "rrrrr" "r",
     ],
 }
 
@@ -189,8 +209,8 @@ def lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, c
 def main() -> None:
     global C_MIN, C_MAX
     ap = argparse.ArgumentParser()
-    ap.add_argument("--hour", type=int, default=17,
-                    help="design hour (17 = 5-6 pm); 0 = each movement at its own busiest hour (tested: worse)")
+    ap.add_argument("--hour", type=int, default=16,
+                    help="design hour (16 = 4-5 pm, the scored hour; was 17 until review 4); 0 = each movement at its own busiest hour (tested: worse)")
     ap.add_argument("--min-cycle", type=float, default=C_MIN)
     ap.add_argument("--max-cycle", type=float, default=C_MAX)
     ap.add_argument("--gap", action="store_true",

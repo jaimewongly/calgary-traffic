@@ -42,7 +42,7 @@ def run(seed: int, tag: str, extra: list[str], end_h: int = END_H) -> subprocess
                    f'file="edgedata.xml" excludeEmpty="true"/>\n</additional>\n', encoding="utf-8")
     args = [str(BIN / "sumo"), "-n", str(SIM / "macleod.net.xml"), "-r", str(SIM / "demand.rou.xml"),
             "-a", ",".join(str(x) for x in [add, *([TIMINGS] if TIMINGS.exists() and "--no-timings" not in extra else [])]), "-b", str(BEGIN_H * 3600), "-e", str(end_h * 3600),
-            "--seed", str(seed), "--time-to-teleport", "300", "--ignore-route-errors",
+            "--seed", str(seed), "--time-to-teleport", "300",
             # A car stuck in a junction box for 20 s stops blocking crossing traffic,
             # and half the drivers re-check their route every 2 minutes using recent
             # travel times, the way real drivers avoid a jam they can see.
