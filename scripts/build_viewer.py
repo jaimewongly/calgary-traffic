@@ -42,6 +42,8 @@ CEILING = (70, 78)   # realistic ceiling from the count audit
 
 # newest first: (when, what changed, in plain words)
 CHANGES = [
+    ("Dec 23, noon", "Drivers are now pushier and more impatient, as you described: 54% of counted roads match, up from 51%, "
+                     "and fewer cars get stuck."),
     ("Dec 23, 10 am", "Your answers so far: drivers merge late (all the way to the end), sometimes run reds, and are pushy and impatient. "
                       "Each is being tested as a change to the model's drivers. The driver sheet now has buttons, so you can answer the rest there."),
     ("Dec 23, morning", "The pictures now sit on a real street map, with big labels for the main roads."),
@@ -135,7 +137,7 @@ DRIVERS = [
     ("Red light", "Nobody ever goes through a red.",
      "never", "probably not", "Jaime: sometimes people run a red. A small share of red-light running is next to test."),
     ("Patience at side streets", "A driver waiting at a stop sign never gets pushier, however long they wait.",
-     "impatience 0 (default)", "probably not", "Jaime: drivers can be pushy and impatient. Being tested now."),
+     "impatience 0.5, assertive 2.5 (since Dec 23)", "probably not", "Jaime: drivers can be pushy and impatient. Tested and kept: fewer stuck cars."),
     ("Rerouting", "Half the cars have a navigation app. Every 2 minutes they check the last 5 minutes of travel times, and switch if another route is at least 20% faster. Routes favour main roads over side streets.",
      "50% of cars, 2 min, 20% faster, main roads ×3", "unknown", ""),
     ("A car stuck in the intersection", "If a car sits in the intersection for 20 s, the others treat it as if it weren't there and drive through.",
@@ -175,7 +177,10 @@ PREFILL = {"Merging where a lane ends": "no", "Red light": "no", "Patience at si
 VERDICT = {"matches": ("Matches Calgary driving", "ok"), "probably not": ("Probably not", "no"),
            "unknown": ("Unknown", "unk"), "model shortcut": ("Model shortcut", "short")}
 
-DRIVER_TEST = ""
+DRIVER_TEST = ("<p><b>Tested: pushier drivers.</b> We made drivers squeeze into tighter gaps and get impatient the longer "
+               "they wait. Over 5 runs, 54% of counted roads matched, against 51% before. Cars stuck for 5 minutes fell from 202 to 163, "
+               "and cars waiting to get onto the map fell from 2,256 to 2,104. It's kept. Next: late merging and early-red running, "
+               "tested on top of it.</p>")
 
 # Open questions for Jaime: (question, why it matters). Remove one once she answers it,
 # and add a CHANGES line saying what was done.

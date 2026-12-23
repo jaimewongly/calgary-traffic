@@ -19,7 +19,7 @@ Each assumption the simulation makes about drivers, and whether it seems to matc
 | Right on red | Where it's allowed, drivers stop, then go when there's a gap. | allowed where signs allow | Matches Calgary driving |  |
 | Yellow light | A driver stops if they can stop comfortably, otherwise goes through. | default | Matches Calgary driving |  |
 | Red light | Nobody ever goes through a red. | never | Probably not | Jaime: sometimes people run a red. A small share of red-light running is next to test. |
-| Patience at side streets | A driver waiting at a stop sign never gets pushier, however long they wait. | impatience 0 (default) | Probably not | Jaime: drivers can be pushy and impatient. Being tested now. |
+| Patience at side streets | A driver waiting at a stop sign never gets pushier, however long they wait. | impatience 0.5, assertive 2.5 (since Dec 23) | Probably not | Jaime: drivers can be pushy and impatient. Tested and kept: fewer stuck cars. |
 | Rerouting | Half the cars have a navigation app. Every 2 minutes they check the last 5 minutes of travel times, and switch if another route is at least 20% faster. Routes favour main roads over side streets. | 50% of cars, 2 min, 20% faster, main roads ×3 | Unknown |  |
 | A car stuck in the intersection | If a car sits in the intersection for 20 s, the others treat it as if it weren't there and drive through. | 20 s | Model shortcut | This stops one stuck car locking up a whole junction. |
 | Stuck for 5 minutes | A car that hasn't moved for 5 minutes is lifted off the road and put back further along its route. | 5 min | Model shortcut | Shown on the jam map as triangles. |
