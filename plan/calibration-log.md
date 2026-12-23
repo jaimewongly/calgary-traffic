@@ -699,3 +699,18 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
 - the Elbow N entrance, which feeds the plan at 21 sites.
 
 **In progress:** the honest pictures (review 17 section 4), with a visuals helper.
+- **Honest pictures (review 17 section 4), done.** `scripts/run_reader.py` is a shared reader for tripinfo, the route file, vehroutes and `sumo.log`.
+  - **Check:** never-in cars equal `waiting` in stats.xml. The spec's `loaded − inserted` is always 32 high, because `loaded` counts cars read ahead with departures after 5:00.
+  - **Jam map:**
+    - waiting badges at entrances, with entrances within 400 m merged;
+    - waiting totals in the headline and in each panel title;
+    - starved roads drawn dashed grey;
+    - triangles where cars were moved on;
+    - count dots on the 4–5 pm panels only;
+    - a plain-language footer.
+  - **Drive-it page:**
+    - every sampled car is kept, including those still driving;
+    - times are door to door, with the wait to get in shown in red;
+    - stops are red dots;
+    - new cards for the unluckiest trip and for one car still waiting.
+  - Made from `r17_len_s1`.

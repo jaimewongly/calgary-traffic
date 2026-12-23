@@ -5,8 +5,17 @@ compared with the speed limit (or by lane occupancy); side streets are only
 coloured where they are jammed. The counted roads are drawn as dots coloured by
 the 4-5 pm GEH against the City's counts (green <5, amber 5-10, red >10).
 
+Cars that want to enter but find the road ahead full wait outside the map;
+each entrance with 20 or more waiting gets a white badge with the count
+(entrances within 400 m share one). A hollow triangle marks a place where the
+model moved 3 or more cars on after they stood 5 minutes, and a thin dashed
+grey main road is one that got under half the cars planned for it (they were
+held up earlier). Those come from tripinfo.xml, the route file, and sumo.log,
+which experiment.py --diag writes for seed 1 (read by run_reader.py). Without
+tripinfo.xml the map still draws, with a note in the footer.
+
 Needs the run's 15-minute edge data (ed15.xml), which experiment.py writes
-with --detail. The network is taken from the run's run.json (written by
+with --detail or --diag. The network is taken from the run's run.json (written by
 experiment.py) or --net, else sim/macleod/macleod.net.xml.
 
 Run:
@@ -23,6 +32,7 @@ import json
 import math
 import re
 import sys
+import textwrap
 from collections import defaultdict
 from pathlib import Path
 
@@ -31,8 +41,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.collections import LineCollection  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.offsetbox import AnnotationBbox, DrawingArea, HPacker, TextArea  # noqa: E402
+from matplotlib.patches import Circle, FancyBboxPatch  # noqa: E402
 import matplotlib.patheffects as pe  # noqa: E402
 import sumolib  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from run_reader import FOOTER, NO_DIAG, ReaderError, Run, driving_long_at  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / "sim" / "macleod"
@@ -60,11 +75,50 @@ SIDE_MIN_PRESENT, CUT_MIN_PER_H, CUT_MAX_ENDS = 1.5, 150.0, 0.2
 # Main roads: "crawling" needs this lane occupancy (%), "jammed" this much.
 OCC_CRAWL, OCC_JAM = 15.0, 25.0
 CUT = "#7b3fbf"
+# Review 17 (4d): badges for cars waiting outside, lifts, starved roads.
+BADGE_MIN, BADGE_MERGE_M = 20, 400.0
+LIFT_MIN = 3
+STARVED_SHARE, STARVED_MIN_PER_H = 0.5, 120.0
+KEY_BADGE = ("cars waiting to get in: the road ahead is full, so the model holds them at the edge. "
+             "In real life they would be queued further back, off this map.")
+KEY_LIFT = "a car stood here 5 minutes and the model moved it on"
+KEY_STARVED = "few cars reached here (held up earlier)"
+SHORT = {"Trail": "Tr", "Drive": "Dr", "Avenue": "Ave", "Street": "St", "Road": "Rd", "Boulevard": "Blvd",
+         "Crescent": "Cres"}
+
+
+def street(name: str) -> str:
+    """'Elbow Drive SW' -> 'Elbow Dr'."""
+    p = name.split()
+    if p and p[-1] in ("S", "SW", "SE", "N", "NW", "NE"):
+        p = p[:-1]
+    return " ".join(SHORT.get(w, w) for w in p)
 
 
 def clock(t: float) -> str:
     h, m = divmod(int(t) // 60, 60)
     return f"{(h - 1) % 12 + 1}:{m:02d}"
+
+
+def car_icon(scale: float = 1.0) -> DrawingArea:
+    """a small side-on car, ink colour, for the waiting badge."""
+    w, h = 15 * scale, 9 * scale
+    da = DrawingArea(w, h, 0, 0)
+    da.add_artist(FancyBboxPatch((0.5 * scale, 2.2 * scale), 14 * scale, 3.6 * scale,
+                                 boxstyle=f"round,pad=0,rounding_size={1.4 * scale}", fc=INK, ec="none"))
+    da.add_artist(FancyBboxPatch((3.6 * scale, 5.0 * scale), 7.2 * scale, 3.4 * scale,
+                                 boxstyle=f"round,pad=0,rounding_size={1.4 * scale}", fc=INK, ec="none"))
+    for cx in (3.8, 11.2):
+        da.add_artist(Circle((cx * scale, 2.2 * scale), 1.8 * scale, fc=INK, ec="white", lw=0.8 * scale))
+    return da
+
+
+def badge_box(text: str, fs: float, scale: float = 1.0) -> HPacker:
+    return HPacker(children=[car_icon(scale), TextArea(text, textprops=dict(fontsize=fs, color=INK, fontweight="bold"))],
+                   align="center", pad=0, sep=3 * scale)
+
+
+BADGE_PROPS = dict(boxstyle="round,pad=0.35,rounding_size=0.6", fc="white", ec=INK, lw=1.2)
 
 
 def read_intervals(path: Path) -> list[tuple[float, float, dict]]:
@@ -168,20 +222,87 @@ class Map:
             nx, ny = -math.sin(math.radians(ang)), math.cos(math.radians(ang))
             self.labels.append((text, mx + 110 * nx, my + 110 * ny, ang))
 
+    def entrance_point(self, eid: str):
+        """start of an entrance road and the outward direction (unit vector), or None."""
+        e = self.edges.get(eid)
+        if e is None:
+            return None
+        sh = e.getShape()
+        (ax_, ay_) = sh[0]
+        # heading over the first ~40 m, so a short first piece still gives a direction
+        bx, by = sh[-1]
+        acc = 0.0
+        for (px, py), (qx, qy) in zip(sh, sh[1:]):
+            acc += math.hypot(qx - px, qy - py)
+            if acc >= 40:
+                bx, by = qx, qy
+                break
+        L = math.hypot(bx - ax_, by - ay_)
+        if L < 1e-6:
+            return ax_, ay_, 0.0, 1.0
+        return ax_, ay_, (ax_ - bx) / L, (ay_ - by) / L
+
+    def badges(self, waiting: dict[str, int]) -> list[tuple]:
+        """merge entrances within 400 m; keep groups with 20+ cars. -> [(x, y, ux, uy, n, label)]"""
+        pts = []
+        for eid, n in sorted(waiting.items(), key=lambda kv: -kv[1]):
+            ep = self.entrance_point(eid)
+            if ep is None:
+                print(f"  {n} waiting at {eid}: not in the network, no badge")
+                continue
+            e = self.edges[eid]
+            pts.append([ep, n, street(e.getName()) if e.getName() else ""])
+        groups: list[list] = []   # [anchor (x,y,ux,uy), total, [names], members]
+        for ep, n, name in pts:   # biggest first, so the anchor is the busiest entrance
+            g = next((g for g in groups if math.hypot(g[0][0] - ep[0], g[0][1] - ep[1]) <= BADGE_MERGE_M), None)
+            if g is None:
+                groups.append([ep, n, [name] if name else [], 1])
+            else:
+                g[1] += n; g[3] += 1
+                if name and name not in g[2]:
+                    g[2].append(name)
+        out = []
+        for ep, n, names, members in groups:
+            if n < BADGE_MIN:
+                continue
+            label = f"{n:,} waiting" + (f" · {names[0]}" if members > 1 and names else "")
+            out.append((*ep, n, label))
+        return out
+
+    def lift_points(self, lifts: list[tuple[float, str, str]], b: float, e: float) -> list[tuple[float, float, int]]:
+        by_edge: dict[str, int] = defaultdict(int)
+        for t, lane, _ in lifts:
+            if b <= t < e:
+                by_edge[lane.rsplit("_", 1)[0]] += 1
+        out = []
+        for eid, n in by_edge.items():
+            ed = self.edges.get(eid)
+            if ed is None or n < LIFT_MIN:
+                continue
+            x, y = ed.getShape()[-1]        # cars stand at the end of the road, at the junction
+            out.append((x, y, n))
+        return out
+
     @staticmethod
     def major(e) -> bool:
         t = e.getType()
         return any(k in t for k in MAJOR)
 
-    def draw(self, ax, data: dict, metric: str, sites: list, title: str, lw_scale: float = 1.0) -> None:
+    def draw(self, ax, data: dict, metric: str, sites: list, title: str, lw_scale: float = 1.0,
+             badges: list | None = None, lifts: list | None = None, starved: set | None = None) -> None:
         cut = []
+        starved = starved or set()
+        thin = []
         ax.set_facecolor(BG)
         ax.add_collection(LineCollection(self.bg, colors=STREET, linewidths=0.5 * lw_scale, zorder=1))
         segs = [[], [], [], []]
         widths = [[], [], [], []]
+        for eid in starved:
+            if eid in self.edges:
+                thin.append(self.edges[eid].getShape())
         for eid, x in data.items():
             e = self.edges.get(eid)
-            if e is None or x["sampledSeconds"] < 30:
+            if e is None or x["sampledSeconds"] < 30 or eid in starved:
                 continue
             val = x["speed"] / e.getSpeed() if metric == "speed" else x["occupancy"]
             k = badness(val, metric)
@@ -215,6 +336,12 @@ class Map:
                                                  capstyle="round"))
         if cut:
             ax.add_collection(LineCollection(cut, colors=CUT, linewidths=2.2 * lw_scale, zorder=7, capstyle="round"))
+        if thin:
+            ax.add_collection(LineCollection(thin, colors=MUTED, linewidths=1.5 * lw_scale, zorder=6,
+                                             linestyles=(0, (3, 2))))
+        for x, y, n in lifts or []:
+            ax.scatter([x], [y], s=46 * lw_scale, marker="^", facecolors="white", edgecolors=INK,
+                       linewidths=1.3, zorder=13)
         halo = [pe.withStroke(linewidth=3, foreground="white")]
         for text, x, y, ang in self.labels:
             ax.text(x, y, text, rotation=ang, ha="center", va="center", fontsize=8.5 * lw_scale ** 0.5,
@@ -232,19 +359,84 @@ class Map:
             col = GOOD if g < 5 else FAIR if g < 10 else BAD
             ax.scatter([mx], [my], s=60 * lw_scale, c=col, edgecolors=INK, linewidths=1.4, zorder=12)
         x0, x1, y0, y1 = self.box
-        ax.set_xlim(x0 - 50, x1 + 50); ax.set_ylim(y0 - 50, y1 + 50)
+        # room above and below the map for the waiting badges
+        ax.set_xlim(x0 - 50, x1 + 50); ax.set_ylim(y0 - 50 - (220 if badges else 0), y1 + 50 + (330 if badges else 0))
+        fs = (7.0 if lw_scale < 1.1 else 8.0) * lw_scale ** 0.5
+        W = x1 - x0
+        placed = []
+        for x, y, ux, uy, n, label in badges or []:
+            # just outside the start of the entrance road, an arrow pointing in; the box grows away from
+            # the nearest side of the panel so it stays inside it.
+            bx = min(max(x + ux * 260, x0), x1)
+            by = min(max(y + uy * 260, y0 - 120), y1 + 200)
+            hx = 0.0 if bx < x0 + 0.35 * W else 1.0 if bx > x0 + 0.65 * W else 0.5
+            hy = 0.0 if uy > 0.5 else 1.0 if uy < -0.5 else 0.5
+            ab = AnnotationBbox(badge_box(label, fs, 0.8 * lw_scale ** 0.5), (x, y), xybox=(bx, by),
+                                boxcoords="data", xycoords="data", frameon=True, bboxprops=BADGE_PROPS,
+                                box_alignment=(hx, hy),
+                                arrowprops=dict(arrowstyle="-|>", color=INK, lw=1.1, shrinkA=0, shrinkB=1,
+                                                mutation_scale=8),
+                                zorder=20 + min(n, 99999) / 1e5, annotation_clip=False)
+            ax.add_artist(ab)
+            placed.append((ab, bx, by, hx, hy))
         ax.set_aspect("equal"); ax.set_xticks([]); ax.set_yticks([])
         for sp in ax.spines.values():
             sp.set_visible(False)
-        ax.set_title(title, fontsize=15 * lw_scale ** 0.5, color=INK, fontweight="bold", loc="left", pad=4)
+        ax.set_title(title, fontsize=(12.5 if lw_scale < 1.1 else 13) * lw_scale ** 0.5, color=INK, fontweight="bold", loc="left", pad=4)
+        if placed:
+            self.untangle(ax, placed)
+
+    @staticmethod
+    def untangle(ax, placed: list) -> None:
+        """move a badge (smaller counts first) that overlaps another badge or leaves the panel."""
+        fig = ax.figure
+        r = fig.canvas.get_renderer()
+        frame = ax.get_window_extent(r)
+        dy = (ax.get_ylim()[1] - ax.get_ylim()[0]) * 0.03
+        done = []
+        for ab, bx, by, hx, hy in placed:   # biggest first
+            W = ax.get_xlim()[1] - ax.get_xlim()[0]
+            tries = [(bx, by, hx, hy)] + [(bx, by, h, hy) for h in (0.0, 1.0, 0.5) if h != hx] + \
+                    [(bx + k * 0.1 * W, by, 0.0, hy) for k in (1, 2, 3)] + \
+                    [(bx - k * 0.1 * W, by, 1.0, hy) for k in (1, 2, 3)] + \
+                    [(bx, by + k * dy * (1 if hy <= 0.5 else -1), h, hy) for k in (1, 2, 3) for h in (hx, 0.0, 1.0)]
+            # then beside the entrance, and below it (never above the panel: that is the title band)
+            ax_, ay_ = ab.xy
+            tries += [(ax_ + k * 0.06 * W, ay_ - j * dy, 0.0, 0.5) for j in (0, 1, 2, 3) for k in (1, 2)] + \
+                     [(ax_ - k * 0.06 * W, ay_ - j * dy, 1.0, 0.5) for j in (0, 1, 2, 3) for k in (1, 2)]
+            fallback = ok = None
+            for x, y, h, v in tries:
+                ab.xybox = (x, y)
+                ab.box_alignment = (h, v)
+                ab.update_positions(r)
+                bb = ab.patch.get_window_extent(r)
+                inside = bb.x0 >= frame.x0 - 2 and bb.x1 <= frame.x1 + 2 and bb.y1 <= frame.y1 and bb.y0 >= frame.y0
+                # the arrow (anchor to box centre) must not cross another badge either
+                px, py = ax.transData.transform(ab.xy)
+                cx, cy = (bb.x0 + bb.x1) / 2, (bb.y0 + bb.y1) / 2
+                line = [(px + (cx - px) * k / 12, py + (cy - py) * k / 12) for k in range(13)]
+                hits = any(o.x0 <= qx <= o.x1 and o.y0 <= qy <= o.y1 for o in done for qx, qy in line)
+                if inside and fallback is None:
+                    fallback = (x, y, h, v)
+                if inside and not hits and not any(bb.overlaps(o) for o in done):
+                    ok = (x, y, h, v)
+                    break
+            x, y, h, v = ok or fallback or tries[0]
+            ab.xybox = (x, y); ab.box_alignment = (h, v); ab.update_positions(r)
+            done.append(ab.patch.get_window_extent(r))
 
 
-def legend(fig, metric: str, sites: list, hour: int, y: float, fs: float = 11, stacked: bool = False) -> None:
+
+def legend(fig, metric: str, sites: list, hour: int, y: float, fs: float = 11, stacked: bool = False,
+           starved: bool = False) -> None:
     """stacked: road key above the count-site key (narrow GIF frames)."""
     name, _, labels = METRICS[metric]
     h1 = [Line2D([], [], color=c, lw=5, solid_capstyle="round") for c in [GOOD, FAIR, POOR, BAD, CUT]]
     labels = list(labels) + ["cut-through street"]
-    y1 = y + (0.72 / fig.get_figheight() if stacked and sites else 0)
+    if starved:
+        h1.append(Line2D([], [], color=MUTED, lw=1.4, ls=(0, (3, 2))))
+        labels.append(KEY_STARVED)
+    y1 = y + ((fs * 2.9 + 6) / 72 / fig.get_figheight() if stacked and sites else 0)
     fig.legend(h1, labels, loc="lower left", bbox_to_anchor=(0.02, y1), ncol=2, frameon=False, fontsize=fs,
                title=f"Roads: {name}", title_fontsize=fs, alignment="left", handlelength=1.6)
     if sites:
@@ -253,8 +445,45 @@ def legend(fig, metric: str, sites: list, hour: int, y: float, fs: float = 11, s
         fig.legend(h2, [f"GEH <5 ({n[0]})", f"5–10 ({n[1]})", f">10 ({n[2]})"],
                    loc="lower left" if stacked else "lower right",
                    bbox_to_anchor=(0.02 if stacked else 0.98, y), ncol=3 if stacked else 1, frameon=False, fontsize=fs,
-                   title=f"Count sites, {clock(hour * 3600)}–{clock((hour + 1) * 3600)} pm",
+                   title=f"Count sites, {clock(hour * 3600)}–{clock((hour + 1) * 3600)} pm (4–5 pm panels only)",
                    title_fontsize=fs, alignment="left", handletextpad=0.2)
+
+
+def wrap(text: str, fig, fs: float, indent_in: float = 0.0) -> str:
+    """wrap to the figure's width (about 0.55 x font size per character)."""
+    chars = int((fig.get_figwidth() - 0.35 - indent_in) * 72 / (0.53 * fs))
+    return "\n".join(textwrap.wrap(text, max(chars, 30)))
+
+
+def keys(fig, fs: float, badge: bool, lift: bool, footer: str) -> float:
+    """badge and lift keys and the footer, bottom up from the figure's bottom edge; returns inches used."""
+    H = fig.get_figheight()
+    lh = fs * 1.32 / 72            # line height, inches
+    y = 0.12                       # inches from the bottom
+    txt = wrap(footer, fig, fs * 0.88)
+    fig.text(0.02, y / H, txt, fontsize=fs * 0.88, color=MUTED, va="bottom", ha="left", linespacing=1.3)
+    y += (txt.count("\n") + 1) * lh * 0.88 + 0.16
+    icon_w = 1.25 if badge else 0.4    # inches reserved left of the key text
+    rows = []
+    if lift:
+        rows.append(("lift", KEY_LIFT))
+    if badge:
+        rows.append(("badge", KEY_BADGE))
+    for kind, text in rows:
+        t = wrap(text, fig, fs, icon_w)
+        nl = t.count("\n") + 1
+        fig.text(0.02 + icon_w / fig.get_figwidth(), y / H, t, fontsize=fs, color=INK, va="bottom", ha="left",
+                 linespacing=1.3)
+        cy = (y + nl * lh / 2) / H
+        if kind == "badge":
+            ab = AnnotationBbox(badge_box("120 waiting", fs * 0.8, 0.85), (0.02 + 0.55 / fig.get_figwidth(), cy),
+                                xycoords="figure fraction", frameon=True, bboxprops=BADGE_PROPS)
+            fig.add_artist(ab)
+        else:
+            fig.add_artist(Line2D([0.02 + 0.2 / fig.get_figwidth()], [cy], marker="^", ms=8, mfc="white", mec=INK,
+                                  mew=1.3, transform=fig.transFigure))
+        y += nl * lh + 0.12
+    return y
 
 
 def main() -> None:
@@ -270,6 +499,7 @@ def main() -> None:
     ap.add_argument("--geh-hour", type=int, default=16)
     ap.add_argument("--sites", default=None, help="count-site file for the GEH dots (default sim/macleod/count_sites.json)")
     ap.add_argument("--out-prefix", type=Path, help="default: <run>/jam_map")
+    ap.add_argument("--no-gif", action="store_true", help="PNG only")
     a = ap.parse_args()
     if a.sites:
         global SITES_FILE
@@ -283,12 +513,58 @@ def main() -> None:
     if net is None and (run / "run.json").exists():
         net = Path(json.loads((run / "run.json").read_text(encoding="utf-8"))["net"])
     net = net or SIM / "macleod.net.xml"
+    try:
+        rr = Run(run)
+    except ReaderError as ex:
+        sys.exit(str(ex))
+    end_t = min(a.end, rr.end)
+    if rr.has_trips:
+        tot = rr.totals()
+        print(f"{tot['wanted']:,} wanted to travel, {tot['got_in']:,} got onto the map, {tot['never_in']:,} never did "
+              f"(stats.xml: waiting {rr.stats.get('waiting')}, loaded - inserted "
+              f"{rr.stats.get('loaded', 0) - rr.stats.get('inserted', 0)}); "
+              f"{tot['waited_long']:,} waited over 5 min to get in; {tot['driving_long']:,} driving over 20 min at the end")
+        headline = (f"At {clock(end_t)}, {tot['never_in']:,} of {tot['wanted']:,} cars "
+                    f"({100 * tot['never_in'] / max(tot['wanted'], 1):.0f}%) were still waiting to get onto the map, "
+                    f"and {driving_long_at(rr, end_t):,} had been driving for over 20 minutes.")
+        footer = FOOTER
+    else:
+        print(f"no tripinfo.xml in {run}: {rr.stats_line()}")
+        s = rr.stats
+        headline = (f"At {clock(end_t)}, {s['waiting']:,} of {s['inserted'] + s['waiting']:,} cars were still waiting "
+                    f"to get onto the map." if "waiting" in s else "")
+        footer = NO_DIAG + " " + FOOTER
+    lifts = rr.moved_on()
+    if lifts:
+        print(f"{len(lifts)} cars moved on after standing too long (sumo.log; stats.xml says {rr.stats.get('teleports')})")
     ed15 = read_intervals(ed15p)
     have = sorted({ib for ib, _, _ in ed15})
     m = Map(net)
     sites = geh_by_site(run, a.geh_hour, ed15)
     prefix = a.out_prefix or run / "jam_map"
     title_run = f"{run.name} · {Path(net).parent.name}/{Path(net).name}"
+    plan = rr.plan_entries(m.net, a.begin, a.end, 900) if rr.has_trips else {}
+    geh_b, geh_e = a.geh_hour * 3600, (a.geh_hour + 1) * 3600
+
+    def starved_in(b: float, e: float, d: dict) -> set:
+        if not plan:
+            return set()
+        want: dict[str, int] = defaultdict(int)
+        for k, pe_ in plan.items():
+            if b <= k < e:
+                for eid, n in pe_.items():
+                    want[eid] += n
+        hours = (e - b) / 3600
+        out = set()
+        for eid, n in want.items():
+            ed = m.edges.get(eid)
+            if ed is None or not m.major(ed) or n / hours < STARVED_MIN_PER_H or ed.getLength() < 40:
+                continue
+            x = d.get(eid)
+            got = x["entered"] if x else 0.0
+            if got < STARVED_SHARE * n and (x is None or x["occupancy"] < OCC_CRAWL):
+                out.add(eid)
+        return out
 
     def slices(step: int):
         out = []
@@ -302,6 +578,15 @@ def main() -> None:
             t += step * 60
         return out
 
+    def extras(b: float, e: float, d: dict):
+        w = rr.waiting_at(e) if rr.has_trips else {}
+        st = starved_in(b, e, d)
+        return (m.badges(w), m.lift_points(lifts, b, e), st, sum(w.values()),
+                sites if b >= geh_b and e <= geh_e else [])
+
+    def panel_title(b: float, e: float, nwait: int) -> str:
+        return f"{clock(b)}–{clock(e)} pm" + (f" · {nwait:,} waiting outside" if rr.has_trips else "")
+
     # ---- PNG grid ----
     sl = slices(a.step)
     if not sl:
@@ -311,39 +596,59 @@ def main() -> None:
     x0, x1, y0, y1 = m.box
     aspect = (y1 - y0) / (x1 - x0)
     pw = 4.2 if ncol == 2 else 3.6
-    fig, axs = plt.subplots(nrow, ncol, figsize=(pw * ncol, pw * aspect * nrow + 2.5), squeeze=False)
+    fig, axs = plt.subplots(nrow, ncol, figsize=(pw * ncol, pw * aspect * nrow + 4.3), squeeze=False)
     fig.patch.set_facecolor(BG)
-    for ax, (b, e, d) in zip(axs.flat, sl):
-        m.draw(ax, d, a.metric, sites, f"{clock(b)}–{clock(e)} pm")
+    ex = [extras(b, e, d) for b, e, d in sl]
+    any_badge = any(x[0] for x in ex); any_lift = any(x[1] for x in ex); any_starved = any(x[2] for x in ex)
     for ax in list(axs.flat)[len(sl):]:
         ax.set_visible(False)
     H = fig.get_figheight()
-    top = 1 - 1.05 / H
     fig.text(0.02, 1 - 0.12 / H, f"Where it jams, {clock(a.begin)}–{clock(a.end)} pm", ha="left", va="top",
              fontsize=19, fontweight="bold", color=INK)
-    fig.text(0.02, 1 - 0.55 / H, title_run, fontsize=10, color=MUTED, va="top")
-    legend(fig, a.metric, sites, a.geh_hour, 0.0, fs=11)
-    fig.subplots_adjust(left=0.01, right=0.99, top=top, bottom=1.45 / fig.get_figheight(), wspace=0.03, hspace=0.08)
+    hl = wrap(headline, fig, 12) if headline else ""
+    nl = hl.count("\n") + 1 if hl else 0
+    if hl:
+        fig.text(0.02, 1 - 0.55 / H, hl, fontsize=12, color=INK, va="top", linespacing=1.3)
+    fig.text(0.02, 1 - (0.62 + nl * 0.22) / H, title_run, fontsize=10, color=MUTED, va="top")
+    top = 1 - (1.05 + nl * 0.22) / H
+    used = keys(fig, 11, any_badge, any_lift, footer)
+    legend(fig, a.metric, sites, a.geh_hour, (used + 0.05) / H, fs=11, stacked=True, starved=any_starved)
+    fig.subplots_adjust(left=0.01, right=0.99, top=top, bottom=(used + (2.25 if sites else 1.5)) / H, wspace=0.03, hspace=0.1)
+    for ax, (b, e, d), (bd, lf, st, nw, ss) in zip(axs.flat, sl, ex):
+        print(f"  {clock(b)}-{clock(e)}: {nw} waiting, {len(bd)} badges, {len(lf)} lift places, {len(st)} starved roads")
+        if st:
+            print("    few cars reached: " + ", ".join(sorted({m.edges[x].getName() or x for x in st})))
+        m.draw(ax, d, a.metric, ss, panel_title(b, e, nw), badges=bd, lifts=lf, starved=st)
     png = prefix.with_suffix(".png")
     fig.savefig(png, dpi=150, facecolor=BG)
     plt.close(fig)
     print(f"wrote {png}")
+    if a.no_gif:
+        return
 
     # ---- GIF, one bigger frame per slice ----
     from PIL import Image
     frames = []
     for b, e, d in slices(a.gif_step):
-        fig = plt.figure(figsize=(5.4, 5.4 * aspect + 2.2))
+        bd, lf, st, nw, ss = extras(b, e, d)
+        fig = plt.figure(figsize=(5.4, 5.4 * aspect + 4.6))
         fig.patch.set_facecolor(BG)
-        ax = fig.add_axes([0.01, 2.0 / fig.get_figheight(), 0.98, 1 - 2.55 / fig.get_figheight()])
-        m.draw(ax, d, a.metric, sites, f"{clock(b)}–{clock(e)} pm", lw_scale=1.25)
-        fig.text(0.02, 1 - 0.12 / fig.get_figheight(), f"Where it jams · {run.name}", fontsize=10, color=MUTED, va="top")
-        legend(fig, a.metric, sites, a.geh_hour, 0.0, fs=9.5, stacked=True)
+        H = fig.get_figheight()
+        fig.text(0.02, 1 - 0.12 / H, f"Where it jams · {run.name}", fontsize=10, color=MUTED, va="top")
+        if rr.has_trips:
+            line = (f"At {clock(e)}: {nw:,} cars waiting to get onto the map, "
+                    f"{driving_long_at(rr, e):,} driving for over 20 minutes.")
+            fig.text(0.02, 1 - 0.36 / H, wrap(line, fig, 9.5), fontsize=9.5, color=INK, va="top", linespacing=1.3)
+        used = keys(fig, 9, bool(bd), bool(lf), footer)
+        leg_h = 2.0 if sites else 1.35
+        legend(fig, a.metric, ss, a.geh_hour, (used + 0.05) / H, fs=9.5, stacked=True, starved=bool(st))
+        ax = fig.add_axes([0.01, (used + leg_h + 0.1) / H, 0.98, 1 - (used + leg_h + 0.1 + 1.0) / H])
+        m.draw(ax, d, a.metric, ss, panel_title(b, e, nw), lw_scale=1.25, badges=bd, lifts=lf, starved=st)
         fig.canvas.draw()
         frames.append(Image.frombuffer("RGBA", fig.canvas.get_width_height(), fig.canvas.buffer_rgba()).convert("RGB"))
         plt.close(fig)
     gif = prefix.with_suffix(".gif")
-    pal = [f.quantize(colors=64, method=Image.Quantize.MEDIANCUT) for f in frames]
+    pal = [f.quantize(colors=160, method=Image.Quantize.MEDIANCUT) for f in frames]  # 64 merged purple into grey
     pal[0].save(gif, save_all=True, append_images=pal[1:], duration=[1400] * (len(pal) - 1) + [2800], loop=0,
                 optimize=True)
     print(f"wrote {gif} ({len(frames)} frames)")

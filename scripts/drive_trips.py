@@ -8,8 +8,17 @@ each trip: from/to streets, depart time, travel time, free-flow time, time spent
 stopped and number of stops. Tap a trip to see its route coloured by speed and
 a marker at every place it stood still.
 
-For each pattern the trip shown is the typical one (median delay) of all
-sampled cars that match it; the panel says how many matched.
+For each pattern the trip shown is the typical one (median door-to-door
+delay: waiting to get onto the map plus time lost driving) of all sampled cars
+that match it; the panel says how many matched. Cars still driving at the end
+of the run, and cars the model moved on after they stood 5 minutes, are kept.
+Two more cards: the unluckiest sampled trip, and one car that never got onto
+the map at all (its planned route, dashed).
+
+With tripinfo.xml and the route file (experiment.py --diag, read by
+run_reader.py) each car shows when it wanted to leave, when it got on the
+road and when it arrived. Without tripinfo.xml the page still works from the
+FCD alone, with a note in the footer.
 
 Needs per-car positions from the run: run experiment.py with --fcd-sample
 (e.g. 0.02 = 2 % of cars, written to <run>/fcd.xml.gz; 3 % of a jammed 3-5 pm run was 25 MB).
@@ -37,6 +46,9 @@ from collections import defaultdict
 from pathlib import Path
 
 import sumolib
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from run_reader import FOOTER, NO_DIAG, WAIT_LONG, ReaderError, Run  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / "sim" / "macleod"
@@ -88,30 +100,57 @@ def dist_m(a, b) -> float:
     return math.hypot(dx, dy)
 
 
-def analyse(vid: str, pts: list, net, begin: float, end: float) -> dict | None:
-    if pts[0][0] <= begin + 1 or pts[-1][0] >= end - 1:
-        return None                                   # started before the window or never arrived
-    for p, q in zip(pts, pts[1:]):
-        if q[0] - p[0] > 1.5 or dist_m(p[1:3], q[1:3]) > 80:
-            return None                               # teleported / gap
-    ff = 0.0
-    wait = 0.0
+def _limit(net, lane: str):
+    try:
+        ln = net.getLane(lane)
+        return ln.getSpeed(), ln.getEdge()
+    except Exception:
+        return 13.9, None
+
+
+def speed_class(ratio: float) -> int:
+    return 0 if ratio >= 0.7 else 1 if ratio >= 0.5 else 2 if ratio >= 0.3 else 3
+
+
+def analyse(vid: str, pts: list, net, end: float, info=None) -> dict | None:
+    """One sampled car. Kept even if it was still driving at the end, or the model moved it on (a gap in
+    its track): the line is cut there and the two ends joined by a thin dashed line."""
+    driving = info.still_driving if info is not None else pts[-1][0] >= end - 1
+    ff = wait = 0.0
     stops = []
     run = None
     names: list[list] = []                            # [road, metres, lon0, lat0, lon1, lat1]
-    path = []
-    dt = pts[1][0] - pts[0][0] if len(pts) > 1 else 1.0
+    path: list[list] = []                             # [lat, lon, class, jump]
+    gaps: list[list] = []                             # [lat0, lon0, lat1, lon1, seconds]
+    dts = [min(q[0] - p[0], 1.0) for p, q in zip(pts, pts[1:])] + [1.0]
+    # speed class per 75 m of path: distance over the time spent in it (stops included), against the limit
+    bin_pts, b_d, b_t, b_l = [], 0.0, 0.0, 0.0
+
+    def close_bin():
+        nonlocal bin_pts, b_d, b_t, b_l
+        if bin_pts:
+            cls = speed_class(b_d / b_l if b_l else 1.0)
+            for q in bin_pts:
+                q[2] = cls
+        bin_pts, b_d, b_t, b_l = [], 0.0, 0.0, 0.0
+
     for i, (t, x, y, v, lane) in enumerate(pts):
-        try:
-            ln = net.getLane(lane)
-            lim = ln.getSpeed()
-            edge = ln.getEdge()
-        except Exception:
-            lim, edge = 13.9, None
+        dt = dts[i]
+        jump = 0
+        if i and (t - pts[i - 1][0] > 1.5 or dist_m(pts[i - 1][1:3], (x, y)) > 80):
+            jump = 1
+            close_bin()
+            gaps.append([round(pts[i - 1][2], 5), round(pts[i - 1][1], 5), round(y, 5), round(x, 5),
+                         round(t - pts[i - 1][0])])
+            if run is not None:
+                stops.append(run); run = None
+        lim, edge = _limit(net, lane)
         ff += v * dt / lim if lim else 0
-        ratio = v / lim if lim else 1
-        cls = 0 if ratio >= 0.7 else 1 if ratio >= 0.5 else 2 if ratio >= 0.3 else 3
-        path.append([round(y, 5), round(x, 5), cls])
+        q = [round(y, 5), round(x, 5), 0, jump]
+        path.append(q)
+        bin_pts.append(q); b_d += v * dt; b_t += dt; b_l += lim * dt
+        if b_d >= 75:
+            close_bin()
         if v < STOP_SPEED:
             wait += dt
             if run is None:
@@ -125,6 +164,7 @@ def analyse(vid: str, pts: list, net, begin: float, end: float) -> dict | None:
                 names[-1][1] += v * dt; names[-1][4:] = [x, y]
             else:
                 names.append([nm, v * dt, x, y, x, y])
+    close_bin()
     if run is not None:
         stops.append(run)
     stops = [s for s in stops if s[3] >= MIN_STOP]
@@ -147,19 +187,25 @@ def analyse(vid: str, pts: list, net, begin: float, end: float) -> dict | None:
         return None
     first = next(n[0] for n in names if n[0])
     last = next(n[0] for n in reversed(names) if n[0])
-    # keep the path small: drop points while the car stands still or nothing changes
+    # keep the path small: drop points while the car stands still or nothing changes (keep both ends of a gap)
     slim = [path[0]]
-    for p in path[1:-1]:
-        if p[2] != slim[-1][2] or abs(p[0] - slim[-1][0]) + abs(p[1] - slim[-1][1]) > 0.0004:
-            slim.append(p)
+    for k in range(1, len(path) - 1):
+        p_, nxt = path[k], path[k + 1]
+        if p_[3] or nxt[3] or p_[2] != slim[-1][2] or abs(p_[0] - slim[-1][0]) + abs(p_[1] - slim[-1][1]) > 0.0004:
+            slim.append(p_)
     slim.append(path[-1])
     full_first = next((net.getLane(p[4]).getEdge().getName() for p in pts if _named(net, p[4])), first)
     full_last = next((net.getLane(p[4]).getEdge().getName() for p in reversed(pts) if _named(net, p[4])), last)
-    tt = pts[-1][0] - pts[0][0] + dt
-    length = sum(p[3] * dt for p in pts)
-    return {"id": vid, "depart": pts[0][0], "arrive": pts[-1][0] + dt, "tt": tt, "ff": ff, "wait": wait,
+    got_in = info.got_in if info is not None else pts[0][0]
+    wanted = info.wanted if info is not None else got_in
+    arrive = None if driving else (info.arrival if info is not None else pts[-1][0] + 1.0)
+    tt = (info.duration if info is not None else pts[-1][0] - pts[0][0] + 1.0)
+    d2d = (arrive if arrive is not None else end) - wanted
+    length = info.route_length if info is not None else sum(p[3] * d for p, d in zip(pts, dts))
+    return {"id": vid, "depart": got_in, "wanted": wanted, "arrive": arrive, "driving": driving,
+            "tt": tt, "ff": ff, "wait": wait, "wait_out": got_in - wanted, "d2d": d2d, "delay": d2d - ff,
             "nstops": len(stops), "length": length, "from": short(full_first), "to": short(full_last),
-            "seq": seq, "path": slim,
+            "seq": seq, "path": slim, "gaps": gaps,
             "stops": [[round(s[2], 5), round(s[1], 5), round(s[3]), clock(s[0]), short(s[4]) if s[4] else "", s[5]]
                       for s in places]}
 
@@ -225,9 +271,10 @@ def patterns(trips: list[dict], glenmore_lat: float) -> list[tuple[str, str, lis
 
 
 def typical(cands: list[dict]) -> dict:
-    """the trip with the median delay among the matches (prefer 4-5 pm departures)."""
-    peak = [t for t in cands if 57600 <= t["depart"] < 61200] or cands
-    peak = sorted(peak, key=lambda t: t["tt"] - t["ff"])
+    """the trip with the median door-to-door delay among the matches (prefer 4-5 pm starts). Cars still
+    driving at the end count with their delay so far, which is at least what they would end with."""
+    peak = [t for t in cands if 57600 <= t["wanted"] < 61200] or cands
+    peak = sorted(peak, key=lambda t: t["delay"])
     return peak[len(peak) // 2]
 
 
@@ -278,7 +325,14 @@ PAGE = r"""<!DOCTYPE html>
   .late { color:var(--s3); }
   .legend { display:flex; gap:12px; flex-wrap:wrap; color:var(--muted); font-size:12.5px; margin:6px 0 4px; }
   .legend i { display:inline-block; width:18px; height:5px; border-radius:3px; vertical-align:middle; margin-right:5px; }
-  .legend i.stop { width:11px; height:11px; border-radius:50%; background:var(--ink); opacity:.8; }
+  .legend i.stop { width:11px; height:11px; border-radius:50%; background:var(--s3); opacity:.9; }
+  .legend i.dash { height:0; border-top:2px dashed var(--muted); border-radius:0; }
+  .legend i.badge-i { width:auto; height:auto; padding:0 4px; font-style:normal; font-size:10px; border:1.5px solid var(--ink); border-radius:6px; background:#fff; color:#1d2330; }
+  .times { color:var(--muted); font-size:12.5px; margin:2px 0 0; font-variant-numeric:tabular-nums; }
+  .of { font-size:12.5px; margin-top:4px; }
+  .head { font-size:13.5px; margin:2px 0 6px; }
+  .wbadge { background:#fff; color:#1d2330; border:1.5px solid #1d2330; border-radius:8px; padding:2px 7px; font-weight:700;
+    font-size:12px; white-space:nowrap; box-shadow:0 1px 4px rgba(0,0,0,.25); }
   .badge { display:inline-block; background:var(--badge-bg); color:var(--badge-ink); font-weight:600; font-size:11px;
     letter-spacing:.04em; padding:3px 8px; border-radius:6px; text-transform:uppercase; }
   .note { color:var(--muted); font-size:12.5px; margin-top:12px; }
@@ -298,16 +352,20 @@ PAGE = r"""<!DOCTYPE html>
 </div>
 <section class="sheet" aria-label="Sample trips">
   <div class="grab"></div>
-  <div class="sub">__N__ simulated cars, __WINDOW__. Tap one to see where it was slow and where it stood still.</div>
-  <div class="legend"><span><i style="background:var(--s0)"></i>≥70% of limit</span><span><i style="background:var(--s1)"></i>50–70%</span>
-    <span><i style="background:var(--s2)"></i>30–50%</span><span><i style="background:var(--s3)"></i>&lt;30%</span><span><i class="stop"></i>stood still (size = time)</span><span>○ start ● end</span></div>
+  <div class="head">__HEAD__</div>
+  <div class="sub">__N__ of them below, __WINDOW__. Tap one to see where it was slow and where it stood still.</div>
+  <div class="legend"><span>Speed over each 75 m, stops included:</span><span><i style="background:var(--s0)"></i>≥70% of limit</span><span><i style="background:var(--s1)"></i>50–70%</span>
+    <span><i style="background:var(--s2)"></i>30–50%</span><span><i style="background:var(--s3)"></i>&lt;30%</span><span><i class="stop"></i>stood still (size = time)</span><span>○ start ● end</span>
+    <span><i class="dash"></i>the model moved the car on</span></div>
   <div id="list"></div>
   <p class="note"><span class="badge">Simulation</span> __NOTE__</p>
+  <p class="note">__FOOTER__</p>
 </section>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
 const TRIPS = __DATA__;
+const END = "__END__";
 (function () {
   const $ = (id) => document.getElementById(id);
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -337,31 +395,53 @@ const TRIPS = __DATA__;
   function drawAll() {
     all.clearLayers();
     TRIPS.forEach((t, i) => {
-      const l = L.polyline(t.path.map((p) => [p[0], p[1]]), { color: css("--muted"), weight: 3, opacity: 0.45 }).addTo(all);
+      const l = L.polyline(segs(t.path).map((g) => g.map((p) => [p[0], p[1]])),
+        { color: css("--muted"), weight: 3, opacity: 0.45, dashArray: t.outside ? "6 6" : null }).addTo(all);
       l.on("click", () => pick(i));
     });
+  }
+  // split a path at the points that follow a gap (p[3] = 1)
+  function segs(p) {
+    const out = [[]];
+    p.forEach((q) => { if (q[3] && out[out.length - 1].length) out.push([]); out[out.length - 1].push(q); });
+    return out;
   }
   function pick(i, fit = true) {
     current = i;
     document.querySelectorAll(".trip").forEach((el, j) => el.setAttribute("aria-selected", j === i));
     sel.clearLayers();
     const t = TRIPS[i], cols = ["--s0", "--s1", "--s2", "--s3"].map(css), p = t.path;
-    L.polyline(p.map((q) => [q[0], q[1]]), { color: css("--sheet"), weight: 10, opacity: 0.9 }).addTo(sel);
-    let run = [p[0]];
-    for (let k = 1; k < p.length; k++) {
-      run.push(p[k]);
-      if (k === p.length - 1 || p[k + 1][2] !== p[k][2]) {
-        L.polyline(run.map((q) => [q[0], q[1]]), { color: cols[p[k][2]], weight: 6, lineCap: "round" }).addTo(sel);
-        run = [p[k]];
-      }
+    if (t.outside) {
+      L.polyline(p.map((q) => [q[0], q[1]]), { color: css("--muted"), weight: 4, dashArray: "8 7", opacity: 0.95 })
+        .bindTooltip("Planned route · never got onto the map", { sticky: true }).addTo(sel);
+      L.marker([p[0][0], p[0][1]], { icon: L.divIcon({ className: "", html: '<div class="wbadge">🚗 ' + t.badge + '</div>',
+        iconSize: null, iconAnchor: [0, 30] }) })
+        .bindTooltip("Waiting to get in here · " + t.from, { direction: "top" }).addTo(sel);
+      L.circleMarker([p[0][0], p[0][1]], { radius: 7, color: css("--ink"), weight: 3, fillColor: css("--sheet"), fillOpacity: 1 }).addTo(sel);
+    } else {
+      segs(p).forEach((g) => L.polyline(g.map((q) => [q[0], q[1]]), { color: css("--sheet"), weight: 10, opacity: 0.9 }).addTo(sel));
+      segs(p).forEach((g) => {
+        let run = [g[0]];
+        for (let k = 1; k < g.length; k++) {
+          run.push(g[k]);
+          if (k === g.length - 1 || g[k + 1][2] !== g[k][2]) {
+            L.polyline(run.map((q) => [q[0], q[1]]), { color: cols[g[k][2]], weight: 6, lineCap: "round" }).addTo(sel);
+            run = [g[k]];
+          }
+        }
+      });
+      t.gaps.forEach((g) => L.polyline([[g[0], g[1]], [g[2], g[3]]], { color: css("--ink"), weight: 2, dashArray: "4 5", opacity: 0.8 })
+        .bindTooltip("stood here 5 minutes; the model moved the car on", { sticky: true }).addTo(sel));
     }
     const end = (q, txt, fill) => L.circleMarker([q[0], q[1]], { radius: 8, color: css("--ink"), weight: 3, fillColor: fill, fillOpacity: 1 })
       .bindTooltip(txt, { direction: "top" }).addTo(sel);
-    end(p[0], "Start · " + t.from + " · " + t.departClock + " pm", css("--sheet"));
-    end(p[p.length - 1], "End · " + t.to, css("--accent"));
+    if (!t.outside) {
+      end(p[0], "Start · " + t.from + " · got on the road " + t.departClock + " pm", css("--sheet"));
+      end(p[p.length - 1], t.driving ? "Still driving at " + END + " · " + t.to : "End · " + t.to, css("--accent"));
+    }
     t.stops.forEach((s) => {
       L.circleMarker([s[0], s[1]], { radius: Math.min(3 + Math.sqrt(s[2]) * 0.6, 13), color: css("--sheet"), weight: 2,
-        fillColor: css("--ink"), fillOpacity: 0.8 })
+        fillColor: css("--s3"), fillOpacity: 0.9 })
         .bindTooltip("Stood " + mm(s[2]) + (s[5] > 1 ? " (" + s[5] + " stops)" : "") + " from " + s[3] + " pm" + (s[4] ? " · " + s[4] : ""),
           { direction: "top" }).addTo(sel);
     });
@@ -375,12 +455,19 @@ const TRIPS = __DATA__;
       <div class="k">${t.kind}${t.matches > 1 ? " · typical of " + t.matches + " sampled" : ""}</div>
       <div class="r">${t.from} → ${t.to}</div>
       <div class="sub" style="margin:0">via ${t.via}</div>
+      <div class="times">${t.times}</div>
+      ${t.outside ? `
       <div class="nums">
-        <div><b>${t.departClock}</b><span>left (pm)</span></div>
-        <div><b class="${t.tt > 1.6 * t.ff ? "late" : ""}">${mm(t.tt)}</b><span>took · free ${mm(t.ff)}</span></div>
+        <div><b class="late">${mm(t.d2d)}</b><span>waited so far</span></div>
+        <div><b>${t.planKm}</b><span>km planned</span></div>
+      </div>` : `
+      <div class="nums">
+        <div><b class="${t.d2d > 1.6 * t.ff ? "late" : ""}">${mm(t.d2d)}</b><span>${t.driving ? "so far, door to door" : "door to door"}</span></div>
+        <div><b>${mm(t.tt)}</b><span>on the road · free ${mm(t.ff)}</span></div>
         <div><b>${mm(t.wait)}</b><span>stood still</span></div>
         <div><b>${t.nstops}</b><span>stops</span></div>
       </div>
+      ${t.waitOut >= 30 ? `<div class="of late">of which ${mm(t.waitOut)} waiting to get onto the map</div>` : ""}`}
     </div>`).join("");
   document.querySelectorAll(".trip").forEach((el) => {
     el.addEventListener("click", () => pick(+el.dataset.i));
@@ -402,6 +489,35 @@ const TRIPS = __DATA__;
 """
 
 
+def km(m: float) -> str:
+    return f"{m / 1000:.1f}"
+
+
+def route_line(net, edges: list[str]) -> list[list]:
+    pts: list[list] = []
+    for eid in edges:
+        try:
+            sh = net.getEdge(eid).getShape()
+        except Exception:
+            continue
+        for x, y in sh:
+            lon, lat = net.convertXY2LonLat(x, y)
+            q = [round(lat, 5), round(lon, 5), 0, 0]
+            if not pts or abs(q[0] - pts[-1][0]) + abs(q[1] - pts[-1][1]) > 0.0003:
+                pts.append(q)
+    return pts
+
+
+def fcd_share(meta: dict) -> float:
+    args = meta.get("args", [])
+    if "--device.fcd.probability" in args:
+        try:
+            return float(args[args.index("--device.fcd.probability") + 1])
+        except (IndexError, ValueError):
+            pass
+    return 0.02
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -416,16 +532,35 @@ def main() -> None:
     run = a.run
     fcd = next((p for p in [run / "fcd.xml.gz", run / "fcd.xml"] if p.exists()), None)
     if fcd is None:
-        sys.exit(f"no fcd.xml.gz in {run}: re-run it with experiment.py --fcd-sample 0.02")
-    meta = json.loads((run / "run.json").read_text(encoding="utf-8")) if (run / "run.json").exists() else {}
-    net_path = a.net or Path(meta.get("net", SIM / "macleod.net.xml"))
-    begin, end = meta.get("begin", 54000), meta.get("end", 61200)
+        sys.exit(f"no fcd.xml.gz in {run}: re-run it with experiment.py --diag (or --fcd-sample 0.02)")
+    try:
+        rr = Run(run)
+    except ReaderError as ex:
+        sys.exit(str(ex))
+    meta = rr.meta
+    net_path = a.net or rr.net_path
+    begin, end = rr.begin, rr.end
+    END = clock(end)
     print(f"reading {net_path}")
     net = sumolib.net.readNet(str(net_path), withInternal=True)
     print(f"reading {fcd}")
     cars = read_fcd(fcd)
-    trips = [t for vid, pts in cars.items() if len(pts) > 30 and (t := analyse(vid, pts, net, begin, end))]
-    print(f"{len(cars)} sampled cars, {len(trips)} complete trips inside {clock(begin)}-{clock(end)}")
+    trips = [t for vid, pts in cars.items() if len(pts) > 30 and (t := analyse(vid, pts, net, end, rr.cars.get(vid)))]
+    n_drv = sum(1 for t in trips if t["driving"]); n_gap = sum(1 for t in trips if t["gaps"])
+    print(f"{len(cars)} sampled cars, {len(trips)} trips kept ({n_drv} still driving at {END}, {n_gap} moved on by the model)")
+    if rr.has_trips:
+        smp = [c for c in rr.cars.values() if c.sampled]
+        arrived = sum(1 for c in smp if c.arrival is not None)
+        w5 = sum(1 for c in smp if c.wait_outside(end) > WAIT_LONG)
+        share = fcd_share(meta)
+        about = round(len(rr.never) * share)
+        head = (f"Of {len(smp):,} sampled cars: {arrived:,} arrived, {len(smp) - arrived:,} were still driving at {END}, "
+                f"{w5:,} waited over 5 minutes to get in. About {about:,} more never got onto the map.")
+        print(head + f" (all cars: {len(rr.never):,} never got in; stats.xml waiting {rr.stats.get('waiting')}, "
+                     f"loaded - inserted {rr.stats.get('loaded', 0) - rr.stats.get('inserted', 0)})")
+    else:
+        print(f"no tripinfo.xml in {run}: {rr.stats_line()}")
+        head = f"{len(trips):,} sampled cars. {rr.stats_line().capitalize()}." if rr.stats else f"{len(trips):,} sampled cars."
     glen = [net.convertXY2LonLat(*e.getShape()[0])[1] for e in net.getEdges() if "Glenmore" in e.getName()]
     glen_lat = statistics.median(glen) if glen else 90
     chosen, used = [], set()
@@ -436,26 +571,82 @@ def main() -> None:
             t = typical(cands)
             used.add(t["id"])
             chosen.append({**t, "kind": label, "matches": len(cands)})
+    rest = [t for t in trips if t["id"] not in used]
+    if rest:
+        t = max(rest, key=lambda t: t["delay"])
+        used.add(t["id"])
+        chosen.append({**t, "kind": "Unluckiest sampled trip", "matches": 1})
     rng = random.Random(a.seed)
     pool = [t for t in trips if t["id"] not in used and t["length"] > 1500]
-    for t in rng.sample(pool, min(a.random, len(pool))):
+    rng.shuffle(pool)
+    pairs = {(t["from"], t["to"]) for t in chosen}
+    for t in pool:
+        if sum(1 for c in chosen if c["kind"] == "Random trip") >= a.random:
+            break
+        if (t["from"], t["to"]) in pairs:
+            continue          # review 13: no repeated from/to pair among the random trips
+        pairs.add((t["from"], t["to"]))
         chosen.append({**t, "kind": "Random trip", "matches": 1})
+    # unfinished cars: planned length of the last route
+    plan_len = {}
+    drv = {t["id"] for t in chosen if t["driving"]}
+    for vid, (edges, _) in rr.last_routes(drv).items():
+        plan_len[vid] = sum(net.getEdge(e).getLength() for e in edges if net.hasEdge(e))
     out = []
     for t in chosen:
         via = [short(n[0]) for n in t["seq"] if n[0] and n[1] >= 250]
         via = [v for i, v in enumerate(via) if i == 0 or via[i - 1] != v][:5]
-        out.append({k: t[k] for k in ("kind", "matches", "from", "to", "nstops", "path", "stops")} |
+        if t["driving"]:
+            pl = plan_len.get(t["id"])
+            last = f"still driving at {END} · {round(t['tt'] / 60)} min in · {km(t['length'])}" + \
+                   (f" of {km(pl)} km done" if pl else " km done")
+        else:
+            last = f"arrived {clock(t['arrive'])}"
+        times = (f"wanted to leave {clock(t['wanted'])} · got on the road {clock(t['depart'])} · " if rr.has_trips
+                 else f"got on the road {clock(t['depart'])} · ") + last
+        if t["gaps"]:
+            times += f" · the model moved it on {len(t['gaps'])}×" if len(t["gaps"]) > 1 else " · the model moved it on once"
+        out.append({k: t[k] for k in ("kind", "matches", "from", "to", "nstops", "path", "stops", "gaps", "driving")} |
                    {"id": t["id"], "departClock": clock(t["depart"]), "tt": round(t["tt"]), "ff": round(t["ff"]),
-                    "wait": round(t["wait"]), "via": " · ".join(via) or "side streets"})
-        print(f"  {t['kind']:<40} {t['id']:<22} {clock(t['depart'])} {out[-1]['from']} -> {out[-1]['to']}: "
-              f"{mmss(t['tt'])} (free {mmss(t['ff'])}), stood {mmss(t['wait'])}, {t['nstops']} stops")
+                    "wait": round(t["wait"]), "d2d": round(t["d2d"]), "waitOut": round(t["wait_out"]), "times": times,
+                    "via": " · ".join(via) or "side streets"})
+        print(f"  {t['kind']:<40} {t['id']:<22} {clock(t['wanted'])}/{clock(t['depart'])} {out[-1]['from']} -> "
+              f"{out[-1]['to']}: door to door {mmss(t['d2d'])} (waited {mmss(t['wait_out'])}, free {mmss(t['ff'])}), "
+              f"stood {mmss(t['wait'])}, {t['nstops']} stops{' STILL DRIVING' if t['driving'] else ''}"
+              f"{' MOVED ON' if t['gaps'] else ''}")
+    # one car that never got onto the map: at the busiest entrance, the median wanted time there
+    if rr.never:
+        ent = rr.waiting_at(end)
+        busiest = max(ent, key=ent.get)
+        cands = sorted((c for c in rr.never if c.entrance == busiest and c.edges), key=lambda c: c.wanted)
+        if cands:
+            c = cands[len(cands) // 2]
+            line = route_line(net, c.edges)
+            e0 = net.getEdge(c.edges[0]) if net.hasEdge(c.edges[0]) else None
+            e1 = next((net.getEdge(e) for e in reversed(c.edges) if net.hasEdge(e) and net.getEdge(e).getName()), None)
+            named = [road(net.getEdge(e).getName()) for e in c.edges if net.hasEdge(e) and net.getEdge(e).getName()]
+            via = [short(v) for i, v in enumerate(named) if i == 0 or named[i - 1] != v][1:5]
+            plan_m = sum(net.getEdge(e).getLength() for e in c.edges if net.hasEdge(e))
+            if line:
+                out.append({"kind": "Still waiting", "matches": 1, "outside": True, "id": c.id,
+                            "from": short(e0.getName()) if e0 and e0.getName() else "edge of the map",
+                            "to": short(e1.getName()) if e1 and e1.getName() else "unnamed street",
+                            "via": " · ".join(via) or "side streets", "path": line, "stops": [], "gaps": [],
+                            "driving": False, "nstops": 0, "tt": 0, "ff": 0, "wait": 0, "waitOut": round(end - c.wanted),
+                            "d2d": round(end - c.wanted), "planKm": km(plan_m), "departClock": "",
+                            "badge": f"{ent[busiest]:,} waiting",
+                            "times": f"wanted to leave {clock(c.wanted)} · still outside at {END}"})
+                print(f"  Still waiting: {c.id} at {busiest} ({ent[busiest]} waiting there), wanted {clock(c.wanted)}")
     if not out:
         sys.exit("no trips to show")
     note = (f"Sampled cars from run <b>{run.name}</b> (network {Path(net_path).parent.name}/{Path(net_path).name}). "
+            "Door to door = waiting to get onto the map plus time on the road. "
             "Free-flow time = the same path driven at the speed limit. Stood still = time below 0.1 m/s; "
             f"a stop is standing still {MIN_STOP}+ s. {a.note}")
+    footer = FOOTER if rr.has_trips else NO_DIAG + " " + FOOTER
     html = (PAGE.replace("__RUN__", run.name).replace("__N__", str(len(out)))
             .replace("__WINDOW__", f"{clock(begin)}–{clock(end)} pm").replace("__NOTE__", note)
+            .replace("__HEAD__", head).replace("__FOOTER__", footer).replace("__END__", END)
             .replace("__DATA__", json.dumps(out, separators=(",", ":"))))
     runs = run.parent.parent if run.parent.name == "exp" else run.parent
     dest = a.out or runs / f"trips_{run.name}.html"
