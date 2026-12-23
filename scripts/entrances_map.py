@@ -28,13 +28,12 @@ H0, H1 = 57600, 61200          # 4-5 pm, the scored hour
 MERGE_M = 350                  # entrances this close together are drawn as one
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("run")
-    a = ap.parse_args()
-    run = Run(SIM / "runs" / "exp" / a.run)
-    net = sumolib.net.readNet(str(run.net_path))
+def summary(run: Run, net) -> dict:
+    """Where the cars come from, as numbers (the progress page fills its text from these).
+    Planned starts 4-5 pm from the route file, grouped into map-edge entrances within 350 m."""
     starts = collections.Counter()
+    per15 = collections.Counter()
+    roads = set()
     veh = re.compile(r'<vehicle [^>]*depart="([\d.]+)"')
     edges = re.compile(r'edges="([^"]+)"')
     dep = None
@@ -42,16 +41,21 @@ def main() -> None:
         m = veh.search(line)
         if m:
             dep = float(m.group(1))
+            if dep >= run.end:
+                break
         m2 = edges.search(line)
         if m2 and dep is not None:
+            first = m2.group(1).split()[0]
+            if run.begin <= dep < run.end:
+                per15[int((dep - run.begin) // 900)] += 1
+                roads.add(first)
             if H0 <= dep < H1:
-                starts[m2.group(1).split()[0]] += 1
+                starts[first] += 1
             dep = None
     waiting = collections.Counter(c.entrance for c in run.never if c.entrance)
 
     def is_entrance(eid: str) -> bool:
-        e = net.getEdge(eid)
-        return not e.getFromNode().getIncoming()
+        return not net.getEdge(eid).getFromNode().getIncoming()
 
     groups: list[dict] = []
     inside = []
@@ -62,15 +66,36 @@ def main() -> None:
             continue
         for g in groups:
             if math.hypot(g["x"] - x, g["y"] - y) < MERGE_M:
-                g["n"] += n; g["wait"] += waiting[eid]
+                g["n"] += n; g["wait"] += waiting[eid]; g["edges"].append(eid)
                 break
         else:
-            groups.append({"x": x, "y": y, "n": n, "wait": waiting[eid], "name": net.getEdge(eid).getName() or ""})
-    # cars waiting at inside starts count too, at their nearest group if close
+            groups.append({"x": x, "y": y, "n": n, "wait": waiting[eid], "name": net.getEdge(eid).getName() or "",
+                           "edges": [eid]})
     big = [g for g in groups if g["n"] >= 40]
+    total = sum(starts.values()); at_edge = sum(g["n"] for g in groups)
+    slots = [per15[k] for k in sorted(per15)]
+    peak = max(per15, key=per15.get) if per15 else 0
+    elbow = [g for g in big if g["name"].startswith("Elbow Drive")]
+    return {"starts": starts, "waiting": waiting, "groups": groups, "big": big, "inside": inside,
+            "total": total, "at_edge": at_edge, "inside_n": total - at_edge, "start_roads": len(roads),
+            "per15_min": min(slots) if slots else 0, "per15_max": max(slots) if slots else 0,
+            "peak_from": run.begin + peak * 900, "never_in": sum(waiting.values()),
+            "elbow_per_h": sum(g["n"] for g in elbow), "elbow_waiting": sum(g["wait"] for g in elbow)}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("run")
+    ap.add_argument("--runs", type=Path, default=SIM / "runs", help="folder holding exp/ (default sim/macleod/runs)")
+    ap.add_argument("--out", type=Path, help="default: <runs>/entrances_<run>.png")
+    a = ap.parse_args()
+    run = Run(a.runs / "exp" / a.run)
+    net = sumolib.net.readNet(str(run.net_path))
+    sm = summary(run, net)
+    starts, waiting, groups, big, inside = sm["starts"], sm["waiting"], sm["groups"], sm["big"], sm["inside"]
 
     fig, ax = plt.subplots(figsize=(5.4, 9.4), dpi=150)
-    bm = basemap(net)
+    bm = basemap(net, cache_dir=a.runs)
     if bm is not None:
         img, ext = bm
         ax.imshow(img, extent=ext, cmap="gray", alpha=BASEMAP_ALPHA, zorder=0)
@@ -102,9 +127,9 @@ def main() -> None:
     fig.text(0.02, 0.012, "Circle size = planned cars per hour. Red ring = cars that never\ngot onto the map in the 3–5 pm run: "
              "the first piece of road was full.\n" + BASEMAP_CREDIT, fontsize=7.2, color="#444")
     fig.tight_layout(rect=(0, 0.04, 1, 1))
-    out = SIM / "runs" / f"entrances_{a.run}.png"
+    out = a.out or a.runs / f"entrances_{a.run}.png"
     fig.savefig(out, dpi=150)
-    print(f"wrote {out.relative_to(SIM.parents[1])}: {len(big)} entrances, {at_edge} at edge, {total - at_edge} inside, "
+    print(f"wrote {out}: {len(big)} entrances, {at_edge} at edge, {total - at_edge} inside, "
           f"{sum(waiting.values())} never in")
     for g in sorted(big, key=lambda g: -g["n"])[:14]:
         print(f"  {g['name'][:28]:28} {g['n']:6}/h  waiting {g['wait']}")

@@ -12,6 +12,7 @@ Run:  .venv/Scripts/python scripts/build_network.py
 from __future__ import annotations
 
 import json
+import os
 import re
 import math
 import subprocess
@@ -414,6 +415,20 @@ AERIAL_CONS += [
     ("127619001#3", "132985468", [(0, 0)]),
     ("127619001#3", "198384138#0", [(1, 0), (1, 1), (2, 2)]),
 ]
+
+# Review 23 arms, switched on with REVIEW23_ARMS=elbow49,sfdrive,circles,tagged while
+# they are tested one at a time; adopted ones move out of here.
+ARMS = set(filter(None, os.environ.get("REVIEW23_ARMS", "").split(",")))
+if "elbow49" in ARMS:
+    # Elbow NB past 50 Ave: the 50 Ave slip takes lane 0 of 1270800555, so Elbow's two lanes
+    # landed on lanes 1-2 and lane 2 becomes the 49 Ave left bay: the median through lane
+    # dead-ended 37 m on (ELBOW5 A 966 vs 1,162). Photo: two continuous through lanes.
+    AERIAL_CONS += [("460544448#0", "1270800555", [(0, 0), (1, 1), (1, 2)])]
+if "sfdrive" in ARMS:
+    # Southland & Fairmount: two 7-8 m driveway mouths had become signal legs, and WB's
+    # median lane led only to one (OSM: left|||right).
+    AERIAL_REMOVE += ["486718811", "-486718811", "1466128948", "-1466128948"]
+    AERIAL_LANES["1551216249#0"] = "r|s|s|l"
 
 
 def aerial_lanes() -> None:
@@ -915,7 +930,7 @@ def speed_patch(net) -> Path | None:
     type_speed = {t: float(v) for t, v in re.findall(r'<type id="([^"]+)"[^>]*?speed="([\d.]+)"',
                                                     NET.read_text(encoding="utf-8")[:200_000])}
     tagged_speed = {k for k, w in osm_way_tags().items() if 'k="maxspeed"' in w}
-    out, posted, default40 = [], 0, 0
+    out, posted, default40, kept_tag = [], 0, 0, 0
     for e in net.getEdges():
         if e.getFunction() == "internal":
             continue
@@ -930,6 +945,12 @@ def speed_patch(net) -> Path | None:
             # frontage road or ramp of the same name (Glenmore Trail SW ran at
             # 50 km/h for 1.9 km; reviews 2b and 3).
             hits = [h for h in hits if h[1] >= 70]
+        if hits and "tagged" in ARMS and e.getID().lstrip("-").split("#")[0] in tagged_speed \
+                and min(hits)[1] < e.getSpeed() * 3.6 - 1:
+            # Review 23: a City match never lowers a limit the OSM way is tagged with
+            # (Blackfoot NB south of 71 Ave sat at 50 for 489 m beside 80 southbound).
+            kept_tag += 1
+            continue
         if hits:
             kmh = min(hits)[1]
             posted += 1
@@ -945,6 +966,20 @@ def speed_patch(net) -> Path | None:
             kmh = 60.0 if e.getType().endswith("_link") else 50.0
             default40 += 1
         out.append(f'    <edge id="{e.getID()}" speed="{kmh / 3.6:.2f}"/>')
+    if "circles" in ARMS:
+        # Review 23: the Crescent Blvd mini circles were crossed at 30-44 km/h; real ones ~20.
+        ring = {eid for r in net.getRoundabouts() for eid in r.getEdges()}
+        appr = set()
+        for eid in ring:
+            for inc in net.getEdge(eid).getFromNode().getIncoming():
+                if inc.getID() not in ring and inc.getFunction() != "internal":
+                    appr.add(inc.getID())
+        done = {ln.split('"')[1] for ln in out}
+        out = [ln for ln in out if ln.split('"')[1] not in ring | appr]
+        out += [f'    <edge id="{eid}" speed="{20 / 3.6:.2f}"/>' for eid in sorted(ring | appr)]
+        print(f"  circles: 20 km/h on {len(ring)} ring pieces and {len(appr)} approaches")
+    if kept_tag:
+        print(f"  kept the OSM-tagged limit on {kept_tag} edges where the City match was lower")
     patch = OUT / "speeds.edg.xml"
     patch.write_text("<edges>\n" + "\n".join(out) + "\n</edges>\n", encoding="utf-8")
     print(f"  speed limits: {posted} edges from City data, {default40} City defaults (40 residential, 30 service, 50 other)")

@@ -831,3 +831,30 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
   - **Adopted**, with its lock and signal file. Rebuilt net hash c9a7f27f78c2, the same as the tested arm.
   - From the r19 net, the crash fixes together took collisions from 31–37 to 16–22 per run with the score unchanged.
 - **Adopted headline: 59% GEH<5 (5-seed mean of r23_join5).**
+
+### Review 21 (public pages and pictures), Dec 23
+
+- **Pages and pictures:** findings 1–6 and the root-page title, link and legend are with a visuals helper.
+- **Y = 2.19 at 75 Ave checked.**
+  - The critical ratio used each lane's whole flow in every phase where any of its moves was green. Macleod's kerb lane (1,074/h through) was counted again in the two frontage-road phases: 0.77 + 0.77 + 0.60 + 0.06.
+  - `estimate_timings.py --phase-flow` counts only the moves each phase serves. Y there becomes 0.80, and 9 → 5 signals are flagged over capacity.
+  - Greens change at only one signal, 3454574663 (111 → 104 s), because the cycles are set by the green wave (150 s) and the 75 Ave side greens are minimum greens.
+  - Kept opt-in: it's correct, but it barely changes the plans.
+  - `DEBUG_TLS=<id>` prints a signal's per-link flows.
+- **75 Ave side legs:** 39 s of the cycle for about 100 cars/h comes from the four-phase plan's minimum greens. Merging the frontage-road phase into the 75 Ave phase would give Macleod about 14 s more. Not done: Macleod there already passes 5/5.
+
+### r24: `departLane="best"` for every car (review 22, finding 3), Dec 23
+
+- **r24_best against r24_base** (= r23_join5): 62% (62–63) against 59%, GEH<10 78% against 74%, every seed 44 against 42/73, stuck 112 against 163.
+  - Per seed +3, +5, +1, +4 and +3 (mean +3.3): neutral by the rule, though all five moved up.
+- **Target:** wrong-lane teleports in seed 1 fell from 43 to 17. Elbow N waiting fell from 1,309 to 969, and the 2.4 m link `39596528#0` from 251 to 0.
+- **The catch:** not-inserted rose from 1,856 to 2,096. The Glenmore east entrance `217100822` went from 0 to 717 waiting, because "best" puts every car on one lane, as the review warned for freeway entries.
+- **r25:** "best" except where a route starts on a motorway or trunk edge (77,341 best, 38,130 free).
+
+### r25: `departLane="best"` except where a route starts on a motorway or trunk edge — adopted, Dec 23
+
+- **r25_bestlocal against r25_base:** 63% (62–64) against 59%, GEH<10 77% against 74%, not-inserted 1,405 against 1,856, stuck 109 against 163, every seed 45 against 42/73, mean GEH 7.17 against 7.74.
+- **Per seed** +4, +5, +1, +5 and +4 (mean +4.1): **better** by the rule.
+- Wrong-lane teleports in seed 1: 43 → 21. Collisions 17–24 per run.
+- `best_lanes()` lives in `rebuild.py`, and `build_demand.py` uses the same function. The rebuilt demand matches the tested file, apart from SUMO's dated header.
+- **Headline: 63% GEH<5.**

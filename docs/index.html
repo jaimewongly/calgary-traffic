@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Calgary Signals · traffic simulator</title>
-<meta name="description" content="A traffic simulator for Calgary: find hotspots and test traffic-light timing changes.">
+<title>Calgary traffic counts and crashes</title>
+<meta name="description" content="City of Calgary traffic counts and reported crashes on a map, with a link to the south Calgary traffic model.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <style>
@@ -46,6 +46,8 @@
   .chip { padding: 7px 14px; border-radius: 999px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
   .chip .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--live); }
   .chip.off { color: var(--muted); }
+  a.chip.model { background: var(--accent); color: var(--sheet); font-weight: 700; text-decoration: none; }
+  .legend .lbl2 { margin-top: 8px; }
 
   .sheet { position: fixed; z-index: 1000; left: 0; right: 0; bottom: 0; max-height: 46vh !important; background: var(--sheet);
     border-radius: 22px 22px 0 0; box-shadow: 0 -4px 20px rgba(0,0,0,.12);
@@ -110,6 +112,7 @@
   <div class="chips">
     <div class="card chip"><span class="dot"></span>Macleod Trail · building</div>
     <div class="card chip off">16 Ave N · next</div>
+    <a class="card chip model" href="model/">The traffic model →</a>
   </div>
 </div>
 
@@ -135,6 +138,8 @@
     <div class="row2"><span id="legend-title">Cars per hour (both ways)</span><span id="zoomhint">zoom in for roads</span></div>
     <div class="bar"></div>
     <div class="lbl" id="legend-lbl"><span>0</span><span>2,000</span><span>4,000</span><span>6,000+</span></div>
+    <div id="legend-circ" hidden><div class="row2 lbl2"><span>Circles: crashes a year at one signal</span></div>
+      <div class="bar"></div><div class="lbl"><span>0</span><span>3</span><span>5</span><span>8+</span></div></div>
   </div>
 
   <div class="tiles" id="traffic-tiles">
@@ -465,9 +470,10 @@
     for (const id of ["traffic-tiles", "traffic-note"]) $(id).hidden = crash;
     $("title").textContent = crash ? "Reported crashes" : "Weekday traffic";
     $("sub").textContent = crash ? "Last 5 years, by time of day" : "Counted cars per hour on each road";
-    $("legend-title").textContent = crash ? "Crashes a year (cells; circles per signal)" : "Cars per hour (both ways)";
+    $("legend-title").textContent = crash ? "Cells: crashes a year in the cell" : "Cars per hour (both ways)";
     $("legend-lbl").innerHTML = crash ? "<span>0</span><span>7</span><span>14</span><span>20+</span>"
                                       : "<span>0</span><span>2,000</span><span>4,000</span><span>6,000+</span>";
+    $("legend-circ").hidden = !crash;
     setZoomLayers(); drawSpark(); draw();
   }
   $("m-traffic").onclick = () => setMode("traffic");

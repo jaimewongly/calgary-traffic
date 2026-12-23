@@ -44,6 +44,24 @@ DEMAND_SRC = SIM / "variants" / "demand_odtp.rou.xml"   # committed fitted deman
 OUTPUTS = ["sim/macleod/macleod.net.xml", "sim/macleod/demand.rou.xml", "sim/macleod/timings_estimated.add.xml"]
 
 
+def best_lanes(txt: str, net) -> tuple[str, int, int]:
+    """r25 (review 22): cars start in the lane that suits their route (departLane="best"),
+    except where the route starts on a motorway or trunk edge, where "best" stacks every car
+    in one lane (Glenmore east entrance: 717 waiting). Wrong-lane teleports 43 -> 21."""
+    import re as _r
+    fast = {e.getID() for e in net.getEdges() if any(t in (e.getType() or "") for t in ("motorway", "trunk"))}
+    n = [0, 0]
+
+    def f(m):
+        if m.group(3) in fast:
+            n[1] += 1
+            return m.group(0)
+        n[0] += 1
+        return m.group(1) + 'departLane="best"' + m.group(2) + m.group(3)
+    txt = _r.sub(r'(<vehicle [^>]*?)departLane="free"([^>]*>\s*<route edges=")(\S+)', f, txt)
+    return txt, n[0], n[1]
+
+
 def sha(p: Path) -> str:
     """Hash of the file; for SUMO outputs, without the 'generated on <date>' header comment."""
     h = hashlib.sha256()
@@ -175,7 +193,9 @@ def main() -> None:
     txt, n = _re.subn(r"[ \t]*<vType id=\"car\"[^>]*/>", vtype.rstrip(), txt, count=1)
     if n != 1:
         stop("no car vType in the demand to replace")
+    txt, nb, nf = best_lanes(txt, _net)
     out.write_text(txt, encoding="utf-8")
+    print(f"   departLane best for {nb} cars, free for {nf} starting on a motorway or trunk")
     print("   drivers:", _re.search(r'lcStrategic="[^"]*".*?impatience="[^"]*"', vtype).group(0))
     before, after = routes_of(DEMAND_SRC), routes_of(out)
     n_before = sum(n for _, n in before.values())

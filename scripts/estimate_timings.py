@@ -23,6 +23,7 @@ Run:  .venv/Scripts/python scripts/estimate_timings.py   (green waves on Macleod
 """
 from __future__ import annotations
 
+import os
 import argparse
 import csv
 import math
@@ -346,6 +347,8 @@ def lp_split(greens, phases, move_of_link, lanes_per_move, flows, mins, avail, c
 def main() -> None:
     global C_MIN, C_MAX
     ap = argparse.ArgumentParser()
+    ap.add_argument("--phase-flow", action="store_true",
+                    help="critical ratios from the moves each phase serves on a lane, not the lane's whole flow (review 21)")
     ap.add_argument("--hour", type=int, default=16,
                     help="design hour (16 = 4-5 pm, the scored hour; was 17 until review 4); 0 = each movement at its own busiest hour (tested: worse)")
     ap.add_argument("--min-cycle", type=float, default=C_MIN)
@@ -460,12 +463,33 @@ def main() -> None:
         for i in greens:
             state = phases[i].state
             y = 0.0
+            if a.phase_flow:
+                # Review 21: count, on each lane, only the moves this phase serves. Counting the
+                # lane's whole flow put Macleod's kerb-lane through traffic into the frontage-road
+                # phases at 75 Ave too (Y = 2.19).
+                per_lane = defaultdict(dict)
+                for idx, ch in enumerate(state):
+                    if ch not in "Gg" or idx not in move_of_link:
+                        continue
+                    mv = move_of_link[idx]; lane = link_lane[idx]
+                    sat = SAT if ch == "G" else (SAT_PERMISSIVE if not a.gap else permissive_rate(
+                        mv, state, move_of_link, flows, net))
+                    share = flows.get(mv, 0.0) / max(1, len(lanes_per_move.get(mv, [lane])))
+                    old = per_lane[lane].get(mv)
+                    per_lane[lane][mv] = (share, max(sat, 150.0) if old is None else max(old[1], sat, 150.0))
+                for lane, mvs in per_lane.items():
+                    y = max(y, sum(f / s_ for f, s_ in mvs.values()))
+                y_phase.append(y)
+                continue
             for idx, ch in enumerate(state):
                 if ch not in "Gg" or idx not in move_of_link:
                     continue
                 sat = SAT if ch == "G" else (SAT_PERMISSIVE if not a.gap else permissive_rate(
                     move_of_link[idx], state, move_of_link, flows, net))
                 y = max(y, lane_flow[link_lane[idx]] / max(sat, 150.0))
+                if os.environ.get("DEBUG_TLS") and os.environ["DEBUG_TLS"] in tls.getID():
+                    print(f"   dbg phase {i} link {idx} {ch} move {move_of_link[idx]} lane {link_lane[idx]} "
+                          f"lane_flow {lane_flow[link_lane[idx]]:.0f} sat {sat:.0f}")
             y_phase.append(y)
         L = LOST_PER_PHASE * len(greens)
         Y = sum(y_phase)
