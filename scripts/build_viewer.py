@@ -167,7 +167,22 @@ FUNNY_EXAMPLES = [
 VERDICT = {"matches": ("Matches Calgary driving", "ok"), "probably not": ("Probably not", "no"),
            "unknown": ("Unknown", "unk"), "model shortcut": ("Model shortcut", "short")}
 
-DRIVER_TEST = ""   # filled in when the pushier-driver test is scored
+DRIVER_TEST = ""
+
+# Open questions for Jaime: (question, why it matters). Remove one once she answers it,
+# and add a CHANGES line saying what was done.
+QUESTIONS = [
+    ("At busy times, do drivers zipper merge where Glenmore ramps join (both lanes to the end, taking turns)? Or do most merge early?",
+     "The model's drivers merge early."),
+    ("Do drivers waiting at a side street get pushier the longer they wait, or does someone usually wave them in?",
+     "The model's drivers never get pushier. A test with more impatient drivers is running now."),
+    ("When a driver is in the wrong lane near a turn, do they force their way over, or carry on and turn later?",
+     "The model's drivers stop and wait for a gap. This causes 47 of the 192 cars that get stuck for 5 minutes."),
+    ("How fast do people really drive on Macleod and Glenmore at 4-5 pm when it's moving: at the limit, or 10-15 km/h over?",
+     "The model's drivers average the limit, give or take 10%."),
+    ("On a left turn on a green ball, do one or two cars usually go on the yellow?",
+     "This changes how many lefts get through at Macleod's big intersections."),
+]   # filled in when the pushier-driver test is scored
 
 
 PAGE = """<!DOCTYPE html>
@@ -190,6 +205,7 @@ PAGE = """<!DOCTYPE html>
   header p { color:var(--muted); margin:0 0 14px; }
   .card { background:var(--sheet); border-radius:16px; box-shadow:var(--shadow); padding:16px; margin:14px 0; }
   .card h2 { font-size:19px; margin:0 0 8px; }
+  .ask { border:2px solid #c75a00; } ol.qs { padding-left:20px; margin:8px 0; } ol.qs li { margin:0 0 12px; }
   .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
   .stat b { display:block; font-size:28px; line-height:1.1; }
   .stat span { color:var(--muted); font-size:13px; }
@@ -225,6 +241,20 @@ PAGE = """<!DOCTYPE html>
   <p>A traffic simulation of south Calgary (Macleod Trail, Blackfoot, Glenmore, Elbow and Heritage), 3–5 pm on a weekday,
   checked against the City's traffic counts.</p>
 </header>
+
+<section class="card ask">
+  <h2>Your input wanted</h2>
+  <p>Questions only you can answer from driving here. A word or two is plenty; tell Claude in chat.</p>
+  <ol class="qs">__QUESTIONS__</ol>
+  <p class="small">Answered questions move to "What changed" with what was done about them.</p>
+</section>
+
+<section class="card">
+  <h2>How the drivers behave</h2>
+  <p>Every assumption the model makes about drivers, in plain words, marked for whether it matches Calgary driving.
+  It also counts the odd effects they cause, like hard braking and cars stuck in the wrong lane.</p>
+  <a class="btn" href="drivers.html">Open the driver sheet</a>
+</section>
 
 <section class="card">
   <h2>Where it stands</h2>
@@ -267,13 +297,6 @@ PAGE = """<!DOCTYPE html>
     <li>Next: cars stuck waiting to get in at the Elbow Drive entrance, which shows up across Elbow, 42 Ave, Glenmore and Macleod.</li>
   </ul>
   <p class="small"><a href="__REPO__/blob/main/plan/site-patterns.md">Full write-up and the table of all 73 sites</a></p>
-</section>
-
-<section class="card">
-  <h2>How the drivers behave</h2>
-  <p>Every assumption the model makes about drivers, marked for whether it matches Calgary driving, plus the odd
-  effects it causes (hard braking, cars stuck in the wrong lane).</p>
-  <a class="btn" href="drivers.html">Open the driver sheet</a>
 </section>
 
 <section class="card">
@@ -370,7 +393,8 @@ def main() -> None:
     page = (PAGE.replace("__G5__", str(last[2])).replace("__G10__", str(last[3]))
             .replace("__FIRST__", str(MILESTONES[0][2])).replace("__C0__", str(CEILING[0])).replace("__C1__", str(CEILING[1]))
             .replace("__CHART__", chart_svg()).replace("__TABLE__", table_html()).replace("__CHANGES__", changes)
-            .replace("__RUN__", html.escape(a.run)).replace("__REPO__", REPO))
+            .replace("__RUN__", html.escape(a.run))
+            .replace("__QUESTIONS__", "".join(f"<li><b>{html.escape(q)}</b><br><span class=\"small\">{html.escape(w)}</span></li>" for q, w in QUESTIONS)).replace("__REPO__", REPO))
     if private.search(page.encode()):
         sys.exit("page would contain a local user path")
     (OUT / "index.html").write_text(page, encoding="utf-8")
