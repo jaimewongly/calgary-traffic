@@ -806,3 +806,21 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
   - Elbow NB at 50 Ave: the median lane now also feeds a through lane (`460544449#8` lanes (0,0),(1,1),(1,2); review 19 finding 4);
   - `rebuild.py` now drops edges the new network lost (`172500720#6`, 224 routes) before `--repair`, instead of stopping;
   - `timings_estimated.add.xml` is committed with its lock hash (review 19).
+
+### r21–r22: the 75 Ave join, take 2 and take 3, Dec 23
+
+- **r21:** the join with 13151619503 added.
+  - 50% against 58%, per seed −7, −7, −7, −11 and −10.
+  - MACLEOD15 S fell from 2,728 to 1,299, MACLEOD14 S from 2,379 to 1,588, MACLEOD13A S from 2,131 to 1,605.
+  - Review 20: a fifth node, the signalled crosswalk 11800010708, was still outside the join. My note blaming the 118 → 100 s green was wrong: 100 s is about 3,600 cars/h against 2,885 counted.
+- **Lock discipline (review 20):** `--update-lock` had pinned the broken network at 2d6d709 and 03b9c34. From now on, A/B rebuilds restore the lock straight away, and the lock and signal file are committed only with an adopted network.
+- **r22:** no 75 Ave join, with the 39 Ave stubs removed and the Elbow 50 Ave lane fix.
+  - 59% (58–60), 74% GEH<10, not-inserted 1,871, stuck 155, passing every seed 42/73 (was 38), mean GEH 7.63.
+  - Per seed +1, +3, +1, +0 and +0: neutral.
+  - Collisions fell from 31–37 to 21–26 per run. On 39 Ave in seed 1 they went from 14 to 8.
+  - The Elbow lane fix landed but did nothing for its target: ELBOW5 A 974 → 971 against 1,162.
+- **r23:** the five-node join against r22, one change.
+- **`rebuild.py` (36ae0c8):**
+  - stops on nodes reached only by sub-5 m pieces from one signal (12202869616, 58 Ave & 1A St, allowlisted);
+  - stops if a route's first or last edge vanishes.
+- **The driver package against r17_len (review 20):** r18 + r19 together come out +7, +7, +5, +5 and +11 per seed, so the package passes the seed rule.
