@@ -7,11 +7,21 @@ finished, cars removed as stuck, and cars still waiting to get in.
 
 Run:  .venv/Scripts/python scripts/experiment.py base "jb5=--ignore-junction-blocker 5" ...
       (the base options always apply; a variant's options are added after them)
+
+Shared CPU budget: every SUMO job, from any checkout or worktree on this PC,
+takes one of SUMO_SLOTS (default 12) slots in ~/.sumo-slots before it starts,
+and waits if none is free, so parallel experiment threads don't swamp the PC.
+Results are also appended to sim/macleod/runs/results.csv.
 """
 from __future__ import annotations
 
 import argparse
+import csv
+import ctypes
+import datetime as dt
 import json
+import os
+import time
 import math
 import re
 import shlex
@@ -30,12 +40,79 @@ BASE = ["--time-to-teleport", "300", "--ignore-route-errors", "--ignore-junction
         "--duration-log.statistics"]
 
 
+SLOTS = int(os.environ.get("SUMO_SLOTS", "12"))
+SLOT_DIR = Path.home() / ".sumo-slots"
+
+
+def _alive(pid: int) -> bool:
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    k = ctypes.windll.kernel32
+    h = k.OpenProcess(0x1000, False, pid)            # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return False
+    code = ctypes.c_ulong()
+    ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+    k.CloseHandle(h)
+    return bool(ok) and code.value == 259              # STILL_ACTIVE
+
+
+def running_sumo() -> int:
+    """SUMO processes running on this PC, whoever started them."""
+    if os.name != "nt":
+        r = subprocess.run(["pgrep", "-c", "-x", "sumo"], capture_output=True, text=True)
+        return int(r.stdout.strip() or 0)
+    r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq sumo.exe", "/NH"], capture_output=True, text=True)
+    return sum(1 for l in r.stdout.splitlines() if l.lower().startswith("sumo.exe"))
+
+
+def take_slot() -> Path:
+    """Block until one of the shared slots is free (and fewer than SLOTS SUMO
+    processes are running in total, counting ones started outside this
+    queue); return its lock file."""
+    SLOT_DIR.mkdir(exist_ok=True)
+    while True:
+        if running_sumo() >= SLOTS:
+            time.sleep(10)
+            continue
+        for i in range(SLOTS):
+            f = SLOT_DIR / f"slot{i:02d}.lock"
+            try:
+                fd = os.open(f, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.write(fd, str(os.getpid()).encode()); os.close(fd)
+                return f
+            except FileExistsError:
+                try:
+                    pid = int(f.read_text() or 0)
+                except (OSError, ValueError):
+                    continue
+                if pid and not _alive(pid):       # left behind by a crashed run
+                    try:
+                        f.unlink()
+                    except OSError:
+                        pass
+        time.sleep(5)
+
+
+def mark_slot(f: Path, pid: int) -> None:
+    f.write_text(str(pid))                          # the slot belongs to the SUMO process now
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("variants", nargs="+", help='"name=--opt val ..." or just "name"')
     ap.add_argument("--hours", type=float, default=1.0)
     ap.add_argument("--seeds", type=int, default=1, help="run each variant this many times (SUMO --seed 1..N) and average")
     ap.add_argument("--routes", default=str(SIM / "demand.rou.xml"))
+    ap.add_argument("--note", default="", help="free text for the results table")
+    ap.add_argument("--detail", action="store_true",
+                    help="also write 15-minute edge data (ed15.xml), used by validate.py")
+    ap.add_argument("--max-parallel", type=int, default=6,
+                    help="most SUMO jobs this run holds at once (leaves slots for other threads)")
     a = ap.parse_args()
     b, e = 15 * 3600, int(15 * 3600 + a.hours * 3600)
     last_h = int((e - 1) // 3600)
@@ -48,8 +125,10 @@ def main() -> None:
     for name, opts, k in jobs:
         out = SIM / "runs" / "exp" / (name if a.seeds == 1 else f"{name}_s{k}")
         out.mkdir(parents=True, exist_ok=True)
+        q = (f'<edgeData id="q" period="900" begin="{b}" file="ed15.xml" excludeEmpty="true"/>'
+             if a.detail else "")
         (out / "o.add.xml").write_text(
-            f'<additional><edgeData id="h" period="3600" begin="{b}" file="ed.xml" excludeEmpty="true"/></additional>\n',
+            f'<additional><edgeData id="h" period="3600" begin="{b}" file="ed.xml" excludeEmpty="true"/>{q}</additional>\n',
             encoding="utf-8")
         extra = shlex.split(opts)
         routes = a.routes
@@ -71,12 +150,21 @@ def main() -> None:
                 del base[i:i + (2 if i + 1 < len(base) and not base[i + 1].startswith("--") else 1)]
         args = [str(BIN / "sumo"), "-n", net, "-r", routes, "-a", ",".join(adds),
                 "-b", str(b), "-e", str(e), "--seed", str(k), *base, "--statistic-output", str(out / "stats.xml"), *extra]
-        procs.append(((name, k), out, subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)))
+        while sum(1 for *_, q, _s in procs if q.poll() is None) >= a.max_parallel:
+            time.sleep(5)
+        slot = take_slot()
+        p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        mark_slot(slot, p.pid)
+        procs.append(((name, k), out, p, slot))
     sites = json.loads((SIM / "count_sites.json").read_text(encoding="utf-8"))
     print(f"{'variant':<14} {'GEH<5':>6} {'GEH<10':>7} {'sim/count':>9} {'trips':>7} {'stuck':>6} {'not in':>7}")
     res: dict[str, list] = {}
-    for (name, k), out, p in procs:
+    for (name, k), out, p, slot in procs:
         _, err = p.communicate()
+        try:
+            slot.unlink()
+        except OSError:
+            pass
         if p.returncode:
             print(f"{name:<14} FAILED: {err.strip().splitlines()[-1] if err.strip() else p.returncode}")
             continue
@@ -101,6 +189,17 @@ def main() -> None:
         m = [sum(c) / len(rows) for c in zip(*rows)]
         spread = f"  (GEH<5 range {min(x[0] for x in rows):.0f}-{max(x[0] for x in rows):.0f}%)" if len(rows) > 1 else ""
         print(f"{name:<14} {m[0]:5.0f}% {m[1]:6.0f}% {m[2]:9.2f} {m[3]:7.0f} {m[4]:6.0f} {m[5]:7.0f}{spread}")
+        table = SIM / "runs" / "results.csv"
+        new = not table.exists()
+        with table.open("a", newline="", encoding="utf-8") as fh:
+            w = csv.writer(fh)
+            if new:
+                w.writerow(["when", "variant", "seeds", "hours", "scored_hour", "geh5", "geh5_min", "geh5_max",
+                            "geh10", "sim_over_count", "trips", "stuck", "not_in", "options", "note"])
+            opts = next((v.partition("=")[2] for v in a.variants if v.partition("=")[0] == name), "")
+            w.writerow([dt.datetime.now().isoformat(timespec="minutes"), name, len(rows), a.hours, f"{last_h}:00",
+                        f"{m[0]:.1f}", f"{min(x[0] for x in rows):.1f}", f"{max(x[0] for x in rows):.1f}",
+                        f"{m[1]:.1f}", f"{m[2]:.3f}", round(m[3]), round(m[4]), round(m[5]), opts, a.note])
 
 
 if __name__ == "__main__":
