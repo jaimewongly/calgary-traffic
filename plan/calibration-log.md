@@ -939,3 +939,14 @@ Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90).
   - 30 m more of two lanes, behind the switch `REVIEW23_ARMS=wbramp`.
   
   Targets, set before the run: GLENMORE8 B, the right-turn time from 40253559 to 40253562, and speed on 40253559.
+
+### r30_wbramp, seeds 1–5, Dec 24
+
+- **67% (66–68)**, per seed +1, +0, +0, +3, +0 against r29_base, mean GEH 6.91 (+0.01), not-in +17. Neutral by both rules.
+- **Local targets hit:**
+  - waiting on `464635546#0` fell from 2,049 to 19 s, and on `40253559` from 889 to 0 s;
+  - speed on `40253559` rose from 39 to 46 km/h;
+  - the right turn (`40253562`) holds at 662/h, with no blocking.
+- **Count target not moved:** GLENMORE8 B 4,636 → 4,653 (count 5,119). On main's demand the ramp isn't what holds that site back.
+- **Sites that changed:** only MACLEOD17 N (unstable), MACLEOD17 S 0 → 1/5, and ELBOW4 B 5 → 4/5 (flow the same).
+- **Verdict: a photo-matched geometry fix,** neutral on the score, that takes away the storage limit behind the demand lottery. It's a candidate for adoption together with r30_reroute, to be confirmed on seeds 6–10 against r28_lead once both are in the build pipeline.
