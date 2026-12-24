@@ -429,6 +429,13 @@ if "sfdrive" in ARMS:
     # median lane led only to one (OSM: left|||right).
     AERIAL_REMOVE += ["486718811", "-486718811", "1466128948", "-1466128948"]
     AERIAL_LANES["1551216249#0"] = "r|s|s|l"
+if "uturn53" in ARMS:
+    # Review 28, finding 5: Blackfoot & 53 Ave SE. The two carriageway nodes are joined by
+    # the 0.2 m piece -4450423#11, so the northbound left bay -> -4450423#11 -> Blackfoot
+    # southbound is a U-turn in two left turns, which the U-turn pass cannot see (454
+    # cars/h in r26, all from ramp 9608497 to the south exit). Only the northbound left
+    # bay reaches that piece; 53 Ave eastbound keeps its own right turn onto southbound.
+    AERIAL_CONS += [("-4450423#11", "460544407#1", [])]
 
 
 def aerial_lanes() -> None:

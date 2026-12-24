@@ -283,10 +283,14 @@ def straight_shares(net, demand_flows: list, roads=("MACLEOD", "BLACKFOOT", "HER
     return rows
 
 
-def direction_splits(net, sites: list[dict], hour: int = 16, max_m: float = 900) -> dict:
+def direction_splits(net, sites: list[dict], hour: int = 16, max_m: float = 900,
+                     one_site: bool = False) -> dict:
     """{section: {dir: share of the two-way flow}} from the turning counts on either
     side of each section (review 4, finding 1): the counted approach flow at the
-    next counted junction downstream and the departing flow at the one upstream."""
+    next counted junction downstream and the departing flow at the one upstream.
+    With one_site (review 28, finding 3), a section with one site also gets a
+    split: the other direction is read off the same junctions (its departing flow
+    at the junction downstream of the site, its arriving flow at the one upstream)."""
     locs = [l for l in load_locs(shares_ok=True) if l.get("h16")]
     for l in locs:
         l["_xy"] = net.convertLonLat2XY(l["lon"], l["lat"])
@@ -326,17 +330,24 @@ def direction_splits(net, sites: list[dict], hour: int = 16, max_m: float = 900)
         return None
 
     flow: dict[str, dict] = {}
+    n_sec: dict[str, int] = {}
+    for s in sites:
+        n_sec[s["section"]] = n_sec.get(s["section"], 0) + 1
     for s in sites:
         e = net.getEdge(s["edge"])
         tr = travel(e)
-        vals = []
+        vals, back = [], []
         dn, up = walk(e, True), walk(e, False)
         if dn:
             vals.append(dn["_in"][opp[tr]])
+            back.append(dn["_out"][opp[tr]])
         if up:
             vals.append(up["_out"][tr])
+            back.append(up["_in"][tr])
         if vals and sum(vals) > 0:
             flow.setdefault(s["section"], {})[s["dir"]] = sum(vals) / len(vals)
+            if one_site and n_sec[s["section"]] == 1 and sum(back) > 0:
+                flow[s["section"]]["_other"] = sum(back) / len(back)
     return {sec: {d: v / sum(dd.values()) for d, v in dd.items()} for sec, dd in flow.items()
             if len(dd) == 2 and sum(dd.values()) > 0}
 

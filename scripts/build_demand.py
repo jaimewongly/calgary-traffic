@@ -261,12 +261,21 @@ def apply_tmc_splits(net, sites: list[dict]) -> int:
         return 0
     sys.path.insert(0, str(ROOT / "scripts"))
     from tmc_turns import direction_splits
-    splits = direction_splits(net, sites)
+    splits = direction_splits(net, sites, one_site=REVIEW28)
     by_sec: dict[str, list] = {}
     for s in sites:
         by_sec.setdefault(s["section"], []).append(s)
     n = 0
     for sec, ss in by_sec.items():
+        if REVIEW28 and len(ss) == 1 and sec in splits and "assumed 50/50" in ss[0]["source"]:
+            # Review 28, finding 3: a section with one site (58AVS3) keeps its assumed
+            # 50/50 unless the turning counts give the other direction too.
+            s, sh = ss[0], splits[sec][ss[0]["dir"]]
+            s["hourly"] = {h: round(2 * v * sh) for h, v in s["hourly"].items()}
+            s["source"] = f"two-way total from the daily count; direction split {sh:.0%} from CalTRACS turning counts (one site, review 28)"
+            print(f"  review 28: {sec} {s['dir']} split {sh:.0%} (was an assumed 50%): {_hv(s, 16)}/h at 4-5 pm")
+            n += 1
+            continue
         if sec not in splits or len(ss) != 2 or not all("assumed" in s["source"] for s in ss):
             continue
         for h in ss[0]["hourly"]:
@@ -509,13 +518,21 @@ def write_od_pool(net, fringe_src: set, fringe_dst: set, seed: int, cand: Path, 
             and kind(e) in ZONE_TYPES and e.getID() not in fringe_src and e.getID() not in fringe_dst
             and e.getLength() > 20]
     zw = [ZONE_TYPES[kind(e)] * e.getLength() for e in zone]
+    zw_o = zw_d = zw
+    if REVIEW28:   # the 71 Ave SE pocket is a workplace (review 28, finding 1)
+        pk = r28_pocket(net)
+        zw_o = [w * (R28_POCKET_W[0] if e.getID() in pk else 1.0) for e, w in zip(zone, zw)]
+        zw_d = [w * (R28_POCKET_W[1] if e.getID() in pk else 1.0) for e, w in zip(zone, zw)]
+        print(f"  review 28: 71 Ave SE pocket, {sum(e.getID() in pk for e in zone)} zone pieces weigh "
+              f"{R28_POCKET_W[0]}x as origins and {R28_POCKET_W[1]}x as destinations")
     mid = lambda e: e.getShape()[len(e.getShape()) // 2]
 
-    def pick_zone(near=None):
+    def pick_zone(near=None, w=None):
+        w = w or zw
         if near is None:
-            return rng.choices(zone, zw)[0]
+            return rng.choices(zone, w)[0]
         for _ in range(50):     # rejection sampling for the distance decay
-            z = rng.choices(zone, zw)[0]
+            z = rng.choices(zone, w)[0]
             if rng.random() < math.exp(-math.dist(mid(z), near) / OD_DECAY_M):
                 return z
         return z
@@ -529,11 +546,11 @@ def write_od_pool(net, fringe_src: set, fringe_dst: set, seed: int, cand: Path, 
         if k == "through":
             o, d = rng.choices(src, [fw(x) for x in src])[0], rng.choices(dst, [fw(x) for x in dst])[0]
         elif k == "inbound":
-            o = rng.choices(src, [fw(x) for x in src])[0]; d = pick_zone(mid(o))
+            o = rng.choices(src, [fw(x) for x in src])[0]; d = pick_zone(mid(o), zw_d)
         elif k == "outbound":
-            d = rng.choices(dst, [fw(x) for x in dst])[0]; o = pick_zone(mid(d))
+            d = rng.choices(dst, [fw(x) for x in dst])[0]; o = pick_zone(mid(d), zw_o)
         else:
-            o = pick_zone(); d = pick_zone(mid(o))
+            o = pick_zone(None, zw_o); d = pick_zone(mid(o), zw_d)
         if o is d or math.dist(mid(o), mid(d)) < 1200:
             continue
         trips.append((rng.uniform(b, e_), o.getID(), d.getID()))
@@ -639,6 +656,135 @@ THIN_FLOOR = 0.0
 # (+5, +0, +4 for leaving it off), and as a default it changed main's own recipe.
 STREET_CAPS = False
 TURN_TARGETS: list = []    # --turn-target FROM TO N: one more turn target, N/h at 4-5 pm
+
+# Review 28 (--review28; builds on --review14-targets). The east side of Blackfoot,
+# Fairmount and 58 Ave SE: four of its five findings are demand errors.
+REVIEW28 = False
+# Finding 1: BLACKF6 A sat after the Glenmore off-ramp gore, but its split was read
+# from counts before it; B (review 18) before the on-ramp joins. Both move to the
+# pieces between 71 Ave and the first ramp.
+R28_SITE_EDGES = {("BLACKF6", "A"): "202727230#0-AddedOffRampEdge", ("BLACKF6", "B"): "495775864_s"}
+# Finding 1: the four 71 Ave SE movements (2019) as turn targets; 6-7 pm from BLACKF7 B.
+R28_TMC_TURNS = [("71 AV SE & BLACKFOOT TR SE",
+                  [("east", "right"), ("east", "left"), ("north", "left"), ("south", "right")], ("BLACKF7", "B"))]
+# Findings 3 and 4: counted movements as edge targets (CalTRACS location, movements
+# summed, edge, site whose shape fills 6-7 pm). 58 Ave SE westbound: the three stub
+# entrances (2025), a tertiary road entrance_sites() never looked at. Fairmount
+# northbound: everything arriving from the south at 90 Ave (2024) and Frobisher
+# (2023), and leaving north at Flavelle (2023): through plus the small turns that
+# share the same piece.
+R28_TMC_EDGES = [("BLACKFOOT TR SE & 58 AV SE", ("east_left",), "478994853#0", ("BLACKF5", "B")),
+                 ("BLACKFOOT TR SE & 58 AV SE", ("east_straight",), "460544413#0", ("BLACKF5", "B")),
+                 ("BLACKFOOT TR SE & 58 AV SE", ("east_right",), "254240230", ("BLACKF5", "B")),
+                 ("90 AV SE & FAIRMOUNT DR SE", ("south_left", "south_straight", "south_right"), "202588215#9",
+                  ("FAIRMOUNT2", "A")),
+                 ("FAIRMOUNT DR SE & FROBISHER BV SE", ("south_left", "south_straight", "south_right"),
+                  "172500735#4", ("FAIRMOUNT2", "A")),
+                 ("FAIRMOUNT DR SE & FLAVELLE RD SE", ("south_straight", "east_right"), "172500735#6",
+                  ("FAIRMOUNT2", "A"))]
+# Finding 2: the 2022 turning shares at Blackfoot & 42 Ave as ratio targets (shares
+# only; the levels stay the link targets'). The two left bays leave Blackfoot
+# upstream of the stop line, so their share is pinned on the piece they split from.
+R28_RATIO_TMC = "BLACKFOOT TR SE & 42 AV SE"
+# Finding 1: the 71 Ave SE industrial pocket (everything reached from 71 Ave east of
+# Blackfoot without using an arterial: 180 pieces, 9.6 km) is a workplace at 4-5 pm:
+# 530 cars/h came out of it and 326 went in (2019). In the OD pool its streets weigh
+# R28_POCKET_W[0] as an origin and R28_POCKET_W[1] as a destination (1 = as now).
+R28_POCKET_ENTRY = "-1558039028#0"
+R28_POCKET_W = (2.0, 1.25)
+
+
+def r28_pocket(net) -> set:
+    """Edges of the 71 Ave SE pocket: reachable from its entry node without an arterial."""
+    bad = ("motorway", "trunk", "primary", "secondary")
+    seen, out, todo = set(), set(), [net.getEdge(R28_POCKET_ENTRY).getFromNode()]
+    while todo:
+        n = todo.pop()
+        if n.getID() in seen:
+            continue
+        seen.add(n.getID())
+        for e in list(n.getOutgoing()) + list(n.getIncoming()):
+            t = e.getType().replace("highway.", "").split("|")[0]
+            if t.startswith(bad) or "Blackfoot" in (e.getName() or ""):
+                continue
+            out.add(e.getID())
+            todo += [m for m in (e.getFromNode(), e.getToNode()) if m.getID() not in seen]
+    return out
+
+
+def _tmc_hour(loc: dict, h: int, shape: dict) -> dict:
+    """A turning count's movements for hour h: the count's own hour, else HOUR_FILL,
+    else (6-7 pm) the hour before scaled by the shape site."""
+    from tmc_turns import HOUR_FILL
+    if loc.get(f"h{h}"):
+        return loc[f"h{h}"]
+    if h in HOUR_FILL:
+        return {k: v * HOUR_FILL[h] for k, v in loc["h16"].items()}
+    src = loc.get(f"h{h - 1}") or loc["h16"]
+    f = _hv(shape, h) / _hv(shape, h - 1)
+    return {k: v * f for k, v in src.items()}
+
+
+def review28_targets(net, sites: list[dict]) -> tuple[list, list]:
+    """Review 28: (edge targets as (edge, pseudo-site), turn sets as (location, {pair: movement}, shape))."""
+    from tmc_turns import load_locs, match
+    locs = {_norm(l["name"]): l for l in load_locs(shares_ok=True)}
+    by = {(s["section"], s["dir"]): s for s in sites}
+    extra = []
+    for name, mvs, e_id, shape in R28_TMC_EDGES:
+        if not net.hasEdge(e_id):
+            raise SystemExit(f"STOP: review 28 edge target {e_id} not in the network")
+        loc = locs[name]
+        hourly = {h: round(sum(_tmc_hour(loc, h, by[shape])[m] for m in mvs)) for h in range(BEGIN_H, END_H)}
+        extra.append((e_id, {"hourly": hourly}))
+        print(f"  review 28: {e_id} {hourly[16]}/h at 4-5 pm ({name.title()} {loc['date'][:10]}: {' + '.join(mvs)})")
+    sets = []
+    for name, moves, shape in R28_TMC_TURNS:
+        loc = locs[name]
+        rel, _ = match(net, loc)
+        tt = {rel[k]: f"{k[0]}_{k[1]}" for k in moves if k in rel}
+        if len(tt) != len(moves):
+            raise SystemExit(f"STOP: review 28: {name} turns not matched on this network: {rel}")
+        sets.append((name, tt, shape))
+        print(f"  review 28: {name.title()} ({loc['date'][:10]}): turn targets "
+              + ", ".join(f"{mv} {loc['h16'][mv]}" for mv in tt.values()))
+    return extra, sets
+
+
+def review28_ratios(net, path: Path) -> Path:
+    """Turn-ratio targets at Blackfoot & 42 Ave (review 28, finding 2), every hour."""
+    from tmc_turns import load_locs, match, LEGS, TURN_TO
+    loc = {_norm(l["name"]): l for l in load_locs(shares_ok=True)}[R28_RATIO_TMC]
+    rel, _ = match(net, loc)
+    lines = ["<data>"]
+    for h in range(BEGIN_H, END_H):
+        c = _tmc_hour(loc, h, {"hourly": {h: 1, h - 1: 1}})
+        lines.append(f'  <interval id="r{h}" begin="{h * 3600}" end="{(h + 1) * 3600}">')
+        for leg in LEGS:
+            mvs = {mv: rel[(leg, mv)] for mv in TURN_TO[leg] if (leg, mv) in rel}
+            tot = sum(c[f"{leg}_{mv}"] for mv in TURN_TO[leg])
+            if tot < 20 or any(c[f"{leg}_{mv}"] > 0.03 * tot for mv in TURN_TO[leg] if mv not in mvs):
+                continue
+            froms = {pr[0] for pr in mvs.values()}
+            for f_ in froms:   # shares among the movements leaving from the same piece
+                grp = [mv for mv, pr in mvs.items() if pr[0] == f_]
+                g_tot = sum(c[f"{leg}_{m}"] for m in grp)
+                if len(grp) > 1 and g_tot > 0:
+                    lines += [f'    <edgeRelation from="{f_}" to="{mvs[m][1]}" probability="{c[f"{leg}_{m}"] / g_tot:.4f}"/>'
+                              for m in grp]
+            if len(froms) == 2:   # a bay: pin the split where the two pieces part
+                ups = [set(i.getID() for i in net.getEdge(f_).getIncoming()) for f_ in froms]
+                common = set.intersection(*ups)
+                if len(common) == 1:
+                    u = common.pop()
+                    for f_ in froms:
+                        s_ = sum(c[f"{leg}_{m}"] for m, pr in mvs.items() if pr[0] == f_) / tot
+                        lines.append(f'    <edgeRelation from="{u}" to="{f_}" probability="{s_:.4f}"/>')
+        lines.append("  </interval>")
+    lines.append("</data>")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"  review 28: {R28_RATIO_TMC.title()} ({loc['date'][:10]}) turning shares as ratio targets ({path.name})")
+    return path
 
 
 def _hv(site: dict, h: int) -> float:
@@ -755,6 +901,13 @@ def review14_targets(sites: list[dict], ramps18: list | None = None) -> tuple[li
             print(f"  review 18: {name.title()} ({loc['date'][:10]}): {len(tt)} counted turns as targets: "
                   + ", ".join(f"{mv} {loc['h16'][mv]}" for mv in tt.values())
                   + (f"; not matched: {'; '.join(notes)}" if notes else ""))
+    if REVIEW28:
+        import sumolib as _sl
+        e28, t28 = review28_targets(_sl.net.readNet(str(NET)), sites)
+        extra += e28
+        turn_sets += t28
+        for _, tt, _ in t28:
+            REVIEW18_TURNS.update(tt)   # counted turns: no capacity guess on them
     e_id, cap, sec, d = LANSDOWNE
     extra.append((e_id, {"hourly": {h: round(cap * _hv(by[(sec, d)], h) / _hv(by[(sec, d)], 16)) for h in range(BEGIN_H, END_H)}}))
     lines = ["<data>"]
@@ -1217,6 +1370,16 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
                 s_["hourly"] = {h: round(share * v) for h, v in s_.pop("_two_way").items()}
                 s_["source"] += f"; direction split {share:.0%} by flow conservation (review 14)"
                 print(f"  {s_['section']} {s_['dir']}: {_hv(s_, 16)}/h at 4-5 pm (split {share:.0%}, review 14)")
+    if REVIEW28:
+        if not review14:
+            raise SystemExit("STOP: --review28 builds on --review14-targets")
+        for s_ in sites:
+            new_e = R28_SITE_EDGES.get((s_["section"], s_["dir"]))
+            if new_e and s_["edge"] != new_e:
+                if not net.hasEdge(new_e):
+                    raise SystemExit(f"STOP: review 28 site edge {new_e} not in the network")
+                print(f"  review 28: {s_['section']} {s_['dir']} fitted on {new_e} (was {s_['edge']})")
+                s_["edge"] = new_e
     ramps18 = None
     if review18:
         if not review14:
@@ -1275,6 +1438,8 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     counted = {s_["edge"] for s_ in sites}
     if review18:   # a target edge is not also thinned for capacity
         counted |= {e_ for e_, _ in ent}
+    if REVIEW28:
+        counted |= {e_ for _, _, e_, _ in R28_TMC_EDGES}
     cand_txt = cand.read_text(encoding="utf-8")
     head = cand_txt[:cand_txt.index("<vehicle")]
     blocks = re.findall(r"    <vehicle .*?</vehicle>\n", cand_txt, flags=re.S)
@@ -1397,6 +1562,11 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
         turn_args = ["--turn-files", str(r14_turns), "--turn-max-gap", str(MAX_GAP)]
         for mv in list(SOUTHLAND_TURNS) + list(MACLEOD42_TURNS) + list(REVIEW18_TURNS):
             turn_lanes.pop(mv, None)
+        if REVIEW28:
+            rf = review28_ratios(net, SIM / "turn_ratios.r28.xml")
+            turn_args += ["--turn-ratio-files", str(rf), "--turn-ratio-tolerance", str(tmc_ratio_tol)]
+            for mv in set(re.findall(r'from="([^"]+)" to="([^"]+)"', rf.read_text(encoding="utf-8"))):
+                turn_lanes.pop(mv, None)
     elif tmc:
         from tmc_turns import write_turns, MAX_GAP
         tf = write_turns(net, moves=tuple(tmc_moves.split(",")))
@@ -1674,6 +1844,11 @@ if __name__ == "__main__":
     ap.add_argument("--turn-target", nargs=3, action="append", default=[], metavar=("FROM", "TO", "N"),
                     help="one more routeSampler turn target, N cars/h at 4-5 pm (other hours by the turning-count "
                          "hour fill); e.g. review 22: -254096346#1 464665351#0 96 (39 Ave SE right)")
+    ap.add_argument("--review28", action="store_true",
+                    help="review 28 (needs --review14-targets): BLACKF6 A and B on the pieces between 71 Ave SE and the "
+                         "first ramp, the four 71 Ave SE turns as targets, the 71 Ave pocket as a workplace in the OD pool, "
+                         "turning shares at Blackfoot & 42 Ave, the 58AVS3 split from the turning count, the three 58 Ave SE "
+                         "westbound entrances and Fairmount northbound as targets")
     ap.add_argument("--no-thin", action="store_true", help="one routeSampler pass, no capacity thinning")
     ap.add_argument("--allow-ramp-overload", action="store_true", help="write the demand even if a one-lane ramp is over 1,500/h")
     ap.add_argument("--no-tmc-split", action="store_true", help="keep the 50/50 direction split (old targets)")
@@ -1688,6 +1863,7 @@ if __name__ == "__main__":
         EXPRESSWAY_CAPS = True
     THIN_FLOOR = a_.thin_floor
     TARGET_5ST = a_.target_5st
+    REVIEW28 = a_.review28
     STREET_CAPS = a_.street_count_caps and not a_.no_street_count_caps
     TURN_TARGETS[:] = [(f_, t_, float(n_)) for f_, t_, n_ in a_.turn_target]
     if a_.ramp_upper_limits:
