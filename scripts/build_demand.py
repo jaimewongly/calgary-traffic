@@ -2108,6 +2108,8 @@ if __name__ == "__main__":
     ap.add_argument("--no-ramp-cap", action="store_true", help="(default since review 38; kept so old commands still run)")
     ap.add_argument("--ramp-cap", action="store_true",
                     help="with --glenmore-ramp-guard: also thin the ramp 40253559 itself to 890/h (review 36/37 variant)")
+    ap.add_argument("--tmc-diverge-targets", type=float, default=0.0, metavar="M",
+                    help="review 38: CalTRACS movements that diverge up to M metres before the junction become --turn-targets")
     ap.add_argument("--turn-cap", nargs=3, action="append", default=[], metavar=("FROM", "TO", "N"),
                     help="review 38: thin candidate routes so the movement FROM->TO plans at most N cars/h")
     ap.add_argument("--source-targets", action="store_true",
@@ -2149,6 +2151,17 @@ if __name__ == "__main__":
         a_.turn_target += [[f_, t_, str(n_)] for f_, t_, n_ in RAMP_GUARD_TURNS]
     STREET_CAPS = a_.street_count_caps and not a_.no_street_count_caps
     TURN_TARGETS[:] = [(f_, t_, float(n_)) for f_, t_, n_ in a_.turn_target]
+    if a_.tmc_diverge_targets:
+        # Review 38 item 7: counted movements whose exit diverges before the junction
+        # cluster (Glenmore & Macleod NB right, 220) had no target at all.
+        import sumolib as _sl
+        from tmc_turns import diverge_targets
+        _net = _sl.net.readNet(str(SIM / "macleod.net.xml"))
+        have_ = {(f_, t_) for f_, t_, _ in TURN_TARGETS}
+        for f_, t_, n_, lab in diverge_targets(_net, a_.tmc_diverge_targets):
+            if (f_, t_) not in have_:
+                TURN_TARGETS.append((f_, t_, float(n_)))
+                print(f"  review 38 diverge target: {lab}: {f_} -> {t_} {n_}/h")
     if a_.ramp_upper_limits:
         RAMP_UPPER = True
     if a_.allow_ramp_overload:
