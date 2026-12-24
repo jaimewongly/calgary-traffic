@@ -106,7 +106,7 @@
 
 <div class="top">
   <div class="row">
-    <div class="card title"><span>Calgary</span><span>›</span><b>Macleod Trail</b></div>
+    <div class="card title"><span>Calgary</span><span>›</span><b>South Calgary</b></div>
     <button class="card iconbtn" id="theme" title="Light or dark" aria-label="Switch light or dark">◐</button>
   </div>
   <div class="chips">
@@ -121,7 +121,7 @@
     <button id="m-crash" aria-pressed="false">Crashes</button>
   </div>
   <div class="head"><h2 id="title">Weekday traffic</h2><div class="clock" id="clock">4:30 pm</div></div>
-  <div class="sub" id="sub">Counted cars per hour on each road</div>
+  <div class="sub" id="sub">Cars per hour on each counted road</div>
   <svg class="spark" id="spark" viewBox="0 0 96 40" preserveAspectRatio="none" aria-hidden="true"></svg>
   <input type="range" id="slider" min="0" max="95" value="66" aria-label="Time of day">
   <div class="ticks"><span>12 am</span><span>6 am</span><span>12 pm</span><span>6 pm</span><span>12 am</span></div>
@@ -142,8 +142,8 @@
   </div>
 
   <div class="tiles" id="traffic-tiles">
-    <div class="tile"><b id="t-flow">–</b><span>cars/h, busiest Macleod section</span></div>
-    <div class="tile"><b id="t-sig">–</b><span>signals on the corridor</span></div>
+    <div class="tile"><b id="t-flow">–</b><span id="t-flow-l">cars/h, busiest Macleod section</span></div>
+    <div class="tile"><b id="t-sig">–</b><span>signals in the model</span></div>
     <a class="tile" href="model/" style="text-decoration:none;color:inherit"><b>→</b><span>the model's score and its pictures</span></a>
   </div>
   <div class="tiles" id="crash-tiles" hidden>
@@ -153,8 +153,9 @@
   </div>
   <div id="crash-top" class="top5" hidden><h3>Signals with the most crashes</h3><ul class="top5" id="top-list"></ul></div>
 
-  <p class="note" id="traffic-note"><span class="badge">Real counts</span> Volumes are the City's newest average weekday counts (2019–2024; each road shows its year), spread across
-    the day using the 2019 15-minute counts on Macleod Trail. Delay and A–F grades come once the SUMO model passes its
+  <p class="note" id="traffic-note"><span class="badge">Real counts</span> Volumes are the City's newest average weekday counts (2019–2024; each road shows its year). On the
+    model's counted roads, 3–7 pm shows the model's own hourly targets for that road; every other road and hour is
+    estimated from the daily count, spread across the day using the 2019 15-minute counts on Macleod Trail. Delay and A–F grades come once the SUMO model passes its
     GEH check. Data: <a href="https://data.calgary.ca" target="_blank" rel="noopener">City of Calgary Open Data</a>,
     <span id="fetched-counts">fetched –</span>.</p>
   <p class="note" id="crash-note" hidden><span class="badge">Reported incidents</span> From the City's traffic-report feed
@@ -180,7 +181,31 @@
   // ---------- map ----------
   const map = L.map("map", { preferCanvas: true, zoomControl: false, attributionControl: true, minZoom: 10, maxZoom: 18 })
     .setView([51.03, -114.06], 11);
-  L.control.zoom({ position: "topright" }).addTo(map);
+  // review 35: Leaflet's own buttons zoom about the middle of the window, half of which is under the sheet on a
+  // phone, so three taps on "+" left the lit area. These zoom about the middle of the part you can see.
+  const ZoomFree = L.Control.extend({
+    options: { position: "topright" },
+    onAdd() {
+      const box = L.DomUtil.create("div", "leaflet-control-zoom leaflet-bar");
+      for (const [txt, cls, d, lbl] of [["+", "in", 1, "Zoom in"], ["−", "out", -1, "Zoom out"]]) {
+        const a = L.DomUtil.create("a", "leaflet-control-zoom-" + cls, box);
+        a.href = "#"; a.textContent = txt; a.title = lbl; a.setAttribute("role", "button"); a.setAttribute("aria-label", lbl);
+        L.DomEvent.on(a, "click", (e) => { L.DomEvent.preventDefault(e); L.DomEvent.stopPropagation(e); zoomFree(d); });
+      }
+      L.DomEvent.disableClickPropagation(box);
+      return box;
+    },
+  });
+  new ZoomFree().addTo(map);
+  function freeCentre() {
+    const sheet = document.querySelector(".sheet").getBoundingClientRect();
+    return innerWidth >= 900 ? L.point((sheet.right + innerWidth) / 2, innerHeight / 2)
+      : L.point(innerWidth / 2, Math.max(60, sheet.top / 2 + 40));
+  }
+  function zoomFree(d) {
+    const z = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), map.getZoom() + d));
+    map.setZoomAround(freeCentre(), z);
+  }
   const tiles = {
     light: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
     dark: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
@@ -193,8 +218,8 @@
   let labels = L.tileLayer(tiles[theme + "Labels"], { pane: "labels", maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
 
   // ---------- data ----------
-  const [signals, volumes, profiles] = await Promise.all(
-    ["data/signals.geojson", "data/volumes.geojson", "data/profiles.json"].map((u) => fetch(u).then((r) => r.json())));
+  const [signals, volumes, profiles, model] = await Promise.all(
+    ["data/signals.geojson", "data/volumes.geojson", "data/profiles.json", "data/model.json"].map((u) => fetch(u).then((r) => r.json())));
   let incidents = null; // loaded the first time Crashes is opened
   // review 26: say when the data were fetched, from the files themselves
   const day = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
@@ -210,10 +235,16 @@
   }
   for (let i = 0; i < 96; i++) shape[i] /= shapeCount;
   const perHour = (adwt, i) => adwt * shape[i] * 4;   // 15-min share × 4 = hourly rate
+  // review 35: on the model's counted roads, use the road's own hourly target (both directions) where there is one;
+  // the one Macleod day shape was 15-18% under the targets on Blackfoot and Heritage.
+  const target = (p, i) => { const t = model.sections[p.name]; const v = t && t[String(Math.floor(i / 4))]; return v == null ? null : v; };
+  const flowOf = (p, i) => { const t = target(p, i); return t == null ? perHour(p.adwt, i) : t; };
 
-  // Corridor box (keep in step with scripts/fetch_data.py)
-  const BOX = { w: -114.0790, s: 50.9630, e: -114.0520, n: 51.0160 };
-  const inBox = ([lon, lat]) => lon >= BOX.w && lon <= BOX.e && lat >= BOX.s && lat <= BOX.n;
+  // What the model covers: its network's box, built with the pages (data/model.json, from the adopted run).
+  // review 35: this was the first download box, so 13 of the 37 counted sections showed "coming soon".
+  const [BW, BS, BE, BN] = model.bbox;
+  const inBox = ([lon, lat]) => lon >= BW && lon <= BE && lat >= BS && lat <= BN;
+  const isLive = (f) => f.properties.name in model.sections || f.geometry.coordinates.some((ln) => ln.some(inBox));
 
   // ---------- colour scale: the jam map's four steps, blue → yellow → orange → dark red (review 26: the old
   // green-to-red blend was hard to read with colour blindness). Steps, not a blend, so each colour means one band.
@@ -255,10 +286,11 @@
   const touch = (k) => hexes.get(k) || hexes.set(k, { key: k, live: false, segs: new Set(), crashes: 0 }).get(k);
   for (const f of signals.features) touch(hexKey(toXY(f.geometry.coordinates)));
   volumes.features.forEach((f, idx) => {
+    const live = isLive(f);
     for (const line of f.geometry.coordinates) for (const p of line) {
       const h = touch(hexKey(toXY(p)));
       h.segs.add(idx);
-      if (inBox(p)) h.live = true;
+      if (live) h.live = true;
     }
   });
   const hexLayer = L.layerGroup();
@@ -278,8 +310,12 @@
 
   // ---------- signals (zoomed in) ----------
   const FULL = ["Traffic signal", "Traffic signal T intersection", "1/2 signal", "1/4 signal"];
-  const corridorSignals = signals.features.filter((f) => f.properties.corridor && FULL.includes(f.properties.type));
-  $("t-sig").textContent = corridorSignals.length;
+  // review 35: the tile counts the model's own signals; a City signal is drawn as the model's when it is within
+  // 60 m of a junction the model controls with a light
+  const nearModel = (f) => { const [lon, lat] = f.geometry.coordinates;
+    return model.signal_nodes.some(([x, y]) => metres([x, y], [lon, lat]) < 60); };
+  for (const f of signals.features) f.properties.corridor = nearModel(f);
+  $("t-sig").textContent = model.signals;
   const sigLayer = L.geoJSON(signals, {
     filter: (f) => FULL.includes(f.properties.type),
     pointToLayer: (f, ll) => L.circleMarker(ll, { radius: f.properties.corridor ? 6 : 3.5 }),
@@ -330,27 +366,26 @@
     $("clock").textContent = timeLabel(i);
     const soon = css("--soon"), edge = css("--soon-edge");
     roadLayer.eachLayer((l) => {
-      const p = l.feature.properties, live = l.feature.geometry.coordinates.some((ln) => ln.some(inBox));
-      const v = perHour(p.adwt, i);
+      const p = l.feature.properties, live = isLive(l.feature);
+      const v = flowOf(p, i), est = target(p, i) == null;
       l.setStyle(live ? { color: colour(v), weight: 5, opacity: 1 } : { color: css("--muted"), weight: 2, opacity: 0.35 });
       l.setTooltipContent(live
-        ? `<b>${p.name}</b><br>${fmt(v)} cars/h now · ${fmt(p.adwt)} a day<br><span style="opacity:.7">counted ${p.year}</span>`
+        ? `<b>${p.name}</b><br>${fmt(v)} cars/h now${est ? " (estimated from the daily count)" : " (the model's target)"} · ${fmt(p.adwt)} a day<br><span style="opacity:.7">counted ${p.year}</span>`
         : `<b>${p.name}</b><br>Coming soon`);
     });
     for (const poly of hexShapes) {
       const h = poly.hex;
       if (!h.live) { poly.setStyle({ color: edge, fillColor: soon }); poly.setTooltipContent("Coming soon"); continue; }
-      let adwt = 0;
-      for (const idx of h.segs) adwt = Math.max(adwt, volumes.features[idx].properties.adwt);
-      const v = perHour(adwt, i);
+      let v = 0;
+      for (const idx of h.segs) if (isLive(volumes.features[idx])) v = Math.max(v, flowOf(volumes.features[idx].properties, i));
       poly.setStyle({ color: edge, fillColor: colour(v) });
       poly.setTooltipContent(`Busiest counted road: ${fmt(v)} cars/h`);
     }
     sigLayer.eachLayer((l) => l.setStyle(l.feature.properties.corridor
       ? { color: css("--sheet"), weight: 2, fillColor: css("--ink"), fillOpacity: 1 }
       : { color: css("--muted"), weight: 1, fillColor: css("--muted"), fillOpacity: 0.4 }));
-    const mac = volumes.features.filter((f) => f.geometry.coordinates.some((ln) => ln.some(inBox)) && /MACLEOD/.test(f.properties.name));
-    $("t-flow").textContent = fmt(perHour(Math.max(...mac.map((f) => f.properties.adwt)), i));
+    const mac = volumes.features.filter((f) => isLive(f) && /MACLEOD/.test(f.properties.name));
+    $("t-flow").textContent = fmt(Math.max(...mac.map((f) => flowOf(f.properties, i))));
   }
 
   function drawCrashes() {
@@ -470,7 +505,7 @@
     for (const id of ["crash-filters", "crash-tiles", "crash-top", "crash-note"]) $(id).hidden = !crash;
     for (const id of ["traffic-tiles", "traffic-note"]) $(id).hidden = crash;
     $("title").textContent = crash ? "Reported crashes" : "Weekday traffic";
-    $("sub").textContent = crash ? "Last 5 years, by time of day" : "Counted cars per hour on each road";
+    $("sub").textContent = crash ? "Last 5 years, by time of day" : "Cars per hour on each counted road";
     $("legend-title").textContent = crash ? "Cells: crashes a year in the cell" : "Cars per hour (both ways)";
     $("legend-lbl").innerHTML = crash ? "<span>0</span><span>5</span><span>10</span><span>15+</span><span></span>"
                                       : "<span>0</span><span>1,500</span><span>3,000</span><span>4,500+</span><span></span>";
@@ -501,11 +536,12 @@
     base.setUrl(tiles[theme]); labels.setUrl(tiles[theme + "Labels"]);
     draw();
   });
-  // Open on the whole city, framed in the space the sheet leaves free.
+  // Open on the model's area (review 35: it opened on all of Calgary with 11 small cells), framed in the space
+  // the sheet leaves free.
   function frameCity() {
     const sheet = document.querySelector(".sheet").getBoundingClientRect();
     const wide = innerWidth >= 900;
-    map.fitBounds([[50.86, -114.30], [51.19, -113.90]], {
+    map.fitBounds([[BS, BW], [BN, BE]], {
       paddingTopLeft: [wide ? sheet.right + 16 : 10, 120],
       paddingBottomRight: [10, wide ? 16 : innerHeight - sheet.top + 10],
     });

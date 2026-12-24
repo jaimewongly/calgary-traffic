@@ -228,7 +228,7 @@ def milestones(f: Facts, F: Fill) -> list[dict]:
         if was and was.group(1)[:12] != f.sites_sha:
             note += ". Adopted on another set of counts; scored here on today's"
         out.append({"label": label, "var": var, "note": note, "when": f.when(var), "g5": s["g5"], "g10": s["g10"],
-                    "seeds": s["seeds"]})
+                    "seeds": s["seeds"], "ids": s.get("seed_ids")})
     return out
 
 
@@ -261,11 +261,46 @@ def chart_svg(ms: list[dict], F: Fill) -> str:
             f'{first["g5"]:.0f}% to {last["g5"]:.0f}%">' + "".join(g) + "</svg>")
 
 
+def viewer_model_json(f: Facts) -> dict:
+    """docs/data/model.json for the map page (review 35): what the model covers, from its own network and count
+    sites, so the map lights the roads the model simulates instead of the first download box."""
+    net = f.net
+    (x0, y0), (x1, y1) = net.getBBoxXY()
+    (w, s_), (e, n) = net.convertXY2LonLat(x0, y0), net.convertXY2LonLat(x1, y1)
+    tls = []
+    for t in net.getTrafficLights():
+        nodes = {c[0].getEdge().getToNode() for c in t.getConnections()}
+        for nd in nodes:
+            lon, lat = net.convertXY2LonLat(*nd.getCoord())
+            tls.append([round(lon, 6), round(lat, 6)])
+    sections: dict[str, dict[str, float]] = {}
+    for site in f.sites:   # two-way hourly targets, the sum of both directions of each counted section
+        sec = sections.setdefault(site["section"], {})
+        for h, v in site["hourly"].items():
+            sec[h] = round(sec.get(h, 0.0) + float(v))
+    return {"run": f.run_name, "net": f.net_sha, "bbox": [round(w, 5), round(s_, 5), round(e, 5), round(n, 5)],
+            "signals": len(net.getTrafficLights()), "signal_nodes": tls, "sections": sections}
+
+
+def seed_range(ids: list[int] | None, F: Fill) -> str:
+    """'6–10' for consecutive seeds (review 35: say which runs a score is on)"""
+    if not ids:
+        return ""
+    if ids == list(range(ids[0], ids[-1] + 1)) and len(ids) > 1:
+        return f"{F(ids[0])}–{F(ids[-1])}"
+    return ", ".join(F(i) for i in ids)
+
+
+def runs_cell(m: dict, F: Fill) -> str:
+    r = seed_range(m.get("ids"), F)
+    return F(m["seeds"]) + (f"<span class='nt'>seeds {r}</span>" if r else "")
+
+
 def table_html(ms: list[dict], F: Fill) -> str:
     # the notes sit in the step's cell, under its name: a sixth column did not fit a phone
     rows = "".join(f"<tr><td><b>{html.escape(m['label'])}</b><span class='nt'>{html.escape(m['note'])}</span></td>"
                    f"<td>{html.escape(m['when'].replace('Dec 23, ', ''))}</td>"
-                   f"<td>{F.pct(m['g5'])}</td><td>{F.pct(m['g10'])}</td><td>{F(m['seeds'])}</td></tr>" for m in ms)
+                   f"<td>{F.pct(m['g5'])}</td><td>{F.pct(m['g10'])}</td><td>{runs_cell(m, F)}</td></tr>" for m in ms)
     return ("<table class='ms'><thead><tr><th>Step, and what it was</th><th>When (Dec 23)</th><th>GEH 5</th>"
             f"<th>GEH 10</th><th>Runs</th></tr></thead><tbody>{rows}</tbody></table>")
 
@@ -533,7 +568,7 @@ PAGE = """<!DOCTYPE html>
 <section class="card">
   <h2>Where it stands</h2>
   <div class="stats">
-    <div class="stat"><b>__G5__</b><span>of __NSITES__ counted roads within GEH 5 (a close match); __G5RANGE__ across the __SEEDS__ runs</span></div>
+    <div class="stat"><b>__G5__</b><span>of __NSITES__ counted roads within GEH 5 (a close match); __G5RANGE__ across the __SEEDS__ runs (seeds __SEEDIDS__)</span></div>
     <div class="stat"><b>__G10__</b><span>within GEH 10 (a fair match)</span></div>
     <div class="stat"><b>__EVERY__</b><span>of the __NSITES__ pass in every one of the __SEEDS__ runs</span></div>
   </div>
@@ -601,7 +636,8 @@ PAGE = """<!DOCTYPE html>
     <li>Next: __HELD__ sites miss because cars bound for them are still waiting to get in at an entrance, mostly Elbow Drive.
     They are on __HELDROADS__.</li>
   </ul>
-  <p class="small">A miss is a site whose mean over the __SEEDS__ runs is outside GEH 5. <a href="__REPO__/blob/main/plan/site-patterns.md">Write-up of the patterns</a></p>
+  <p class="small">A miss is a site whose mean over the __SEEDS__ runs is outside GEH 5. <a href="site_table.csv">The table behind this chart</a> (one row per count site, from these
+  runs).</p>
 </section>
 
 <section class="card">
@@ -1005,6 +1041,11 @@ def main() -> None:
         old = f.result(OLD_TARGETS_VARIANT)
         rows = f.site_table()
         site_causes_png(rows, s["seeds"], OUT / "site_causes.png")
+        # review 35: the page linked to plan/site-patterns.md, a write-up of r17_len. Publish this run's own table
+        # beside its chart instead, written in the same step, so the two can't drift apart.
+        with (OUT / "site_table.csv").open("w", encoding="utf-8", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            w.writeheader(); w.writerows(rows)
         miss = [r for r in rows if r["cause"]]
         over = sum(r["over_under"] == "over" for r in miss)
         plan_off = [r for r in miss if r["cause"] == "plan off"]
@@ -1021,7 +1062,7 @@ def main() -> None:
                  "speed_sd": F(round(float(sdm.group(1)) * 100) if sdm else 0) + "%"}
         fill = {
             "__G5__": F.pct(s["g5"]), "__G10__": F.pct(s["g10"]), "__NSITES__": F(len(f.sites)),
-            "__G5RANGE__": F(round(s["g5_min"])) + "–" + F.pct(s["g5_max"]), "__SEEDS__": F(s["seeds"]),
+            "__G5RANGE__": F(round(s["g5_min"])) + "–" + F.pct(s["g5_max"]), "__SEEDS__": F(s["seeds"]), "__SEEDIDS__": seed_range(s.get("seed_ids"), F),
             "__EVERY__": F(s["every"]), "__C0__": F(CEILING[0]), "__C1__": F(CEILING[1]),
             "__FIRST__": F.pct(ms[0]["g5"]), "__OLDSAME__": F.pct(float(old["geh5"])),
             "__JAMLEGEND__": jam_legend_html(leg, F),
@@ -1051,6 +1092,9 @@ def main() -> None:
                 f'<div class="pick"><button data-a="dunno">I don\'t know</button><button data-a="later">I\'ll find out</button></div></li>'
                 for q, w in QUESTIONS),
         }
+        vm = viewer_model_json(f)
+        (ROOT / "docs" / "data" / "model.json").write_text(json.dumps(vm, separators=(",", ":")), encoding="utf-8")
+        print(f"  map page: {len(vm['sections'])} counted sections, {vm['signals']} signals, box {vm['bbox']}")
         # review 30: give each picture its size, so the page does not jump about 750 px as they load
         from PIL import Image
         for name in ("jam_map.gif", "entrances.png", "site_causes.png"):
