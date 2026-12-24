@@ -716,6 +716,7 @@ SIDE_EXIT = ("48238002", "53655597", "276917739")
 # has its own site (Sifton, Fairmount, 58 Ave SE), nor 39 Ave SE; and a build stops if a
 # site edge has no candidate route left.
 PROTECT = False
+CAP_SOURCES = 0.0   # review 37: map-edge sources with no target of their own start at most this many cars/h (0 = off)
 STRICT_GATES = False   # --strict-gates: a demand-gates FAIL stops the build
 PROTECT_EXTRA = {"39 Avenue SE"}
 # --fit-sites FILE: every fitted site takes its edge and hourly target from FILE (the
@@ -1308,6 +1309,22 @@ def interior_starts(routes: Path, fringe_src: set, net=None) -> dict:
     return res
 
 
+def source_starts(routes: Path, srcs: set) -> dict:
+    """{hour: {first edge: cars}} for trips starting on the given (map-edge) edges."""
+    import xml.etree.ElementTree as ET
+    res: dict[int, dict] = {h: {} for h in range(BEGIN_H, END_H)}
+    for f in ET.parse(routes).getroot().iter("flow"):
+        e0 = f.find("route").get("edges").split()[0]
+        if e0 not in srcs:
+            continue
+        b, e, n = float(f.get("begin")), float(f.get("end")), float(f.get("number"))
+        for h in range(BEGIN_H, END_H):
+            ov = max(0.0, min(e, (h + 1) * 3600) - max(b, h * 3600))
+            if ov:
+                res[h][e0] = res[h].get(e0, 0.0) + n * ov / (e - b)
+    return res
+
+
 def trip_ends(routes: Path, net, fringe_src: set, fringe_dst: set) -> dict:
     """{hour: (interior starts per cell, interior ends per cell)} from a sampled demand file."""
     import xml.etree.ElementTree as ET
@@ -1833,7 +1850,7 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
         if thin:
             have = {e for e, _ in ramp_caps}
             for e_id, n in ((e, worst_e[e] * net.getEdge(e).getLaneNumber() * lane_cap(net.getEdge(e))) for e in worst_e):
-                if RAMP_GUARD and e_id in RAMP_GUARD_CAP:
+                if RAMP_GUARD and (e_id in RAMP_GUARD_CAP or e_id == "40253559"):   # never a 1,400 target, capped or not
                     continue   # thinned to its guard instead (with --protect-sites it became a 1,400 target)
                 ex = net.getEdge(e_id)
                 if ("_link" in ex.getType() and ex.getLaneNumber() == 1 and n > 1450 and e_id not in have
@@ -1896,6 +1913,20 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
                         new += 1
                         n_src += 1
             print(f"  {n_src} interior start edges over the start cap")
+        if CAP_SOURCES > 0:
+            # Review 37: Burnsland Road SE (32097096#0, unclassified, no count) was given
+            # 239/h of Macleod SB trips that never got in. A map-edge source without a
+            # target of its own starts at most CAP_SOURCES/h; the sampler fills the
+            # counts it fed from other routes.
+            own_t = counted | {e_ for e_, _ in ent} | {e_ for e_, _ in ramp_caps}
+            n_cs = []
+            for h, per in source_starts(out, fringe_src - own_t).items():
+                for e_id, n in per.items():
+                    if n > CAP_SOURCES:
+                        keep_s[e_id] = max(THIN_FLOOR, keep_s.get(e_id, 1.0) * 0.9 * CAP_SOURCES / n)
+                        new += 1
+                        n_cs.append(f"{e_id} {n:.0f} (h{h})")
+            print(f"  untargeted map-edge sources over {CAP_SOURCES:.0f}/h: " + (", ".join(n_cs[:8]) or "none"))
         if trip_end_cap > 0:
             worst_o: dict[tuple[int, int], float] = {}
             worst_d: dict[tuple[int, int], float] = {}
@@ -2025,6 +2056,10 @@ if __name__ == "__main__":
     ap.add_argument("--glenmore-ramp-guard", action="store_true",
                     help="review 31: thin routes on 464635539 (Glenmore WB off-ramp left onto Macleod SB) to 720/h, "
                          "and target the ramp's two counted turns (541 left, 266 right)")
+    ap.add_argument("--no-ramp-cap", action="store_true",
+                    help="with --glenmore-ramp-guard: do not thin the ramp 40253559 itself to 890/h (review 37 paired variant)")
+    ap.add_argument("--cap-sources", type=float, default=0.0, metavar="N",
+                    help="review 37: a map-edge source with no count target of its own starts at most N cars/h (thinned like --start-cap)")
     ap.add_argument("--protect-sites", action="store_true",
                     help="review 36: thinning never touches turns into or out of a site edge, or tertiary streets with "
                          "their own site (and 39 Ave SE); stop if a site edge has no candidate route left")
@@ -2047,10 +2082,13 @@ if __name__ == "__main__":
     TARGET_5ST = a_.target_5st
     REVIEW28 = a_.review28
     PROTECT = a_.protect_sites
+    CAP_SOURCES = a_.cap_sources
     STRICT_GATES = a_.strict_gates
     FIT_SITES = a_.fit_sites.resolve() if a_.fit_sites else None
     if a_.glenmore_ramp_guard:
         RAMP_GUARD = True
+        if a_.no_ramp_cap:   # review 37 paired variant: guard the left turn only, not the ramp itself
+            RAMP_GUARD_CAP.pop("40253559", None)
         a_.turn_target += [[f_, t_, str(n_)] for f_, t_, n_ in RAMP_GUARD_TURNS]
     STREET_CAPS = a_.street_count_caps and not a_.no_street_count_caps
     TURN_TARGETS[:] = [(f_, t_, float(n_)) for f_, t_, n_ in a_.turn_target]
