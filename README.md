@@ -2,7 +2,9 @@
 
 Find Calgary's traffic hotspots, then test traffic-light timing changes to see if they help. Light timing is much easier to propose to a city than new lanes.
 
-**First draft.** The map shows real City of Calgary counts on the first corridor, Macleod Trail (42 Av S to Southland Dr). The SUMO road network for that stretch builds and runs. Delay, A–F grades and the "What if" panel come after calibration.
+**Pages:** the map is at <https://jaimewongly.github.io/calgary-traffic/>, and the traffic model's progress, with its score and pictures, at <https://jaimewongly.github.io/calgary-traffic/model/>.
+
+**Where it stands.** The model covers south Calgary (Macleod Trail, Blackfoot, Glenmore, Elbow and Heritage), 3–5 pm on a weekday, and is being calibrated against the City's counts; the progress page has the current score. Delay, A–F grades and the "What if" panel come after calibration.
 
 - **Map:** `docs/index.html` (GitHub Pages). Zoomed out, hex cells; zoomed in, roads coloured by cars per hour; closest, the signals. A time slider walks through an average weekday. The rest of Calgary is greyed out as "coming soon".
 - **What the City publishes, and whether signal timings exist:** [plan/data-sources.md](plan/data-sources.md). Short answer: volumes and signal locations yes, timings no.
@@ -33,7 +35,7 @@ SUMO comes from the `eclipse-sumo` pip package, so there's no separate install.
   - Traffic Signals;
   - Traffic Incidents;
   - Speed Limits. `data/raw/speeds.geojson` is a copy of this one, as downloaded for the model.
-- **Turning-movement counts:** from the City's CalTRACS site (trafficcounts.calgary.ca). These are used to time the signals. The site states no licence, so the download (`data/raw/tmc.json`) is not in this repository. `scripts/fetch_tmc.py` fetches it.
+- **Turning-movement counts:** from the City's CalTRACS site (trafficcounts.calgary.ca). These are used to split two-way daily counts by direction. They do not time the signals: the signal timings are estimated (see below). The site states no licence, so the download (`data/raw/tmc.json`) is not in this repository. `scripts/fetch_tmc.py` fetches it.
 
 To check that a checkout holds exactly the locked model, run `.venv\Scripts\python scripts\rebuild.py --check`. To rebuild it, run `rebuild.py`.
 - Simulator: [Eclipse SUMO](https://eclipse.dev/sumo/).

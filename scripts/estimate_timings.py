@@ -658,8 +658,53 @@ def clear_ror_conflicts(add_file: Path) -> None:
         print(f"  right-on-red removed from {fixed} phase links where SUMO found a conflict")
 
 
+# Fixed lead phases, timed by hand and not sized by the LP (review 24: the plan's
+# turns are inflated here). tls prefix -> (lead approach, the approach it no longer
+# yields to, lead seconds taken from the shared phase).
+LEAD_SPLITS = {
+    # Macleod & 42 Ave: WB left had no arrow (40 s permissive behind EB). r27: GEH<5 +1.6,
+    # every seed up; WB served 336 -> 434/h; 42AVS2 B 1,030 -> 1,113 (count 1,087).
+    "cluster_1412036289_1412036319": ("198384138#0", "460895709#0", 26),
+}
+
+
+def lead_splits(add_file: Path) -> None:
+    """Split the shared phase into a protected lead for one approach, then the shared rest."""
+    net = sumolib.net.readNet(str(SIM / "macleod.net.xml"))
+    txt = add_file.read_text(encoding="utf-8")
+    for pre, (lead, opp, secs) in LEAD_SPLITS.items():
+        m = re.search(rf'<tlLogic id="({re.escape(pre)}[^"]*)"[^>]*>(.*?)</tlLogic>', txt, re.S)
+        if not m:
+            raise SystemExit(f"lead_splits: no signal {pre}")
+        idx = {"lead": set(), "opp": set(), "left": set()}
+        for c in net.getTLS(m.group(1)).getConnections():
+            e = c[0].getEdge().getID()
+            if e in (lead, opp):
+                idx["lead" if e == lead else "opp"].add(c[2])
+            if e == lead and c[0].getConnection(c[1]).getDirection() in ("l", "L"):
+                idx["left"].add(c[2])
+        phases = re.findall(r'<phase duration="(\d+)" state="([^"]+)"/>', m.group(2))
+        hit = [k for k, (d, st) in enumerate(phases)
+               if any(st[i] == "g" for i in idx["lead"]) and all(st[i] in "Gg" for i in idx["opp"])]
+        if len(hit) != 1:
+            raise SystemExit(f"lead_splits: {pre}: expected one shared phase, found {len(hit)}")
+        d, st = phases[hit[0]]
+        # only the left becomes protected; the lead's other links keep their letter (a 'g' merge
+        # stays a 'g': SUMO flags two 'G' links into one lane as unsafe)
+        lead_st = "".join(("G" if i in idx["left"] else c_) if i in idx["lead"] else ("r" if c_ in "Gg" else c_)
+                          for i, c_ in enumerate(st))
+        old = f'<phase duration="{d}" state="{st}"/>'
+        ind = re.search(r'\n(\s*)' + re.escape(old), m.group(2)).group(1)
+        new = f'<phase duration="{secs}" state="{lead_st}"/>\n{ind}<phase duration="{int(d) - secs}" state="{st}"/>'
+        body = m.group(2).replace(old, new, 1)
+        txt = txt[:m.start(2)] + body + txt[m.end(2):]
+        print(f"  lead phase: {m.group(1)[:30]} {lead} {secs} s of the {d} s shared phase")
+    add_file.write_text(txt, encoding="utf-8")
+
+
 if __name__ == "__main__":
     main()
     import sys as _sys
     _o = next((_sys.argv[i + 1] for i, x in enumerate(_sys.argv) if x == "--out"), str(SIM / "timings_estimated.add.xml"))
     clear_ror_conflicts(Path(_o))
+    lead_splits(Path(_o))

@@ -1,7 +1,7 @@
 """Drive along: sample trips from a run, drawn on a street map.
 
 Picks a handful of simulated cars by route pattern (Heritage -> north on
-Macleod to Glenmore, Blackfoot northbound end to end, a 42 Ave crossing,
+Macleod past Glenmore, Blackfoot northbound end to end, a 42 Ave crossing,
 Glenmore westbound through, Southland -> Macleod) plus a few random trips, and
 writes one self-contained HTML page (Leaflet, data inlined). The panel lists
 each trip: from/to streets, depart time, travel time, free-flow time, time spent
@@ -120,7 +120,7 @@ def analyse(vid: str, pts: list, net, end: float, info=None, moves: list | None 
     not guessed from the track; SUMO usually puts a moved car down 11-46 m ahead in the same second, which
     the old gap rule (over 1.5 s or 80 m) missed. At each move the line is cut and the two ends joined by a
     thin dashed line. Any other break in the track (a gap over 1.5 s or a jump over 80 m) is only cut."""
-    moves = sorted(moves or [])
+    moves = sorted(moves or [])          # (time, "stuck" or "crash")
     driving = info.still_driving if info is not None else pts[-1][0] >= end - 1
     ff = wait = 0.0
     stops = []
@@ -143,13 +143,14 @@ def analyse(vid: str, pts: list, net, end: float, info=None, moves: list | None 
     for i, (t, x, y, v, lane) in enumerate(pts):
         dt = dts[i]
         jump = 0
-        moved = bool(i) and any(pts[i - 1][0] < tm <= t for tm in moves)
+        why = next((w for tm, w in moves if i and pts[i - 1][0] < tm <= t), None)
+        moved = why is not None
         if i and (moved or t - pts[i - 1][0] > 1.5 or dist_m(pts[i - 1][1:3], (x, y)) > 80):
             jump = 1
             close_bin()
             if moved:
                 gaps.append([round(pts[i - 1][2], 5), round(pts[i - 1][1], 5), round(y, 5), round(x, 5),
-                             round(t - pts[i - 1][0])])
+                             round(t - pts[i - 1][0]), why])
             if run is not None:
                 stops.append(run); run = None
         lim, edge = _limit(net, lane)
@@ -294,7 +295,7 @@ def patterns(trips: list[dict], glenmore_lat: float) -> list[tuple[str, str, lis
             and metres_on(t, "Macleod Trail")[0] >= 600
 
     # review 13 and 21: "end to end" was wrong (the trip started on Heritage); say what the rule checks
-    return [("Heritage → north on Macleod → Glenmore", "her", [t for t in trips if her_mac_glen(t)]),
+    return [("Heritage → north on Macleod, past Glenmore", "her", [t for t in trips if her_mac_glen(t)]),
             ("North on Blackfoot for 3 km or more", "bf", [t for t in trips if blackfoot_nb(t)]),
             ("Across on 42 Ave", "42", [t for t in trips if ave42(t)]),
             ("Glenmore westbound, through", "gm", [t for t in trips if glenmore_wb(t)]),
@@ -478,7 +479,8 @@ const WEIGHT = [4, 6, 8, 10];   // line width by speed class: colour is never th
         }
       });
       t.gaps.forEach((g) => L.polyline([[g[0], g[1]], [g[2], g[3]]], { color: css("--ink"), weight: 2, dashArray: "4 5", opacity: 0.8 })
-        .bindTooltip("stood here 5 minutes; the model moved the car on", { sticky: true }).addTo(sel));
+        .bindTooltip(g[5] === "crash" ? "overlapped another car here; the model lifted it off and put it back further on"
+                     : "stood here 5 minutes; the model moved the car on", { sticky: true }).addTo(sel));
     }
     const end = (q, txt, fill) => L.circleMarker([q[0], q[1]], { radius: 8, color: css("--ink"), weight: 3, fillColor: fill, fillOpacity: 1 })
       .bindTooltip(txt, { direction: "top" }).addTo(sel);
@@ -670,8 +672,8 @@ def main() -> None:
     print(f"reading {fcd}")
     cars = read_fcd(fcd)
     moves: dict[str, list[float]] = defaultdict(list)
-    for tm, _, vid in rr.moved_on():
-        moves[vid].append(tm)
+    for tm, _, vid, why in rr.moved_on():
+        moves[vid].append((tm, why))
     trips = [t for vid, pts in cars.items()
              if len(pts) > 30 and (t := analyse(vid, pts, net, end, rr.cars.get(vid), moves.get(vid)))]
     n_drv = sum(1 for t in trips if t["driving"]); n_gap = sum(1 for t in trips if t["gaps"])

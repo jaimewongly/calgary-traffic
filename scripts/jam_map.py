@@ -15,7 +15,7 @@ legend for the progress page (build_viewer.py).
 
 Cars that want to enter but find the road ahead full wait outside the map;
 each entrance with 20 or more waiting gets a white badge with the count
-(entrances within 400 m share one). A hollow triangle marks a place where the
+(entrances within 350 m share one). A hollow triangle marks a place where the
 model moved 3 or more cars on after they stood 5 minutes, and a thin dashed
 grey main road is one that got under half the cars planned for it (they were
 held up earlier). Those come from tripinfo.xml, the route file, and sumo.log,
@@ -78,6 +78,8 @@ MAJOR = ("highway.motorway", "highway.primary", "highway.secondary", "highway.te
 # that light's cycle. Everywhere else, by speed against the limit. The legend says both.
 DELAY_CUTS = [0.5, 1.0, 2.0]         # delay per car, in cycles of the light
 APPROACH_M = 150.0                   # "into a light": the last 150 m before the stop line
+BEHIND_MIN_CARS, BEHIND_SHARE = 1.5, 1 / 3   # review 30: what counts as a queue behind the last 150 m
+CHECK_MIN_M = 20.0                   # review 30: the "standing at over half the limit" stop skips shorter pieces
 METRICS = {  # (attribute, class edges low->high badness, labels)
     "speed": ("speed ÷ limit; last 150 m into a light: delay per car, in light cycles", [0.7, 0.5, 0.3],
               ["moving: ≥70% of limit · at a light, under ½ cycle", "slow: 50–70% · at a light, ½–1 cycle",
@@ -106,12 +108,12 @@ SIDE_MIN_PRESENT, CUT_MIN_PER_H, CUT_MAX_ENDS = 1.5, 150.0, 0.2
 OCC_CRAWL = 15.0
 CUT = "#7b3fbf"
 # Review 17 (4d): badges for cars waiting outside, lifts, starved roads.
-BADGE_MIN, BADGE_MERGE_M = 20, 400.0
+BADGE_MIN, BADGE_MERGE_M = 20, 350.0   # review 35: the same 350 m as entrances_map.MERGE_M, so both say 953
 LIFT_MIN = 3
 STARVED_SHARE, STARVED_MIN_PER_H = 0.5, 120.0
 KEY_BADGE = ("cars waiting to get in: the road ahead is full, so the model holds them at the edge. "
              "In real life they would be queued further back, off this map.")
-KEY_LIFT = "a car stood here 5 minutes and the model moved it on"
+KEY_LIFT = "3 or more cars stood here 5 minutes in that frame's time, and the model moved them on"   # review 35: frames are quarter-hours (GIF) or half-hours (PNG)
 KEY_STARVED = "few cars reached here (held up earlier)"
 SHORT = {"Trail": "Tr", "Drive": "Dr", "Avenue": "Ave", "Street": "St", "Road": "Rd", "Boulevard": "Blvd",
          "Crescent": "Cres"}
@@ -211,6 +213,19 @@ def geh_by_site(run: Path, hour: int, ed15: list) -> list[tuple[dict, float]]:
         m = x.get("entered", 0.0) + x.get("departed", 0.0)
         res.append((s, math.sqrt(2 * (m - c) ** 2 / (m + c)) if m + c else 0.0))
     return res
+
+
+def along(sh: list, frac: float):
+    """(x, y, unit dx, unit dy) at a fraction of a line's length, or None for a line of no length."""
+    L = sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(sh, sh[1:]))
+    acc = 0.0
+    for p, q in zip(sh, sh[1:]):
+        dl = math.hypot(q[0] - p[0], q[1] - p[1])
+        if dl > 0 and acc + dl >= L * frac:
+            f = (L * frac - acc) / dl
+            return p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1]), (q[0] - p[0]) / dl, (q[1] - p[1]) / dl
+        acc += dl
+    return (sh[0][0], sh[0][1], 1.0, 0.0) if sh else None
 
 
 def colour_for(val: float, metric: str) -> str:
@@ -360,7 +375,7 @@ class Map:
         return ax_, ay_, (ax_ - bx) / L, (ay_ - by) / L
 
     def badges(self, waiting: dict[str, int]) -> list[tuple]:
-        """merge entrances within 400 m; keep groups with 20+ cars. -> [(x, y, ux, uy, n, label)]"""
+        """merge entrances within 350 m; keep groups with 20+ cars. -> [(x, y, ux, uy, n, label)]"""
         pts = []
         for eid, n in sorted(waiting.items(), key=lambda kv: -kv[1]):
             ep = self.entrance_point(eid)
@@ -385,9 +400,9 @@ class Map:
             out.append((*ep, n, label))
         return out
 
-    def lift_points(self, lifts: list[tuple[float, str, str]], b: float, e: float) -> list[tuple[float, float, int]]:
+    def lift_points(self, lifts: list[tuple], b: float, e: float) -> list[tuple[float, float, int]]:
         by_edge: dict[str, int] = defaultdict(int)
-        for t, lane, _ in lifts:
+        for t, lane, *_ in lifts:
             if b <= t < e:
                 by_edge[lane.rsplit("_", 1)[0]] += 1
         out = []
@@ -443,15 +458,32 @@ class Map:
             # Review 26 (finding 3): the delay is measured inside the last 150 m only, so a queue that creeps up
             # one green at a time never reads as more than a cycle or two there. A stop-line group is never drawn
             # better than the queued main-road piece directly behind it (classed by speed, not itself a stop line).
+            # Review 30: only a real queue counts: the piece behind holds at least BEHIND_MIN_CARS on average and
+            # carries at least BEHIND_SHARE of the approach's cars (a 0.2 m link one car used painted 178 m of
+            # Macleod dark red while it ran at 53% of the limit).
+            appr = data[eid].get("entered", 0.0)
             behind = [k[q.getID()] for q in self.edges[chain[-1]].getIncoming()
                       if q.getFunction() != "internal" and self.major(q) and q.getID() in k
-                      and q.getID() not in self.cycle and q.getID() not in chain]
-            if behind and max(behind) >= 2:
+                      and q.getID() not in self.cycle and q.getID() not in chain
+                      and data[q.getID()].get("present", 0.0) >= BEHIND_MIN_CARS
+                      and data[q.getID()].get("entered", 0.0) >= BEHIND_SHARE * appr]
+            # ... and the queue must run across the back of the window: the farthest piece of the 150 m is itself
+            # queued by speed (42 Ave SE at Blackfoot: moving at 67% at the back, a short Blackfoot piece behind).
+            if behind and max(behind) >= 2 and k.get(chain[-1], 0) >= 2:
                 c3 = max(c3, max(behind))
             for c in chain:
                 if c in k:
                     at_light[c] = max(at_light.get(c, 0), c3)
         k.update(at_light)
+        # Review 30: a build stop. "Standing queue" at over half the limit means a rule fired on the wrong thing.
+        # Pieces under CHECK_MIN_M are left out: a 0.3 m joint inside a crawling queue can read 53% from a few
+        # cars, and is under one pixel on the map.
+        bad = [(eid, data[eid]["speed"] / self.edges[eid].getSpeed()) for eid, c in k.items()
+               if c == 3 and self.major(self.edges[eid]) and self.edges[eid].getLength() >= CHECK_MIN_M
+               and data[eid]["speed"] > 0.5 * self.edges[eid].getSpeed()]
+        if bad:
+            raise SystemExit("drawn 'standing queue' at over half the limit: " +
+                             ", ".join(f"{e} ({100 * r:.0f}%)" for e, r in bad[:8]))
         return k
 
     def jam_km(self, data: dict, metric: str, starved: set | None = None) -> list[float]:
@@ -531,18 +563,10 @@ class Map:
         # one small arrowhead per direction on the long pieces, so the reader can tell which way a queue runs
         placed_arrows: list[tuple[float, float, float, float]] = []
         for _, sh, w in sorted(arrows, key=lambda t: -t[0]):
-            L = sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(sh, sh[1:]))
-            acc = 0.0
-            for p, q in zip(sh, sh[1:]):
-                dl = math.hypot(q[0] - p[0], q[1] - p[1])
-                if acc + dl >= L / 2 and dl > 0:
-                    f = (L / 2 - acc) / dl
-                    mx, my = p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1])
-                    ux, uy = (q[0] - p[0]) / dl, (q[1] - p[1]) / dl
-                    break
-                acc += dl
-            else:
+            pt = along(sh, 0.5)
+            if pt is None:
                 continue
+            mx, my, ux, uy = pt
             if any(math.hypot(mx - ax_, my - ay_) < ARROW_GAP_M and ux * bx + uy * by > 0.5
                    for ax_, ay_, bx, by in placed_arrows):
                 continue
@@ -550,7 +574,9 @@ class Map:
             ang = math.degrees(math.atan2(uy, ux))
             ax.scatter([mx], [my], s=(7.0 * lw_scale) ** 2, marker=(3, 0, ang - 90), c=INK, edgecolors="white",
                        linewidths=0.5, zorder=8)
+        markers = []
         for x, y, n in lifts or []:
+            markers.append((x, y))
             ax.scatter([x], [y], s=46 * lw_scale, marker="^", facecolors="white", edgecolors=INK,
                        linewidths=1.3, zorder=13)
         halo = [pe.withStroke(linewidth=3, foreground="white")]
@@ -561,12 +587,20 @@ class Map:
             e = self.edges.get(s["edge"])
             if e is None:
                 sys.exit(f"count site edge {s['edge']} is not in the network")
-            sh = e.getShape()
-            (ax0, ay0), (bx, by) = sh[0], sh[-1]
-            L = math.hypot(bx - ax0, by - ay0) or 1
-            # right-hand side of travel, so both directions show
-            px, py = (by - ay0) / L * 45, -(bx - ax0) / L * 45
-            mx, my = (ax0 + bx) / 2 + px, (ay0 + by) / 2 + py
+            if sides:
+                # review 30: on the piece's own drawn line, half way along (13 of 73 dots, put 45 m off the chord,
+                # sat nearer another road than their own)
+                kk = cls.get(e.getID(), 0)
+                w = (0.9 + 0.55 * min(e.getLaneNumber(), 4)) * CLASS_W[kk] * lw_scale * half
+                mx, my = along(side(e.getShape(), w), 0.5)[:2]
+            else:
+                sh = e.getShape()
+                (ax0, ay0), (bx, by) = sh[0], sh[-1]
+                L = math.hypot(bx - ax0, by - ay0) or 1
+                # right-hand side of travel, so both directions show
+                px, py = (by - ay0) / L * 45, -(bx - ax0) / L * 45
+                mx, my = (ax0 + bx) / 2 + px, (ay0 + by) / 2 + py
+            markers.append((mx, my))
             col, mk = site_style(g)
             ax.scatter([mx], [my], s=(60 if mk == "o" else 70) * lw_scale, c=col, marker=mk, edgecolors=INK,
                        linewidths=1.4, zorder=12)
@@ -593,16 +627,20 @@ class Map:
             sp.set_visible(False)
         ax.set_title(title, fontsize=(12.5 if lw_scale < 1.1 else 13) * lw_scale ** 0.5, color=INK, fontweight="bold", loc="left", pad=4)
         if placed:
-            self.untangle(ax, placed)
+            self.untangle(ax, placed, markers)
 
     @staticmethod
-    def untangle(ax, placed: list) -> None:
-        """move a badge (smaller counts first) that overlaps another badge or leaves the panel."""
+    def untangle(ax, placed: list, markers: list | None = None) -> None:
+        """move a badge (smaller counts first) that overlaps another badge, a marker (triangle or count dot;
+        review 30) or leaves the panel."""
+        from matplotlib.transforms import Bbox
         fig = ax.figure
         r = fig.canvas.get_renderer()
         frame = ax.get_window_extent(r)
         dy = (ax.get_ylim()[1] - ax.get_ylim()[0]) * 0.03
-        done = []
+        pad = 6 * fig.dpi / 72
+        done = [Bbox.from_extents(px - pad, py - pad, px + pad, py + pad)
+                for px, py in (ax.transData.transform(p) for p in markers or [])]
         for ab, bx, by, hx, hy in placed:   # biggest first
             W = ax.get_xlim()[1] - ax.get_xlim()[0]
             tries = [(bx, by, hx, hy)] + [(bx, by, h, hy) for h in (0.0, 1.0, 0.5) if h != hx] + \
@@ -640,9 +678,12 @@ def legend(fig, metric: str, sites: list, hour: int, y: float, fs: float = 11, s
            starved: bool = False) -> None:
     """stacked: road key above the count-site key (narrow GIF frames)."""
     name, _, labels = METRICS[metric]
-    h1 = [Line2D([], [], color=c, lw=3.2 * w, solid_capstyle="round") for c, w in zip([GOOD, FAIR, POOR, BAD], CLASS_W)]
-    h1.append(Line2D([], [], color=CUT, lw=3.2, solid_capstyle="round"))
+    # half width, as drawn (each direction on its own side; review 30: this legend still showed full width)
+    h1 = [Line2D([], [], color=c, lw=1.8 * w, solid_capstyle="round") for c, w in zip([GOOD, FAIR, POOR, BAD], CLASS_W)]
+    h1.append(Line2D([], [], color=CUT, lw=1.8, solid_capstyle="round"))
     labels = list(labels) + ["cut-through side street (side streets shown only when queued or cut through)"]
+    h1.append(Line2D([], [], color=INK, marker=(3, 0, -90), ls="", ms=7, mec="white", mew=0.5))
+    labels.append("each direction is drawn on its own side, on the right as you drive; the arrow shows which way")
     if starved:
         h1.append(Line2D([], [], color=MUTED, lw=1.4, ls=(0, (3, 2))))
         labels.append(KEY_STARVED)
@@ -763,15 +804,17 @@ def main() -> None:
                     f"to get onto the map." if "waiting" in s else "")
         footer = NO_DIAG + " " + FOOTER
     footer += " " + BASEMAP_CREDIT
-    lifts = rr.moved_on()
-    if lifts:
-        print(f"{len(lifts)} cars moved on after standing too long (sumo.log; stats.xml says {rr.stats.get('teleports')})")
+    every_lift = rr.moved_on()
+    lifts = [x for x in every_lift if x[3] == "stuck"]   # review 30: crashes are not "stood 5 minutes"
+    if every_lift:
+        print(f"{len(every_lift)} cars lifted off (sumo.log; stats.xml says {rr.stats.get('teleports')}): "
+              f"{len(lifts)} stood too long, {len(every_lift) - len(lifts)} crashes (not drawn)")
     ed15 = read_intervals(ed15p)
     have = sorted({ib for ib, _, _ in ed15})
     m = Map(net, [rr.signals_path], run.parent.parent if run.parent.name == "exp" else run.parent)
     # review 26 (finding 4): a piece in the run but not in the network used to be skipped without a word
     gone = sorted({eid for _, _, d in ed15 for eid in d if eid not in m.edges}
-                  | {lane.rsplit("_", 1)[0] for _, lane, _ in lifts if not lane.startswith(":")
+                  | {lane.rsplit("_", 1)[0] for _, lane, *_ in every_lift if not lane.startswith(":")
                      and lane.rsplit("_", 1)[0] not in m.edges})
     if gone:
         sys.exit(f"{len(gone)} road pieces of the run are not in {net.name} (e.g. {', '.join(gone[:5])}): "
@@ -840,8 +883,10 @@ def main() -> None:
     ex = [extras(b, e, d) for b, e, d in sl]
     kms = [(b, e, m.jam_km(d, a.metric, x[2])) for (b, e, d), x in zip(sl, ex)]
     if a.metric == "speed" and len(kms) > 1:
+        # review 30: not against the first panel, when the roads are still filling from empty
+        ref = kms[1]
         headline += (f" Standing queue on main roads: {kms[-1][2][3]:.1f} km at {clock(kms[-1][0])}–{clock(kms[-1][1])}, "
-                     f"{kms[0][2][3]:.1f} km at {clock(kms[0][0])}–{clock(kms[0][1])}.")
+                     f"{ref[2][3]:.1f} km at {clock(ref[0])}–{clock(ref[1])}.")
     any_badge = any(x[0] for x in ex); any_lift = any(x[1] for x in ex); any_starved = any(x[2] for x in ex)
     for ax in list(axs.flat)[len(sl):]:
         ax.set_visible(False)

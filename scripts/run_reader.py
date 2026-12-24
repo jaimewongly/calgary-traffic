@@ -282,18 +282,25 @@ class Run:
         return (f"{s.get('inserted', 0):,} cars got onto the map, {s.get('running', 0):,} were still driving at "
                 f"the end, {s.get('waiting', 0):,} were still waiting to get in")
 
-    def moved_on(self) -> list[tuple[float, str, str]]:
-        """(time, lane, vehicle) for each car the model moved on after standing too long, from sumo.log."""
+    def moved_on(self, stuck_only: bool = False) -> list[tuple[float, str, str, str]]:
+        """(time, lane, vehicle, reason) for each car the model lifted off the road, from sumo.log. Reason is
+        "stuck" (waited too long: jam, yield or wrong lane) or "crash" (a collision). Review 30: 29 of seed 1's
+        119 lifts were crashes, drawn as cars that stood 5 minutes. stuck_only keeps the "stuck" ones."""
         out = []
         if self.log_path is None:
             return out
-        rx = re.compile(r"Teleporting vehicle '([^']+)';.*?lane='([^']*)'.*?time=(\d+(?:\.\d+)?)")
+        rx = re.compile(r"Teleporting vehicle '([^']+)'; ([^,]*?),.*?lane='([^']*)'.*?time=(\d+(?:\.\d+)?)")
         with open(self.log_path, encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 if "Teleporting vehicle" in line and "lane='" in line:
                     m = rx.search(line)
                     if m:
-                        out.append((float(m.group(3)), m.group(2), m.group(1)))
+                        why = "crash" if "collision" in m.group(2) else "stuck" if "waited too long" in m.group(2) \
+                            else None
+                        if why is None:
+                            raise ReaderError(f"sumo.log: a lift of an unknown kind: {line.strip()[:160]}")
+                        if why == "stuck" or not stuck_only:
+                            out.append((float(m.group(4)), m.group(3), m.group(1), why))
         return out
 
     def last_routes(self, ids: set[str]) -> dict[str, tuple[list[str], list[float]]]:

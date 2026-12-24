@@ -424,6 +424,20 @@ ARMS = set(filter(None, os.environ.get("REVIEW23_ARMS", "").split(",")))
 # through lane dead-ended 37 m on. Photo: two continuous through lanes. ELBOW5 A 978 -> 1,092
 # (0 -> 5 of 5 seeds), ELBOW4 B 1 -> 5 of 5.
 AERIAL_CONS += [("460544448#0", "1270800555", [(0, 0), (1, 1), (1, 2)])]
+if True:   # wbramp, adopted after r31 (seeds 6-10: neutral on score; ramp waiting ~2,450 s -> 4 s)
+    # Review 33: the Glenmore WB off-ramp to Macleod is short of room. Photo: the third
+    # (kerb) lane opens at the side road, 95-105 m from the stop line (model 59 m), and
+    # two lanes run back 175-200 m (model 159 m). Wiring matches the paint; only length.
+    AERIAL_SPLITS["40253559"] = (30, "40253559_e")
+    AERIAL_LENGTHS["40253559"] = 44          # keeps review 17's 74 m in total
+    AERIAL_LENGTHS["40253559_e"] = 30
+    AERIAL_NUMLANES["40253559_e"] = 2
+    AERIAL_NUMLANES["464635546#1"] = 3
+    AERIAL_CONS += [("40253559", "40253559_e", [(0, 0), (0, 1)]),
+                    ("40253559_e", "464635546#0", [(0, 0), (1, 1)]),
+                    ("464635546#0", "464635546#1", [(0, 0), (0, 1), (1, 2)]),
+                    ("-47472277#0", "464635546#1", [(0, 0)]),
+                    ("464635546#1", "464635545", [(0, 0), (1, 1), (2, 2)])]
 if "sfdrive" in ARMS:
     # Southland & Fairmount: two 7-8 m driveway mouths had become signal legs, and WB's
     # median lane led only to one (OSM: left|||right).

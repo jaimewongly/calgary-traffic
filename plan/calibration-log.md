@@ -906,3 +906,113 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
   - It's now `LEAD_SPLITS` in `estimate_timings.py`. Only the left becomes protected; SUMO flagged the tested file's two 'G' links into one lane as unsafe, so that merge stays 'g'.
   - Because the built file differs from the tested one by that one letter, it's confirmed on fresh seeds 6–10 (r28) before it's committed.
 - **bestneed** is tested on top of 42lead in r28.
+
+### r28: confirm on fresh seeds 6–10, Dec 23–24
+
+- **r28_base** (r26_elbow49 on seeds 6–10): 65% (64–66), mean GEH 7.08. The 65% holds on fresh seeds.
+- **r28_lead** (`LEAD_SPLITS`, only the left protected): 67% (66–67), mean GEH 6.97.
+  - Per seed +0, +0, +3, +1 and +3, never lower. Neutral by both rules.
+  - **Target hit:** 42AVS2 B 1,032 → 1,114 (count 1,122) and 42AVS2A B 848 → 931 (935). MACLEOD13 S and 13A S hold.
+  - The sites that changed are all near the line: MACLEOD13A N 1 → 5/5 (GEH 5.2 → 4.3), MACLEOD17 N (unstable), and BLACKF7 B 1 → 0/5 (GEH 5.9 → 6.1).
+  - **Adopted, described as "target hit, neutral on score."** Headline on fresh seeds: 67% (66–67).
+- **r28_lead_bestneed** (lead + `departLane="best"` only where a start lane dead-ends): 66% (63–67).
+  - Per seed against base −3, +0, +3, +1 and +1 (mean +0.5), below lead alone (+1.4). Not-in −103.
+  - **Not adopted:** it adds nothing to the score on top of lead, and one seed is −3. r25's rule stays as it is.
+
+### r29: review 32's three arms, seeds 1–5, Dec 24
+
+Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90). All three are neutral by both rules. Flows are 4–5 pm, 5-seed means.
+
+| Arm | GEH<5 | per seed | mean GEH | not-in | target |
+|---|---|---|---|---|---|
+| spui (both ramp lefts in one phase) | 66% | +0, +0, +0, +0, −3 | 6.88 | +8 | EB ramp left 800 → 883/h (plan 894); WB left 647 → 658; ramp-left wait 1.4 → 1.0 veh-h; collisions 18 → 21 |
+| noloop (drop routes through both ramp lefts) | 64% | −1, −3, +1, −4, −3 | 7.05 | −24 | WB left 647 → 550 |
+| 42lag (NB lag 14 → 6 s, shared 14 → 22 s) | 66% | +0, −1, +1, +0, +0 | 6.98 | +24 | 42 Ave EB 124 → 126/h, wait 1.0 → 0.9 veh-h: no gain. **Dropped** |
+
+- **spui hits its target**, but main's demand doesn't load the WB ramp (+11 cars).
+  - MACLEOD13A N 5 → 1/5 is a masked site uncovered (review 34): it passed only because the EB ramp left was starved.
+  - **Not adopted yet.** It needs a run on the jammed helper build (arm0_base_s43), and the signal has to come from `estimate_timings.py`, not a hand-edited file.
+- **noloop is superseded.** Review 34 traced the loop to `duarouter --repair`: 16 fitted flows go 458089290#0 → 314490064#0 over a connection the network lacks. Deleting those cars only removes counts some sites rely on.
+  - It's replaced by **r30_reroute**, which keeps the 626 vehicles on the Glenmore mainline. Targets, set before the run: GLENMORE7 B moves toward its count, BLACKF3 B stays unchanged, and 464635539 drops about 131/h.
+- **Next: r30_wbramp** (review 33). Two network changes:
+  - the third lane on the Glenmore WB off-ramp opens from the side road;
+  - 30 m more of two lanes, behind the switch `REVIEW23_ARMS=wbramp`.
+  
+  Targets, set before the run: GLENMORE8 B, the right-turn time from 40253559 to 40253562, and speed on 40253559.
+
+### r30_wbramp, seeds 1–5, Dec 24
+
+- **67% (66–68)**, per seed +1, +0, +0, +3, +0 against r29_base, mean GEH 6.91 (+0.01), not-in +17. Neutral by both rules.
+- **Local targets hit:**
+  - waiting on `464635546#0` fell from 2,049 to 19 s, and on `40253559` from 889 to 0 s;
+  - speed on `40253559` rose from 39 to 46 km/h;
+  - the right turn (`40253562`) holds at 662/h, with no blocking.
+- **Count target not moved:** GLENMORE8 B 4,636 → 4,653 (count 5,119). On main's demand the ramp isn't what holds that site back.
+- **Sites that changed:** only MACLEOD17 N (unstable), MACLEOD17 S 0 → 1/5, and ELBOW4 B 5 → 4/5 (flow the same).
+- **Verdict: a photo-matched geometry fix,** neutral on the score, that takes away the storage limit behind the demand lottery. It's a candidate for adoption together with r30_reroute, to be confirmed on seeds 6–10 against r28_lead once both are in the build pipeline.
+
+### r30_reroute, seeds 1–5, Dec 24
+
+- **65% (64–67)**, per seed −1, +0, +0, −1, −3 against r29_base, mean GEH 6.93 (+0.06), not-in +40. Neutral by both rules.
+- **Targets missed** (set before the run):
+  - GLENMORE7 B 3,315 → 3,312 (no change);
+  - BLACKF3 B GEH 2.6 → 3.3 (meant to stay unchanged);
+  - GLENMORE8 B planned 4,917 → 4,785, GEH 6.9 → 8.2.
+- **Why (corrected after review 35):** my first reading, "a U-turn back east", was wrong.
+  - `314490064#0` and the flows' last edge `53655597` both run **west**. `53655597` is a one-lane edge that ends at the model boundary beside the Glenmore WB mainline exit `276917739`.
+  - So these are westbound through trips on a false path: off at Macleod, back on at once.
+  - The arm kept the last edge `53655597`, which can only be reached through that ramp. So the shortest path sent 72/h off Blackfoot at 42 Ave and 59/h off Glenmore at Centre St, and none passed GLENMORE7 B.
+- **Not adopted.**
+  - The true mainline arm is **r32_mainline**: the 589 loop vehicles stay on Glenmore, `48238002` → `1389218070` → `276917739`.
+  - Targets, set before the run: GLENMORE7 B GEH 4.6 → about 2.4, GLENMORE8 B unchanged, and `464635539` down about 131/h.
+  - For the demand fit: don't end trips on `53655597` from upstream of the Macleod exit.
+
+### r31_wbramp: confirmed on fresh seeds 6–10, Dec 24. **Adopted**
+
+- **Built through `rebuild.py`** with the switch on. Net `a77fec19351d`, demand `2343cf019220`, signals unchanged (`f18d5ab416eb`).
+  - The build needed rebuild.py's new split-edge gap fill (6a4fce8). The honest repair share is now 10.1%; the old 21.8% counted split-edge fills as repairs.
+- **Score:** 66% (66–67) against r28_lead's 67% (66–67). Per seed +0, +1, −1, −1, +0; mean GEH 7.00 (+0.03); not-in +8. Neutral by both rules. The only site that changed is MACLEOD17 N (unstable in the reference).
+- **Targets hit:**
+  - waiting on `464635546#0` 1,774 → 4 s, and on `40253559` 673 → 0 s;
+  - speed on `40253559` 41 → 46 km/h;
+  - the right turn holds at 664/h.
+- **Adopted** as a photo-matched geometry fix with no site lost. The headline stays 67% on seeds 6–10 until the pages are rebuilt from a run of this model.
+- **Still to do (review 35):** spui and wbramp together, on the jammed helper build, before spui is adopted.
+
+### Demand helper: review 28 arm under review 31's ramp guard, Dec 24 (branch commit 529cf9e, not merged)
+
+- **Stage 1** (9 sampler builds per arm, guard on in both, 1 SUMO seed, verdict on the 70 shared sites; report format written before scoring):
+  - the arm passed 35–46 (median 40), and none of its builds jammed;
+  - the baseline passed 23–48, with 6 of 9 jammed (median of its 3 clean builds 37);
+  - rank-sum 68.5 of 81 (bar 60): **better at stage 1**.
+- **Stage 2:** the median build (`r28g_arm_s2`) was rebuilt as a package with its own signals on the uturn53 network.
+  - It scored 68% (60–71), 44/73, mean GEH 6.26, **not-in 108**, against r28ref's 66% / 48 / 6.65 / 1,387. I checked these against the helper's log.
+  - **Held by the guards:** 7 sites go from 5/5 to 0/5: MACLEOD12 S, MACLEOD14 S, MACLEOD15 N, ELBOW4 B, ELBOW6 B, GLENMORE8 A, SOUTHL5 B.
+  - On the 70 shared sites it is level (per seed 0, +1, −9, +3, +1).
+  - The same flows on main's signals score 53%, so the package's own signals are essential.
+- **The jam isn't one movement.** Unguarded builds jam with the Macleod left anywhere between 773 and 925. The first slowdown in arm0_base_s43 is the Glenmore WB weave on `217651089`.
+- **Side-exit rule** (from past `48238002`, ending on `53655597`): it touches 27–120 cars/h per build. It hasn't been run in a build yet.
+- **Not adopted.** Next, find out why the 7 lost sites fall; all are now under their counts.
+
+### r32_mainline, seeds 1–5, Dec 24
+
+- **The arm:** the 589 loop vehicles kept on the Glenmore WB mainline (`48238002` → `1389218070` → `276917739`), on the pre-wbramp model, against r29_base.
+- **Score:** 65% (64–67), per seed +1, −3, +0, −1, −3; mean GEH 6.82 (−0.07); not-in −4. Neutral by both rules.
+- **Targets hit** (set before the run):
+  - GLENMORE7 B 3,315 → 3,450, GEH 4.6 → 2.3;
+  - GLENMORE8 B 4,636 → 4,660 (6.9 → 6.6);
+  - BLACKF3 B 1,858 → 1,864 (2.6 → 2.5).
+- **Sites that changed:** MACLEOD17 N (unstable) and MACLEOD13A N 5 → 2/5 (GEH 4.5 → 4.9), the masked site review 34 described.
+- **Next step:** it's now a route rule in `rebuild.py` (trips past `48238002` ending on `53655597` get the mainline tail). With 16 flows rewritten, the signals re-estimate slightly at a few junctions, so it's being confirmed as built (r33, seeds 6–10, against r31_wbramp).
+
+### r33_mainline: confirmed as built on seeds 6–10, Dec 24. **Adopted**
+
+- **Built by `rebuild.py`** with the mainline route rule (16 flows). Demand `25248e45ca93`; signals re-estimated, `84041b0c1f95`, a few seconds' change at a few junctions; net `a77fec19351d`.
+- **Against r31_wbramp:** 65% (64–66), per seed +0, −3, −1, −1, −3; **mean GEH 6.85 (−0.16)**; not-in −28. Neutral by both rules.
+- **Targets hit:**
+  - GLENMORE7 B 3,307 → 3,461, GEH 4.8 → 2.1;
+  - GLENMORE8 B 4,625 → 4,655 (7.1 → 6.6);
+  - BLACKF3 B 1,856 → 1,862 (2.7 → 2.5).
+- **Sites that changed:** MACLEOD17 N (unstable) and MACLEOD13A N 5 → 0/5 (GEH 4.3 → 5.2).
+  - MACLEOD13A N is the masked site of review 34: it is over its count and passed only while the EB ramp left was starved. It's logged as uncovered, not a regression.
+- **Adopted:** the routes now match how drivers would actually go, and mean GEH is better. **The headline on seeds 6–10 is now 65% (64–66), mean GEH 6.85.** The pages get rebuilt from r33_mainline_s6.
