@@ -72,11 +72,27 @@ def summary(run: Run, net) -> dict:
             groups.append({"x": x, "y": y, "n": n, "wait": waiting[eid], "name": net.getEdge(eid).getName() or "",
                            "edges": [eid]})
     big = [g for g in groups if g["n"] >= 40]
+    # review 30: cars wait at starts inside the map too (Adams Cres, 329 at 5:00); ring those as well
+    shown = {e for g in big for e in g["edges"]}
+    extra: list[dict] = []
+    for eid, w in waiting.most_common():
+        if eid in shown or not net.hasEdge(eid):
+            continue
+        x, y = net.getEdge(eid).getShape()[0]
+        g = next((g for g in big + extra if math.hypot(g["x"] - x, g["y"] - y) < MERGE_M), None)
+        if g is not None:
+            if g in extra:
+                g["wait"] += w
+            else:
+                g["wait"] += w; g["edges"].append(eid)
+            continue
+        extra.append({"x": x, "y": y, "n": 0, "wait": w, "name": net.getEdge(eid).getName() or "", "edges": [eid]})
+    wait_spots = [g for g in extra if g["wait"] >= 50]
     total = sum(starts.values()); at_edge = sum(g["n"] for g in groups)
     slots = [per15[k] for k in sorted(per15)]
     peak = max(per15, key=per15.get) if per15 else 0
     elbow = [g for g in big if g["name"].startswith("Elbow Drive")]
-    return {"starts": starts, "waiting": waiting, "groups": groups, "big": big, "inside": inside,
+    return {"starts": starts, "waiting": waiting, "groups": groups, "big": big, "inside": inside, "wait_spots": wait_spots,
             "total": total, "at_edge": at_edge, "inside_n": total - at_edge, "start_roads": len(roads),
             "per15_min": min(slots) if slots else 0, "per15_max": max(slots) if slots else 0,
             "peak_from": run.begin + peak * 900, "never_in": sum(waiting.values()),
@@ -123,6 +139,11 @@ def main() -> None:
         ax.annotate(label, (g["x"], g["y"]), xytext=(9, 7), textcoords="offset points", fontsize=8.5,
                     fontweight="bold", color="#b00000" if g["wait"] >= 50 else "#1e3a8a", zorder=5,
                     bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.8))
+    for g in sm["wait_spots"]:
+        ax.scatter([g["x"]], [g["y"]], s=60, facecolor="none", edgecolor="#d00000", lw=2.2, zorder=4)
+        ax.annotate(f"{g['wait']:,} waiting", (g["x"], g["y"]), xytext=(9, -12), textcoords="offset points",
+                    fontsize=8.5, fontweight="bold", color="#b00000", zorder=5,
+                    bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.8))
     (x0, y0), (x1, y1) = net.getBBoxXY()
     ax.set_xlim(x0 - 250, x1 + 250); ax.set_ylim(y0 - 250, y1 + 250)
     ax.set_aspect("equal"); ax.axis("off")
@@ -134,8 +155,9 @@ def main() -> None:
     fig.tight_layout(rect=(0, 0.04, 1, 1))
     out = a.out or a.runs / f"entrances_{a.run}.png"
     fig.savefig(out, dpi=150)
+    ringed = sum(g["wait"] for g in big if g["wait"] >= 50) + sum(g["wait"] for g in sm["wait_spots"])
     print(f"wrote {out}: {len(big)} entrances, {at_edge} at edge, {total - at_edge} inside, "
-          f"{sum(waiting.values())} never in")
+          f"{sum(waiting.values())} never in, {ringed} of them ringed")
     for g in sorted(big, key=lambda g: -g["n"])[:14]:
         print(f"  {g['name'][:28]:28} {g['n']:6}/h  waiting {g['wait']}")
 
