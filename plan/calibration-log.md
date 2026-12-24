@@ -950,3 +950,15 @@ Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90).
 - **Count target not moved:** GLENMORE8 B 4,636 → 4,653 (count 5,119). On main's demand the ramp isn't what holds that site back.
 - **Sites that changed:** only MACLEOD17 N (unstable), MACLEOD17 S 0 → 1/5, and ELBOW4 B 5 → 4/5 (flow the same).
 - **Verdict: a photo-matched geometry fix,** neutral on the score, that takes away the storage limit behind the demand lottery. It's a candidate for adoption together with r30_reroute, to be confirmed on seeds 6–10 against r28_lead once both are in the build pipeline.
+
+### r30_reroute, seeds 1–5, Dec 24
+
+- **65% (64–67)**, per seed −1, +0, +0, −1, −3 against r29_base, mean GEH 6.93 (+0.06), not-in +40. Neutral by both rules.
+- **Targets missed** (set before the run):
+  - GLENMORE7 B 3,315 → 3,312 (no change);
+  - BLACKF3 B GEH 2.6 → 3.3 (meant to stay unchanged);
+  - GLENMORE8 B planned 4,917 → 4,785, GEH 6.9 → 8.2.
+- **Why:** the 16 flows aren't through trips. They come off Glenmore westbound, go south on Macleod, and join the **eastbound** on-ramp (`314490064#0`) back the way they came. That's a U-turn, which a single-point interchange can't make.
+  - There is no "mainline" route for them. A shortest path (free-flow time, ramp edges excluded) sent them via Fairmount and 42 Ave instead.
+  - The repair loop at least passed GLENMORE8 B, which is why removing it costs that site.
+- **Not adopted.** The fix belongs in the demand fit: the sampler shouldn't create off-ramp → opposite on-ramp trips at this interchange. It's passed to the demand helper along with review 31's 720/h guard.
