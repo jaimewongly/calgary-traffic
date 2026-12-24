@@ -182,6 +182,10 @@ def main() -> None:
     gone = collections.Counter()
 
     ends_gone = collections.Counter()
+    filled = collections.Counter()
+    _succ: dict[str, set[str]] = collections.defaultdict(set)
+    for a_, b_ in _re.findall(r'<connection from="([^":][^"]*)" to="([^":][^"]*)"', (SIM / "macleod.net.xml").read_text(encoding="utf-8")):
+        _succ[a_].add(b_)
 
     def _keep(m):
         edges = m.group(1).split()
@@ -192,13 +196,27 @@ def main() -> None:
         for e in edges:
             if e not in known:
                 gone[e] += 1
-        return f'edges="{" ".join(kept)}"'
+        # An edge split in the network (AERIAL_SPLITS) leaves a one-edge gap: fill it
+        # here rather than count it as a repair. Only when exactly one edge bridges it.
+        out = kept[:1]
+        for b in kept[1:]:
+            a = out[-1]
+            if b not in _succ.get(a, ()) and a in _succ:
+                mid = [m for m in _succ[a] if b in _succ.get(m, ())]
+                if len(mid) == 1:
+                    out.append(mid[0])
+                    filled[mid[0]] += 1
+            out.append(b)
+        return f'edges="{" ".join(out)}"'
     src_txt = _re.sub(r'edges="([^"]*)"', _keep, src_txt)
     if ends_gone:
         stop("a route's first or last edge is gone from the network (trips would change where they start or end): "
              + ", ".join(f"{e} ({n})" for e, n in ends_gone.most_common(8)))
     src = SIM / "demand_src_clean.rou.xml"
     src.write_text(src_txt, encoding="utf-8")
+    if filled:
+        print("   split edges filled into routes before repair:",
+              ", ".join(f"{e} ({n})" for e, n in filled.most_common(8)))
     if gone:
         print("   edges gone from the network, dropped from routes before repair:",
               ", ".join(f"{e} ({n})" for e, n in gone.most_common(8)))
@@ -206,7 +224,6 @@ def main() -> None:
                 "--repair", "--weights.priority-factor", "3", "-o", str(out), "--no-step-log"], "duarouter")
     (SIM / "macleod.rou.alt.xml").unlink(missing_ok=True)
     (SIM / "demand.rou.alt.xml").unlink(missing_ok=True)
-    (SIM / "demand_src_clean.rou.xml").unlink(missing_ok=True)
     # The driver settings come from build_demand.DRIVER_VTYPE, not from the committed demand file
     import re as _re
     vt = _re.search(r"DRIVER_VTYPE = \((.*?)\)\n", (ROOT / "scripts" / "build_demand.py").read_text(encoding="utf-8"), _re.S)
@@ -219,7 +236,9 @@ def main() -> None:
     out.write_text(txt, encoding="utf-8")
     print(f"   departLane best for {nb} cars, free for {nf} starting on a motorway or trunk")
     print("   drivers:", _re.search(r'lcStrategic="[^"]*".*?impatience="[^"]*"', vtype).group(0))
-    before, after = routes_of(DEMAND_SRC), routes_of(out)
+    # against the cleaned source: dropped edges and filled split edges are not repairs
+    before, after = routes_of(src), routes_of(out)
+    src.unlink(missing_ok=True)
     n_before = sum(n for _, n in before.values())
     lost = n_before - len(after)
     changed = sum(1 for k, (edges, _) in after.items()
