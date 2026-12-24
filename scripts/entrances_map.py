@@ -22,7 +22,7 @@ import matplotlib.pyplot as plt
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sumolib  # noqa: E402
 from jam_map import basemap, BASEMAP_ALPHA, BASEMAP_CREDIT, SIM  # noqa: E402
-from run_reader import Run  # noqa: E402
+from run_reader import ReaderError, Run  # noqa: E402
 
 H0, H1 = 57600, 61200          # 4-5 pm, the scored hour
 MERGE_M = 350                  # entrances this close together are drawn as one
@@ -37,7 +37,7 @@ def summary(run: Run, net) -> dict:
     veh = re.compile(r'<vehicle [^>]*depart="([\d.]+)"')
     edges = re.compile(r'edges="([^"]+)"')
     dep = None
-    for line in open(run.routes_path, encoding="utf-8"):
+    for line in open(run.routes_path, encoding="utf-8"):  # hash-checked by Run (review 26)
         m = veh.search(line)
         if m:
             dep = float(m.group(1))
@@ -88,8 +88,13 @@ def main() -> None:
     ap.add_argument("run")
     ap.add_argument("--runs", type=Path, default=SIM / "runs", help="folder holding exp/ (default sim/macleod/runs)")
     ap.add_argument("--out", type=Path, help="default: <runs>/entrances_<run>.png")
+    ap.add_argument("--net", type=Path, help="the run's network (default: run.json's frozen copy)")
+    ap.add_argument("--routes", type=Path, help="the run's route file (default: run.json's frozen copy)")
     a = ap.parse_args()
-    run = Run(a.runs / "exp" / a.run)
+    try:
+        run = Run(a.runs / "exp" / a.run, net=a.net, routes=a.routes)
+    except ReaderError as ex:
+        sys.exit(str(ex))
     net = sumolib.net.readNet(str(run.net_path))
     sm = summary(run, net)
     starts, waiting, groups, big, inside = sm["starts"], sm["waiting"], sm["groups"], sm["big"], sm["inside"]

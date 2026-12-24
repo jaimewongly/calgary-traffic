@@ -21,8 +21,10 @@ which experiment.py --diag writes for seed 1 (read by run_reader.py). Without
 tripinfo.xml the map still draws, with a note in the footer.
 
 Needs the run's 15-minute edge data (ed15.xml), which experiment.py writes
-with --detail or --diag. The network is taken from the run's run.json (written by
-experiment.py) or --net, else sim/macleod/macleod.net.xml.
+with --detail or --diag. The network, route file and signal plan are the run's frozen copies
+(run.json "frozen"), or --net, --routes and --signals; each is checked against its recorded hash
+(run_reader.checked_inputs) and the map stops if one differs, or if the run has a road piece the
+network does not (review 26, finding 4).
 
 Run:
   .venv/Scripts/python scripts/experiment.py "myrun" --hours 2 --detail
@@ -359,8 +361,7 @@ class Map:
         for eid, n in sorted(waiting.items(), key=lambda kv: -kv[1]):
             ep = self.entrance_point(eid)
             if ep is None:
-                print(f"  {n} waiting at {eid}: not in the network, no badge")
-                continue
+                sys.exit(f"{n} cars waiting at {eid}, which is not in the network")
             e = self.edges[eid]
             pts.append([ep, n, street(e.getName()) if e.getName() else ""])
         groups: list[list] = []   # [anchor (x,y,ux,uy), total, [names], members]
@@ -503,7 +504,7 @@ class Map:
         for s, g in sites:
             e = self.edges.get(s["edge"])
             if e is None:
-                continue
+                sys.exit(f"count site edge {s['edge']} is not in the network")
             sh = e.getShape()
             (ax0, ay0), (bx, by) = sh[0], sh[-1]
             L = math.hypot(bx - ax0, by - ay0) or 1
@@ -665,7 +666,9 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run", type=Path, help="run folder, e.g. sim/macleod/runs/exp/base")
-    ap.add_argument("--net", type=Path, help="network file (default: from the run's run.json)")
+    ap.add_argument("--net", type=Path, help="network file (default: run.json's frozen copy)")
+    ap.add_argument("--routes", type=Path, help="route file (default: run.json's frozen copy)")
+    ap.add_argument("--signals", type=Path, help="signal plan the run loaded (default: run.json's frozen copy)")
     ap.add_argument("--metric", choices=list(METRICS), default="speed")
     ap.add_argument("--step", type=int, choices=[15, 30, 60], default=30, help="minutes per PNG panel")
     ap.add_argument("--gif-step", type=int, choices=[15, 30, 60], default=15, help="minutes per GIF frame")
@@ -684,14 +687,11 @@ def main() -> None:
     if not ed15p.exists():
         sys.exit(f"{ed15p} not found: this run has no 15-minute edge data. "
                  f"Re-run it with experiment.py --detail (e.g. --hours 2 --detail for 3-5 pm).")
-    net = a.net
-    if net is None and (run / "run.json").exists():
-        net = Path(json.loads((run / "run.json").read_text(encoding="utf-8"))["net"])
-    net = net or SIM / "macleod.net.xml"
     try:
-        rr = Run(run)
+        rr = Run(run, net=a.net, routes=a.routes, signals=a.signals, need=("net", "routes", "signals"))
     except ReaderError as ex:
         sys.exit(str(ex))
+    net = rr.net_path
     end_t = min(a.end, rr.end)
     if rr.has_trips:
         tot = rr.totals()
@@ -715,11 +715,18 @@ def main() -> None:
         print(f"{len(lifts)} cars moved on after standing too long (sumo.log; stats.xml says {rr.stats.get('teleports')})")
     ed15 = read_intervals(ed15p)
     have = sorted({ib for ib, _, _ in ed15})
-    m = Map(net, rr.meta.get("additional", []), run.parent.parent if run.parent.name == "exp" else run.parent)
+    m = Map(net, [rr.signals_path], run.parent.parent if run.parent.name == "exp" else run.parent)
+    # review 26 (finding 4): a piece in the run but not in the network used to be skipped without a word
+    gone = sorted({eid for _, _, d in ed15 for eid in d if eid not in m.edges}
+                  | {lane.rsplit("_", 1)[0] for _, lane, _ in lifts if not lane.startswith(":")
+                     and lane.rsplit("_", 1)[0] not in m.edges})
+    if gone:
+        sys.exit(f"{len(gone)} road pieces of the run are not in {net.name} (e.g. {', '.join(gone[:5])}): "
+                 "this is not the network the run used")
     sites = geh_by_site(run, a.geh_hour, ed15)
     prefix = a.out_prefix or run / "jam_map"
     # review 21: the file name is every network there has ever been; the hash names this one
-    title_run = f"{run.name} · network {rr.meta.get('net_sha256', '?')[:12]}"
+    title_run = f"{run.name} · network {rr.net_sha}"
     plan = rr.plan_entries(m.net, a.begin, a.end, 900) if rr.has_trips else {}
     geh_b, geh_e = a.geh_hour * 3600, (a.geh_hour + 1) * 3600
 
@@ -735,7 +742,9 @@ def main() -> None:
         out = set()
         for eid, n in want.items():
             ed = m.edges.get(eid)
-            if ed is None or not m.major(ed) or n / hours < STARVED_MIN_PER_H or ed.getLength() < 40:
+            if ed is None:
+                sys.exit(f"route file edge {eid} is not in {net.name}")
+            if not m.major(ed) or n / hours < STARVED_MIN_PER_H or ed.getLength() < 40:
                 continue
             x = d.get(eid)
             got = x["entered"] if x else 0.0
@@ -848,7 +857,7 @@ def main() -> None:
                 optimize=True)
     # the legend for the page, as data (build_viewer.py renders it as HTML)
     n_sites = [sum(1 for _, g in sites if lo <= g < hi) for lo, hi in [(0, 5), (5, 10), (10, 1e9)]] if sites else []
-    leg = {"run": run.name, "net_sha256": rr.meta.get("net_sha256", ""), "metric": a.metric,
+    leg = {"run": run.name, "net_sha": rr.net_sha, "metric": a.metric,
            "colours": [GOOD, FAIR, POOR, BAD], "widths": CLASS_W, "cut": CUT, "muted": MUTED,
            "rows": [list(r) for r in LEGEND_ROWS], "delay_cuts": DELAY_CUTS, "approach_m": APPROACH_M,
            "sites": n_sites, "site_hour": [clock(geh_b), clock(geh_e)],

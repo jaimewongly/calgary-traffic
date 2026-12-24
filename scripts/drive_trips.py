@@ -22,7 +22,8 @@ FCD alone, with a note in the footer.
 
 Needs per-car positions from the run: run experiment.py with --fcd-sample
 (e.g. 0.02 = 2 % of cars, written to <run>/fcd.xml.gz; 3 % of a jammed 3-5 pm run was 25 MB).
-The network comes from the run's run.json, or --net.
+The network and route file are the run's frozen copies (run.json "frozen"), or --net and --routes,
+checked against their recorded hashes (run_reader.checked_inputs; review 26, finding 4).
 
 Run:
   .venv/Scripts/python scripts/experiment.py "myrun" --hours 2 --detail --fcd-sample 0.02
@@ -30,7 +31,7 @@ Run:
       -> sim/macleod/runs/trips_myrun.html (gitignored)
   --docs        also write docs/trips.html (for GitHub/GitLab pages; commit it yourself)
   --random N    number of random trips (default 3), --seed S
-  --net FILE    network, if the run has no run.json
+  --net FILE --routes FILE   the run's network and route file, if run.json has no frozen copies
 """
 from __future__ import annotations
 
@@ -375,7 +376,7 @@ PAGE = r"""<!DOCTYPE html>
 <body>
 <div id="map" aria-label="Map of sample trips"></div>
 <div class="top">
-  <a class="card title" href="./" aria-label="Back to the progress page"><b>Drive along</b><span>‹ Calgary traffic model · run __RUN__</span></a>
+  <a class="card title" href="./" aria-label="Back to the progress page"><b>Drive along</b><span>‹ Calgary traffic model · __BUILT__</span></a>
   <button class="card iconbtn" id="theme" title="Light or dark" aria-label="Switch light or dark">◐</button>
 </div>
 <section class="sheet" aria-label="Sample trips">
@@ -637,7 +638,8 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run", type=Path)
-    ap.add_argument("--net", type=Path)
+    ap.add_argument("--net", type=Path, help="the run's network (default: run.json's frozen copy)")
+    ap.add_argument("--routes", type=Path, help="the run's route file (default: run.json's frozen copy)")
     ap.add_argument("--random", type=int, default=3)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", type=Path, help="default: sim/macleod/runs/trips_<run>.html")
@@ -649,11 +651,11 @@ def main() -> None:
     if fcd is None:
         sys.exit(f"no fcd.xml.gz in {run}: re-run it with experiment.py --diag (or --fcd-sample 0.02)")
     try:
-        rr = Run(run)
+        rr = Run(run, net=a.net, routes=a.routes)
     except ReaderError as ex:
         sys.exit(str(ex))
     meta = rr.meta
-    net_path = a.net or rr.net_path
+    net_path = rr.net_path
     begin, end = rr.begin, rr.end
     END = clock(end)
     print(f"reading {net_path}")
@@ -763,12 +765,15 @@ def main() -> None:
                 print(f"  Still waiting: {c.id} at {busiest} ({ent[busiest]} waiting there), wanted {clock(c.wanted)}")
     if not out:
         sys.exit("no trips to show")
-    note = (f"Sampled cars from run <b>{run.name}</b> (network {Path(net_path).parent.name}/{Path(net_path).name}). "
+    note = (f"Sampled cars from run <b>{run.name}</b> (network {rr.net_sha}, routes {rr.inputs['routes'][1]}). "
             "Door to door = waiting to get onto the map plus time on the road. "
             "Free-flow time = the same path driven at the speed limit. Stood still = time below 0.1 m/s; "
             f"a stop is standing still {MIN_STOP}+ s. {a.note}")
     footer = FOOTER if rr.has_trips else NO_DIAG + " " + FOOTER
-    html = (PAGE.replace("__RUN__", run.name).replace("__N__", str(len(out)))
+    from datetime import datetime
+    t = datetime.now()
+    built = f"Built {t:%b} {t.day}, {(t.hour - 1) % 12 + 1}:{t.minute:02d} {'am' if t.hour < 12 else 'pm'} from run {run.name}"
+    html = (PAGE.replace("__BUILT__", built).replace("__RUN__", run.name).replace("__N__", str(len(out)))
             .replace("__WINDOW__", f"{clock(begin)}–{clock(end)} pm").replace("__NOTE__", note)
             .replace("__HEAD__", head).replace("__FOOTER__", footer).replace("__END__", END)
             .replace("__ROADS__", json.dumps(road_labels(net), separators=(",", ":")))

@@ -21,10 +21,14 @@ import json
 import math
 import re
 import subprocess
+import sys
 import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from run_reader import ReaderError, checked_inputs  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / "sim" / "macleod"
@@ -64,7 +68,8 @@ def street(name: str) -> str:
 
 
 class Facts:
-    def __init__(self, runs: Path, run: str, sites: Path | None = None):
+    def __init__(self, runs: Path, run: str, sites: Path | None = None, net: Path | None = None,
+                 routes: Path | None = None):
         self.runs = Path(runs)
         self.exp = self.runs / "exp"
         self.run_name = run
@@ -76,6 +81,13 @@ class Facts:
         self.seeds = len(self.seed_dirs)
         self.sites = json.loads(Path(sites or SIM / "count_sites.json").read_text(encoding="utf-8"))
         self.meta = json.loads((self.run / "run.json").read_text(encoding="utf-8"))
+        # review 26 (finding 4): the run's own network and route file, hash-checked; relative paths are
+        # resolved against the repository root, the same as run_reader
+        try:
+            ins = checked_inputs(self.meta, {"net": net, "routes": routes})
+        except ReaderError as ex:
+            raise FactsError(str(ex))
+        (self.net_path, self.net_sha), (self.routes_path, self.routes_sha) = ins["net"], ins["routes"]
         self.results = self._read_results()
         self._scores: dict[str, dict] = {}
         self._net = None
@@ -186,7 +198,7 @@ class Facts:
     def net(self):
         if self._net is None:
             import sumolib
-            self._net = sumolib.net.readNet(self.meta["net"])
+            self._net = sumolib.net.readNet(str(self.net_path))
         return self._net
 
     def lane_street(self, lane: str) -> str:
@@ -241,13 +253,28 @@ class Facts:
     # ---- drivers and options, as the run used them ----
     @property
     def vtype(self) -> dict[str, str]:
-        rp = Path(self.meta["routes"])
+        rp = self.routes_path
         with rp.open(encoding="utf-8") as fh:
             for line in fh:
                 m = re.search(r'<vType\b[^>]*\bid="car"[^>]*>', line)
                 if m:
                     return dict(re.findall(r'(\w+)="([^"]*)"', m.group(0)))
         raise FactsError(f"no <vType id=\"car\"> in {rp}")
+
+    def depart_lanes(self) -> Counter:
+        """departLane value -> cars, over the whole route file the run used (r25: "best", or "free" where the
+        route starts on a motorway or trunk edge)."""
+        out: Counter = Counter()
+        rx = re.compile(r'<(vehicle|flow)\b[^>]*>')
+        with self.routes_path.open(encoding="utf-8") as fh:
+            for line in fh:
+                m = rx.search(line)
+                if m:
+                    tag = m.group(0)
+                    lane = re.search(r'\bdepartLane="([^"]*)"', tag)
+                    n = re.search(r'\bnumber="([^"]*)"', tag) if m.group(1) == "flow" else None
+                    out[lane.group(1) if lane else "first"] += int(float(n.group(1))) if n else 1
+        return out
 
     def arg(self, name: str, default: str | None = None) -> str:
         a = self.meta.get("args", [])
@@ -278,7 +305,7 @@ class Facts:
 
     # ---- the site table (site_table.py) ----
     def site_table(self) -> list[dict]:
-        p = self.runs / f"site_table_{self.arm}.csv"
+        p = getattr(self, "tables", self.runs) / f"site_table_{self.arm}.csv"
         if not p.exists():
             raise FactsError(f"no {p.name}: run  python scripts/site_table.py {self.arm}")
         rows = list(csv.DictReader(p.open(encoding="utf-8")))
