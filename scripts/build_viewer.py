@@ -595,7 +595,7 @@ PAGE = """<!DOCTYPE html>
   <h2>What the misses have in common</h2>
   <a href="site_causes.png"><img src="site_causes.png" __WH_site_causes.png__ alt="Bar chart: why count sites miss, by road" loading="lazy"></a>
   <ul>
-    <li>Almost every miss is the model having <b>too few cars</b>; only __OVER__ of __MISSES__ __OVERWORD__ over the count.</li>
+    <li>__ALLMISS__ miss is the model having <b>too few cars</b>; __OVERLINE__.</li>
     <li>The biggest single cause: the trip list asks for too few cars, and the model delivers exactly what it is asked.
     __BFPLAN__ of these __PLANOFF__ sites are on Blackfoot Trail.</li>
     <li>Next: __HELD__ sites miss because cars bound for them are still waiting to get in at an entrance, mostly Elbow Drive.
@@ -1033,7 +1033,9 @@ def main() -> None:
                         f"{(int(sm['peak_from'] + 900) // 3600 - 1) % 12 + 1}:{int(sm['peak_from'] + 900) % 3600 // 60:02d}",
             "__ELBOWH__": F(round(sm["elbow_per_h"], -1)), "__ELBOWW__": F(sm["elbow_waiting"]),
             "__NEVER__": F(sm["never_in"]),
-            "__OVER__": F(over), "__MISSES__": F(len(miss)), "__OVERWORD__": "is" if over == 1 else "are",
+            "__ALLMISS__": "Every" if over == 0 else "Almost every",
+            "__OVERLINE__": (f"none of the {F(len(miss))} is over the count" if over == 0 else
+                             f"only {F(over)} of {F(len(miss))} {'is' if over == 1 else 'are'} over the count"),
             "__PLANOFF__": F(len(plan_off)),
             "__BFUNDER__": F(sum(r["corridor"] == "Blackfoot Tr" and float(r["plan"]) < float(r["count"]) for r in plan_off)), "__BFPLAN__": F(sum(r["corridor"] == "Blackfoot Tr" for r in plan_off)),
             "__HELD__": F(len(held)),
