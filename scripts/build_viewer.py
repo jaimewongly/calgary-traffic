@@ -453,6 +453,10 @@ PAGE = """<!DOCTYPE html>
   ol.log time { display:block; color:var(--muted); font-size:13px; font-weight:600; }
   ul { padding-left:20px; margin:6px 0; } li { margin:4px 0; }
   footer { color:var(--muted); font-size:12.5px; margin-top:22px; }
+  .built { margin:0; }
+  #jamstill { width:100%; height:auto; border-radius:10px; display:block; }
+  .pbtn { font:inherit; font-size:14px; font-weight:700; min-height:40px; padding:8px 14px; margin-top:8px; border-radius:999px;
+    border:1.5px solid var(--line); background:transparent; color:inherit; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -494,7 +498,9 @@ PAGE = """<!DOCTYPE html>
 
 <section class="card">
   <h2>Where it jams</h2>
-  <a href="jam_map.gif"><img src="jam_map.gif" alt="Animated map of traffic on the model's roads, 3 to 5 pm, a quarter-hour a frame" loading="lazy"></a>
+  <div class="gifw"><a href="jam_map.gif"><img id="jamgif" src="jam_map.gif" alt="Animated map of traffic on the model's roads, 3 to 5 pm, a quarter-hour a frame" loading="lazy"></a>
+  <canvas id="jamstill" hidden aria-label="The jam map, paused"></canvas></div>
+  <button id="jampause" class="pbtn" aria-pressed="false">❚❚ Pause</button>
   __JAMLEGEND__
   <p class="small"><a href="jam_map.png">The four half-hours side by side, full size</a></p>
 </section>
@@ -564,6 +570,20 @@ PAGE = """<!DOCTYPE html>
 </footer>
 </main>
 <script>
+(() => {
+  // review 26: the GIF can be held still. Paused, the frame on screen is copied to a canvas and shown instead.
+  const img = document.getElementById("jamgif"), still = document.getElementById("jamstill"),
+        btn = document.getElementById("jampause");
+  btn.addEventListener("click", () => {
+    const pause = still.hidden;
+    if (pause) {
+      still.width = img.naturalWidth; still.height = img.naturalHeight;
+      still.getContext("2d").drawImage(img, 0, 0);
+    }
+    still.hidden = !pause; img.parentElement.hidden = pause;
+    btn.textContent = pause ? "▶ Play" : "❚❚ Pause"; btn.setAttribute("aria-pressed", pause);
+  });
+})();
 (() => {
   const KEY = "questions-answers-v1";
   let saved = {};
