@@ -24,8 +24,18 @@ SUMO comes from the `eclipse-sumo` pip package, so there's no separate install.
 
 ## Data and credits
 
-- Traffic volumes, count stations and signal locations: [City of Calgary Open Data](https://data.calgary.ca), under the Open Government Licence – City of Calgary.
-- Roads: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
+- **Roads:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the [Open Database Licence (ODbL)](https://opendatacommons.org/licenses/odbl/).
+  - `sim/macleod/macleod.osm.xml` is an unchanged OpenStreetMap extract taken on 2026-12-22 with the Overpass API. It is redistributed under the ODbL.
+  - The SUMO network built from it is a derived database under the same licence.
+- **City of Calgary data:** from [Open Calgary](https://data.calgary.ca), under the [Open Government Licence – City of Calgary](https://data.calgary.ca/d/Open-Data-Terms/u45n-7awa). It contains information licensed under the Open Government Licence – City of Calgary. The datasets used:
+  - Traffic Volumes for 2019, 2022, 2023 and 2024;
+  - Traffic Counts at Permanent stations;
+  - Traffic Signals;
+  - Traffic Incidents;
+  - Speed Limits. `data/raw/speeds.geojson` is a copy of this one, as downloaded for the model.
+- **Turning-movement counts:** from the City's CalTRACS site (trafficcounts.calgary.ca). These are used to time the signals. The site states no licence, so the download (`data/raw/tmc.json`) is not in this repository. `scripts/fetch_tmc.py` fetches it.
+
+To check that a checkout holds exactly the locked model, run `.venv\Scripts\python scripts\rebuild.py --check`. To rebuild it, run `rebuild.py`.
 - Simulator: [Eclipse SUMO](https://eclipse.dev/sumo/).
 - Basemap: Esri World Gray Canvas.
 

@@ -858,3 +858,34 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
 - Wrong-lane teleports in seed 1: 43 → 21. Collisions 17–24 per run.
 - `best_lanes()` lives in `rebuild.py`, and `build_demand.py` uses the same function. The rebuilt demand matches the tested file, apart from SUMO's dated header.
 - **Headline: 63% GEH<5.**
+
+### Review 25: pipeline changes, Dec 23
+
+- **Hashes:** `rebuild.sha()` now hashes from the root element with CRLF turned to LF, so the same build gets the same hash in any folder. The lock was rewritten in this form.
+- **`rebuild.py --check`** compares the inputs and the built files with the lock, without building anything.
+- **`best_lanes()`** now covers `<flow>` (the helper's e901da8) and stops on any unmatched free element.
+- **`experiment.py`:**
+  - each arm's net, routes and signals are frozen to `runs/frozen/<hash>` and run from there;
+  - the hashes and the departLane mix go into `run.json` and the results note;
+  - `--seed-from` is added.
+- **Decision rule, adopted before r26 was read:** the review 25 rule is printed alongside the old one. "Better" means GEH<5 up 2.5 or more, or mean GEH down 0.22 or more with GEH<5 not down. Guards: at most one seed lower, not-inserted up by no more than 150, no site going from 5/5 to 0/5, and no failed seed.
+- **Pins:** `eclipse-sumo==1.29.0` and `sumolib==1.29.0`.
+- **Committed inputs:** `sim/macleod/macleod.osm.xml` (ODbL) and `data/raw/speeds.geojson` (City OGL), with Jaime's OK. `data/raw/tmc.json` (CalTRACS) stays out, because the site states no licence.
+
+### r26: review 23 network arms, each alone against the r25 base, Dec 23
+
+- **Free check:** r26_base repeats r25_bestlocal to the digit (63.0, 61.6–64.4, 56,637 trips, 109 stuck, 1,405 not inserted).
+
+| Arm | GEH<5 | per seed | mean GEH | every seed | target |
+|---|---|---|---|---|---|
+| base | 63% | | 7.17 | 45/73 | |
+| elbow49 | 65% (64–66) | +1, +3, +3, +0, +3 | 7.01 | 47/73 | ELBOW5 A 978 → 1,092 (0 → 5/5), ELBOW4 B 1 → 5/5 |
+| sfdrive | 63% | +0, +0, +0, −1, +1 | 7.12 | 45/73 | SOUTHL7 A 748 → 789; SOUTHL8 B unchanged at 611 (a demand problem) |
+| circles | 63% | +0, −1, +1, +0, +1 | 7.05 | 45/73 | collisions in seed 1: 17 → 25 |
+| tagged | 63% | +1, −1, +0, −1, +0 | 7.18 | 44/73 | BLACKF7 A 850 → 857 |
+
+- **elbow49 adopted.** It's neutral on the score by both rules, but it clearly hits its target. No site goes from 5/5 to 0/5 (MACLEOD13A N goes 1 → 0, a coin flip).
+  - Collisions 20 → 23 a run. Seed 1's extra crashes are at the known 39 Ave spot (12 → 15) and 4 on a Glenmore SW on-ramp.
+  - The demand and signal files are unchanged by it.
+  - **Headline: 65% (64–66).**
+- **The other three** stay as switches. sfdrive and tagged match OSM and are neutral; circles adds collisions.

@@ -416,14 +416,14 @@ AERIAL_CONS += [
     ("127619001#3", "198384138#0", [(1, 0), (1, 1), (2, 2)]),
 ]
 
-# Review 23 arms, switched on with REVIEW23_ARMS=elbow49,sfdrive,circles,tagged while
+# Review 23 arms, switched on with REVIEW23_ARMS=sfdrive,circles,tagged while
 # they are tested one at a time; adopted ones move out of here.
 ARMS = set(filter(None, os.environ.get("REVIEW23_ARMS", "").split(",")))
-if "elbow49" in ARMS:
-    # Elbow NB past 50 Ave: the 50 Ave slip takes lane 0 of 1270800555, so Elbow's two lanes
-    # landed on lanes 1-2 and lane 2 becomes the 49 Ave left bay: the median through lane
-    # dead-ended 37 m on (ELBOW5 A 966 vs 1,162). Photo: two continuous through lanes.
-    AERIAL_CONS += [("460544448#0", "1270800555", [(0, 0), (1, 1), (1, 2)])]
+# Elbow NB past 50 Ave (review 23, adopted r26): the 50 Ave slip takes lane 0 of 1270800555,
+# so Elbow's two lanes landed on lanes 1-2 and lane 2 becomes the 49 Ave left bay: the median
+# through lane dead-ended 37 m on. Photo: two continuous through lanes. ELBOW5 A 978 -> 1,092
+# (0 -> 5 of 5 seeds), ELBOW4 B 1 -> 5 of 5.
+AERIAL_CONS += [("460544448#0", "1270800555", [(0, 0), (1, 1), (1, 2)])]
 if "sfdrive" in ARMS:
     # Southland & Fairmount: two 7-8 m driveway mouths had become signal legs, and WB's
     # median lane led only to one (OSM: left|||right).
