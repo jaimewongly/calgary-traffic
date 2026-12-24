@@ -698,6 +698,7 @@ R28_POCKET_W = (2.0, 1.25)
 R28_42AVE_WB = ("BLACKFOOT TR SE & 42 AV SE", ("east_left", "east_straight", "east_right"), "453229248#0",
                 ("BLACKF2A", "A"))
 R28_LOOP_M = 300.0   # a route that runs this far past both its ends, in any compass direction, is a loop
+R28_LOOP_VIA = {"-4450423#11", "453229249"}   # dropped only if it also uses one of these (53 Ave left, 42 Ave cut end)
 
 # Review 31, finding 1 (--glenmore-ramp-guard): the left from the Glenmore westbound
 # off-ramp onto Macleod southbound (464635539) passes about 720-790/h on main's signal
@@ -1031,7 +1032,7 @@ def clean_candidates(net, cand: Path, dest: Path, fringe_src: set, short_starts:
             i += 1
         return r, n_fix
 
-    kept, n_short, n_cut, n_byp, n_byp_routes, n_det, n_both, n_loop = [], 0, 0, 0, 0, 0, 0, 0
+    kept, n_short, n_cut, n_byp, n_byp_routes, n_det, n_both, n_loop, n_loop_all = [], 0, 0, 0, 0, 0, 0, 0, 0
     for b_ in blocks:
         m = re.search(r'edges="([^"]+)"', b_)
         r = m.group(1).split()
@@ -1077,8 +1078,10 @@ def clean_candidates(net, cand: Path, dest: Path, fringe_src: set, short_starts:
             past = max(max(p_[i] for p_ in pts) - max(s_[i], e_[i]) for i in (0, 1))
             past = max(past, max(min(s_[i], e_[i]) - min(p_[i] for p_ in pts) for i in (0, 1)))
             if past > R28_LOOP_M:
-                n_loop += 1
-                continue
+                n_loop_all += 1
+                if R28_LOOP_VIA & set(r):   # only the loops through the cut U-turns; as a
+                    n_loop += 1             # general rule it dropped 38% of the pool (31,313)
+                    continue
         kept.append(b_)
     dest.write_text(head + "".join(kept) + "</routes>\n", encoding="utf-8")
     print(f"  candidate clean-up: {len(blocks):,} -> {len(kept):,}"
@@ -1087,7 +1090,8 @@ def clean_candidates(net, cand: Path, dest: Path, fringe_src: set, short_starts:
              f" {n_byp_routes:,} routes ({n_byp:,} places) took a direct edge round a junction bypass" if cut_through else "")
           + (f"; {n_det:,} dropped as over {DETOUR_MAX}x the straight line, {n_both:,} for using both directions of a road"
              if od_sanity else "")
-          + (f"; {n_loop:,} dropped as loops (over {R28_LOOP_M:.0f} m past both ends, review 31)" if REVIEW28 else ""))
+          + (f"; {n_loop:,} dropped as loops through {', '.join(sorted(R28_LOOP_VIA))} (over {R28_LOOP_M:.0f} m past "
+             f"both ends, review 31; {n_loop_all:,} routes anywhere fit that shape, kept)" if REVIEW28 else ""))
     return dest
 
 
