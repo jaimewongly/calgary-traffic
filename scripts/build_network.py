@@ -438,6 +438,19 @@ if True:   # wbramp, adopted after r31 (seeds 6-10: neutral on score; ramp waiti
                     ("464635546#0", "464635546#1", [(0, 0), (0, 1), (1, 2)]),
                     ("-47472277#0", "464635546#1", [(0, 0)]),
                     ("464635546#1", "464635545", [(0, 0), (1, 1), (2, 2)])]
+if True:   # loopA, adopted with loopAB after r38
+    # Review 37 arm A: Elbow SB's jug-handle loop to Lansdowne. Its right lane 39596528#1 is a
+    # give-way merge onto Elbow SB behind an island (OSM no_left_turn 6865459): it cannot cross
+    # Elbow. The crossing lane cannot turn right onto Elbow SB (OSM no_right_turn 6865456).
+    AERIAL_CONS += [("39596528#1", "4868585#0", []), ("39596528#1", "39596527#0", []),
+                    ("39596528#1", "464891516#0", []), ("464891514#0", "-471673167", [])]
+if True:   # loopAB, adopted after r38 (68% vs 65%, better by the review 25 rule)
+    # Review 37 arm B: two lanes through the loop (photo), the left one for the crossing only.
+    AERIAL_NUMLANES["464891509#1"] = 2
+    AERIAL_CONS += [("-1421629491", "464891509#1", [(0, 0), (0, 1)]),
+                    ("464891509#1", "464891509#2", [(0, 0), (1, 1)]),
+                    ("464891509#2", "39596528#0", [(0, 0), (0, 1)]),
+                    ("464891509#2", "464891514#0", [(1, 0)])]
 if "no38a" in ARMS:
     # Review 33 finding 5: 38A Ave SE turns left across Macleod with no signal (75 cars/h made it,
     # 3.7 min wait each, 133 planned) 100 m from the 39 Ave signal. Nobody would at 4:30 pm.

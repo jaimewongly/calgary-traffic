@@ -65,10 +65,15 @@ MILESTONES = [
                                             "Macleod and coming straight back on"),
     ("Ramp lefts turn together", "r35_spui", "Glenmore & Macleod: the inner lane of each off-ramp turns left while the "
                                              "other ramp has its green"),
+    ("39 Ave SE merge clear", "r37_keep39", "where Burnsland Rd merges into the 39 Ave SE queue, cars wait for room "
+                                            "again before they pull in"),
+    ("Elbow Drive loop", "r38_loopAB", "the one-way loop from Elbow Dr southbound to Lansdowne Ave gets its two real "
+                                       "lanes, and loses the turns its island blocks"),
 ]
 
 # review 35 / r31: pieces whose waiting time a change entry quotes, by name (edge ids hold '#', which tokens can't)
 WAIT_PIECES = {"wbramp": ["40253559", "40253559_e", "464635546#0"]}
+ENTRANCES = {"elbow": "465120934#0"}   # r38: the Elbow Dr SW north entrance
 FLOW_PIECES = {"rampleft": ["464635539"]}   # the Glenmore WB off-ramp's left turn onto Macleod, at the stop line
 # Review 30: every milestone is scored here on one count-site file, so the chart is one ruler. If that file
 # changes, the whole chart and every "up from" would shift without a word. The build stops until this hash is
@@ -89,6 +94,23 @@ OLD_TARGETS_VARIANT = "odtp8_main"
 #   {newpass:ARM} or {newpass:ARM/REF} count sites, in words, that pass in every seed of ARM and passed in at
 #   most one of REF's
 CHANGES = [
+    ("r38_loopAB", "From Elbow Dr southbound, a one-way loop leads to Lansdowne Ave. The aerial photo shows it has two "
+                   "lanes, and an island that blocks some turns. The model had one lane there, and turns the island "
+                   "doesn't allow. Now it has both lanes and only the real turns. That is where the cars waiting at "
+                   "the Elbow Dr entrance were held up. In the first run, the entrance let in "
+                   "{admit:r38_loopAB/elbow} cars between 4 and 5 pm, against {admit:r37_keep39/elbow} before, and "
+                   "their wait outside fell from about {admitwait:r37_keep39/elbow} to {admitwait:r38_loopAB/elbow} "
+                   "minutes. {g5:r38_loopAB} of counted roads match, against {g5:r37_keep39} on the same runs, "
+                   "better in every run ({gain:r38_loopAB/r37_keep39} points). The average miss went from GEH "
+                   "{mgeh:r37_keep39} to {mgeh:r38_loopAB}. Counts now passing in every run include "
+                   "{newpass:r38_loopAB/r37_keep39}. One count slipped: {site:MACLEOD15_N} now gets "
+                   "{flow:r38_loopAB/MACLEOD15_N} cars an hour, against {flow:r37_keep39/MACLEOD15_N} before (count "
+                   "{count:MACLEOD15_N}). The pictures on this page are redrawn from the new model."),
+    ("r37_keep39", "Where Burnsland Rd merges into the 39 Ave SE queue near Macleod Tr, the model's drivers pulled in "
+                   "with no room and overlapped the car ahead. Now they wait for room. The score held: "
+                   "{g5:r37_keep39} against {g5:r35_spui} on the same runs ({gain:r37_keep39/r35_spui} points, run "
+                   "by run). The model's crash glitches fell from {coltot:r35_spui} to {coltot:r37_keep39} over the "
+                   "{seeds:r37_keep39} runs."),
     ("r35_spui", "At Glenmore Tr and Macleod Tr, the left turns off the two Glenmore ramps now go at the same time: "
                  "the inner lane of each off-ramp turns left while the other ramp has its green. The aerial photo "
                  "shows the two turning paths side by side, never crossing. On the normal trip list it makes no "
@@ -398,6 +420,11 @@ def tokens(text: str, f: Facts, F: Fill) -> str:
             return F(int(f.result(v)["stuck"]))
         if k == "notin":
             return F(int(f.result(v)["not_in"]))
+        if k in ("admit", "admitwait"):
+            # {admit:ARM/NAME} cars let in at that entrance 4-5 pm, {admitwait:ARM/NAME} their mean wait in minutes,
+            # in ARM's first seed
+            n_, w_ = f.entrance(v, ENTRANCES[ref])
+            return F(n_) if k == "admit" else F(round(w_ / 60))
         if k == "coltot":   # collisions, summed over the arm's seeds (stats.xml)
             return F(sum(r["collisions"] for r in f.stats(v)))
         if k == "col":
@@ -710,7 +737,7 @@ PAGE = """<!DOCTYPE html>
   __PLANOFF__ sites where the trip list asks for the wrong number of cars are on Blackfoot, and __BFUNDER__ of those ask
   for fewer cars than were counted. Going south, the City's counters jump by about 800 cars an hour between two
   counts, and the fit can't match both with the trips it has. At <b>Elbow Drive</b> the cars
-  exist, about __ELBOWH__ an hour, but the first stretch inside the map backs up from the Sifton signal, so they wait outside:
+  exist, about __ELBOWH__ an hour, but the first stretch inside the map can't take them all, so some wait outside:
   __ELBOWW__ were still waiting at the end of the 2-hour run, of __NEVER__ at all entrances.</p>
 </section>
 
@@ -1026,8 +1053,9 @@ def drivers_html(css: str, f: Facts, F: Fill, built: str) -> tuple[str, list, li
 how people drive in Calgary. If you know better ("actually, drivers do this"), it can be changed and tested.</p></header>
 <section class="card"><h2>The cars waiting at Elbow Drive aren't a merge problem</h2>
 <p>The cars "waiting to get in" at Elbow Dr north aren't in a merge. The model has more cars heading for that entrance than the
-first piece of road can hold, so they wait off the map. That's a problem with how many cars the model sends there, not with how
-drivers merge. It's being fixed in the demand.</p>
+first piece of road can hold, so they wait off the map. Part of that was the road: the loop from Elbow Dr to Lansdowne Ave had
+one lane in the model instead of its two, and with both lanes about twice as many cars get in. The rest is how many cars the
+model sends there, not how drivers merge. That part is being fixed in the demand.</p>
 <p>Zipper merging does matter at the Glenmore merges and weaves, and at the 19 places where a lane ends outside a traffic light.
 There, the model's drivers merge early, not zipper. Today that doesn't leave cars stuck: {F(w['stuck'])} were stuck 5 minutes on
 the Glenmore weaves and merges in the latest run. It might once more cars use them.</p>{tokens(DRIVER_TEST, f, F)}</section>
