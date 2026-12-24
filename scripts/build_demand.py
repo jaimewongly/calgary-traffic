@@ -1528,6 +1528,18 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     head = cand_txt[:cand_txt.index("<vehicle")]
     blocks = re.findall(r"    <vehicle .*?</vehicle>\n", cand_txt, flags=re.S)
     cand_routes = [re.search(r'edges="([^"]+)"', b_).group(1).split() for b_ in blocks]
+    # Coordinator rule after review 32: no route whose consecutive edges have no connection
+    # (the committed demand had 464635539 -> 458089290#0 -> 314490064#0, Glenmore WB off-ramp
+    # back onto the EB on-ramp, a U-turn the junction cannot make; --repair loops it round
+    # the block). A pool routed on this network should have none; the count is printed.
+    nxt_ = {e.getID(): {o.getID() for o in e.getOutgoing()} for e in net.getEdges()}
+    ok_ = [all(b2 in nxt_.get(a2, ()) for a2, b2 in zip(r, r[1:])) for r in cand_routes]
+    n_bad = len(ok_) - sum(ok_)
+    n_ramp = sum(1 for r in cand_routes if "464635539" in r and "314490064#0" in r)
+    blocks = [b_ for b_, k in zip(blocks, ok_) if k]
+    cand_routes = [r for r, k in zip(cand_routes, ok_) if k]
+    print(f"  candidates with an unconnected step dropped: {n_bad:,}; with the Glenmore WB off-ramp left and the EB "
+          f"on-ramp (464635539 ... 314490064#0): {n_ramp:,}")
     rng = random.Random(seed)
     draw = [rng.random() for _ in blocks]      # fixed per candidate, so thinning is stable
     keep_e: dict[str, float] = {}               # edge -> share of its routes to keep
