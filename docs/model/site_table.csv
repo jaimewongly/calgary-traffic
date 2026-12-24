@@ -34,7 +34,7 @@ BLACKF4 B,Blackfoot Tr,Blackfoot,main road,4,False,2820,2408,2270,10.9,0,310,11,
 MACLEOD16 N,Macleod Tr,Macleod,major road,4,False,1510,1518,1450,1.6,5,0,21,under,
 MACLEOD16 S,Macleod Tr,Macleod,major road,3,False,2290,2246,1671,13.9,0,70,17,under,lost on way
 58AVS3 A,58 Ave,58 Avenue,collector,2,False,729,378,376,15.0,0,0,126,under,plan off
-MACLEOD13A N,Macleod Tr,Macleod,major road,4,False,1561,1759,1772,5.2,0,0,52,over,too many
+MACLEOD13A N,Macleod Tr,Macleod,major road,4,False,1561,1759,1772,5.2,0,0,52,over,plan over
 MACLEOD13A S,Macleod Tr,Macleod,major road,3,False,2258,2320,2175,1.8,5,325,68,under,
 MACLEOD14 N,Macleod Tr,Macleod,major road,4,False,1793,1765,1777,0.4,5,0,57,under,
 MACLEOD14 S,Macleod Tr,Macleod,major road,5,False,2594,2591,2428,3.3,5,325,24,under,
