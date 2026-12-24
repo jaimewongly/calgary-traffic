@@ -1060,3 +1060,24 @@ Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90).
   - **Collisions 66 → 35** over the 5 seeds, and 8 → 0 on `-254096346#4`.
   - **Adopted.** Lock updated; the rebuilt net hash matches the tested file.
 - **keep39 + no38a:** 65%, mean GEH 6.93 (+0.12), not-in +46, collisions 50. Fewer collisions than r35, but no better than keep39 alone, and mean GEH is worse. **no38a not adopted**; the switch stays.
+
+### Demand helper: package with the thinning floor (review 36 item 2), Dec 24 (branch, not merged)
+
+- **Changes:** `--protect-sites` (no thinning at audited site edges or their turns; the build stops if a site loses its last route), one ELBOW4 B target (1,105), an EB on-ramp target (577), and a 890/h cap on ramp `40253559`.
+- **Packages:** sampler seed 5 only, each rebuilt on 07621b0 with its own signals and uturn53. Seeds 6–10, scored on `count_sites_r28.json`. I checked these figures against the log.
+
+| Variant | GEH<5 | mean GEH | not-in | stuck | vs r33_mainline |
+|---|---|---|---|---|---|
+| r33_mainline (ref) | 66% (66–67) | 6.49 | 1,380 | 90 | |
+| r36pkg (ramp capped) | 70% (67–73) | 5.11 | 346 | 154 | +4.1 per seed; held by guards (6 sites) |
+| r36pkgc (ramp not capped) | **72% (70–73)** | 5.18 | 310 | 160 | +5.8, better by the old rule; held by guards (7 sites) |
+| r36flows (pkg demand on main's signals) | 37% | 11.03 | 4,583 | 908 | worse |
+
+- **The 6 sites** (5/5 → 0/5): ELBOW3 A, GLENMORE8 A, ELBOW4 B, HERITAGE4 B, 58AVS2A B, SOUTHL5 B.
+- **MACLEOD14 S:** the shortfall is at entrances, not on the road. 239 trips start on Burnsland Rd SE (`32097096#0`, a dead-end map-edge source with no target) and none get in.
+- **With r36pkgc's ramp at about 1,500/h and the left at about 910/h, nothing jams.** That's with its own signals, on one sampler seed.
+- **Not adopted yet.** It needs:
+  - a rebuild on main with spui and keep39;
+  - caps on untargeted map-edge sources over 300/h;
+  - at least 3 sampler seeds;
+  - a look at the 6 guard sites.
