@@ -59,7 +59,15 @@ MILESTONES = [
                                   "the 49 Ave left-turn bay"),
     ("42 Ave left arrow", "r28_lead", "Macleod & 42 Ave: westbound 42 Ave gets a protected left arrow. Scored on "
                                       "fresh runs (seeds 6-10)"),
+    ("Longer ramp", "r31_wbramp", "the Glenmore westbound off-ramp to Macleod gets a longer two-lane stretch, as on the "
+                                  "aerial photo"),
+    ("Mainline route rule", "r33_mainline", "Glenmore westbound through trips stay on Glenmore instead of leaving at "
+                                            "Macleod and coming straight back on"),
 ]
+
+# review 35 / r31: pieces whose waiting time a change entry quotes, by name (edge ids hold '#', which tokens can't)
+WAIT_PIECES = {"wbramp": ["40253559", "40253559_e", "464635546#0"]}
+FLOW_PIECES = {"rampleft": ["464635539"]}   # the Glenmore WB off-ramp's left turn onto Macleod, at the stop line
 # Review 30: every milestone is scored here on one count-site file, so the chart is one ruler. If that file
 # changes, the whole chart and every "up from" would shift without a word. The build stops until this hash is
 # set to the new file's and a CHANGES entry ("sites:<hash>") says what changed. A milestone whose results.csv
@@ -79,6 +87,22 @@ OLD_TARGETS_VARIANT = "odtp8_main"
 #   {newpass:ARM} or {newpass:ARM/REF} count sites, in words, that pass in every seed of ARM and passed in at
 #   most one of REF's
 CHANGES = [
+    ("r33_mainline", "Some cars going west on Glenmore Tr used to leave at Macleod and come straight back on, "
+                     "because of how the trip list was built. They now stay on Glenmore: the left turn off the "
+                     "ramp onto Macleod carries {pflow:r33_mainline/rampleft} cars an hour, down from "
+                     "{pflow:r31_wbramp/rampleft}. "
+                     "On {site:GLENMORE7_B} the model now carries {flow:r33_mainline/GLENMORE7_B} cars an hour, up "
+                     "from {flow:r31_wbramp/GLENMORE7_B} (count {count:GLENMORE7_B}). The average miss over all "
+                     "counted roads went down, from GEH {mgeh:r31_wbramp} to {mgeh:r33_mainline}. But the score fell, "
+                     "from {g5:r31_wbramp} to {g5:r33_mainline} on the same runs ({gain:r33_mainline/r31_wbramp} "
+                     "points, run by run). One count explains it. {site:MACLEOD13A_N} had passed only because a "
+                     "ramp turn upstream was short of cars. Now the cars arrive, and it carries "
+                     "{flow:r33_mainline/MACLEOD13A_N} cars an hour, a little over its count of "
+                     "{count:MACLEOD13A_N}. The pictures on this page are redrawn from the new model."),
+    ("r31_wbramp", "The Glenmore Tr westbound off-ramp to Macleod Tr now has a longer two-lane stretch before the "
+                   "lights, as on the aerial photo. Cars on it waited {wait:r28_lead/wbramp} seconds in all between "
+                   "4 and 5 pm; now {wait:r31_wbramp/wbramp}. The score held: {g5:r31_wbramp} against "
+                   "{g5:r28_lead} on the same runs ({gain:r31_wbramp/r28_lead} points, run by run)."),
     ("r28_lead", "At Macleod Tr and 42 Ave, drivers turning left from westbound 42 Ave now get their own arrow, "
                  "taken from the shared green. Before, they could only turn in gaps behind the eastbound traffic. "
                  "The target flows moved closer to the counts: on {site:42AVS2_B}, "
@@ -282,6 +306,16 @@ def viewer_model_json(f: Facts) -> dict:
             "signals": len(net.getTrafficLights()), "signal_nodes": tls, "sections": sections}
 
 
+def drop_line(f: Facts, F: Fill) -> str:
+    """' Down from 67% at the last step ...' when the newest step scored lower than the one before (r33)."""
+    if len(MILESTONES) < 2:
+        return ""
+    now, before = f.score(MILESTONES[-1][1]), f.score(MILESTONES[-2][1])
+    if round(now["g5"]) >= round(before["g5"]):
+        return ""
+    return (f" That is down from {F.pct(before['g5'])} at the step before; \"What changed\" below says why.")
+
+
 def seed_range(ids: list[int] | None, F: Fill) -> str:
     """'6–10' for consecutive seeds (review 35: say which runs a score is on)"""
     if not ids:
@@ -324,6 +358,20 @@ def tokens(text: str, f: Facts, F: Fill) -> str:
             return F(f.stats_seed(v, f.first_seed(v))["braking"])
         if k == "wrong1":
             return F(f.stats_seed(v, f.first_seed(v))["wrongLane"])
+        if k == "wait":
+            # {wait:ARM/PIECES}: total waiting time on those pieces, 4-5 pm, mean over ARM's seeds (from ed.xml)
+            return F(round(f.waiting(v, WAIT_PIECES[ref])))
+        if k == "mgeh":
+            # mean GEH over the count sites, as results.csv records it for that arm
+            mm = re.search(r"mean_geh=([0-9.]+)", f.result(v).get("note", ""))
+            if not mm:
+                raise FactsError(f"{m.group(0)}: results.csv has no mean_geh for {v}")
+            out = F(float(mm.group(1)), ".2f")
+            F.made.update(re.findall(r"\d+", out))   # '7.00': the guard reads the '00' on its own
+            return out
+        if k == "pflow":
+            # {pflow:ARM/PIECES}: cars an hour on those pieces, 4-5 pm, mean over ARM's seeds (from ed.xml)
+            return F(round(f.piece_flow(v, FLOW_PIECES[ref])))
         if k in ("site", "count", "flow"):
             # {site:SEC_DIR} the count site in words, {count:SEC_DIR} its 4-5 pm count, {flow:ARM/SEC_DIR} the
             # arm's mean 4-5 pm flow there over its seeds (review 30 / r28: the target counts, from the runs)
@@ -573,7 +621,7 @@ PAGE = """<!DOCTYPE html>
     <div class="stat"><b>__EVERY__</b><span>of the __NSITES__ pass in every one of the __SEEDS__ runs</span></div>
   </div>
   <p class="small">GEH is the usual traffic-engineering test of a modelled flow against a count; under 5 counts as a match.
-  Each score is the mean of __SEEDS__ runs of the model with different random traffic.
+  Each score is the mean of __SEEDS__ runs of the model with different random traffic.__DROP__
   For this area a realistic best is about __C0__–__C1__%, because some counts disagree with each other.</p>
 </section>
 
@@ -1062,7 +1110,7 @@ def main() -> None:
                  "speed_sd": F(round(float(sdm.group(1)) * 100) if sdm else 0) + "%"}
         fill = {
             "__G5__": F.pct(s["g5"]), "__G10__": F.pct(s["g10"]), "__NSITES__": F(len(f.sites)),
-            "__G5RANGE__": F(round(s["g5_min"])) + "–" + F.pct(s["g5_max"]), "__SEEDS__": F(s["seeds"]), "__SEEDIDS__": seed_range(s.get("seed_ids"), F),
+            "__G5RANGE__": F(round(s["g5_min"])) + "–" + F.pct(s["g5_max"]), "__SEEDS__": F(s["seeds"]), "__DROP__": drop_line(f, F), "__SEEDIDS__": seed_range(s.get("seed_ids"), F),
             "__EVERY__": F(s["every"]), "__C0__": F(CEILING[0]), "__C1__": F(CEILING[1]),
             "__FIRST__": F.pct(ms[0]["g5"]), "__OLDSAME__": F.pct(float(old["geh5"])),
             "__JAMLEGEND__": jam_legend_html(leg, F),

@@ -194,6 +194,37 @@ class Facts:
             raise FactsError(f"no stats.xml for {arm}")
         return out
 
+    def _edge_attr(self, arm: str, edges: list[str], attr: str) -> float:
+        """sum over the edges of one edgeData attribute in the scored hour, mean over the arm's seeds"""
+        vals = []
+        for d in sorted(self.exp.glob(f"{arm}_s*"), key=lambda p: int(p.name.rsplit("_s", 1)[1])):
+            if not (d / "ed.xml").exists():
+                continue
+            try:
+                root = ET.parse(d / "ed.xml").getroot()
+            except ET.ParseError as ex:
+                raise FactsError(f"{d.name}: ed.xml is not complete ({ex}); is that seed still running?")
+            iv = next((iv for iv in root.iter("interval") if int(float(iv.get("begin")) // 3600) == HOUR), None)
+            if iv is None:
+                raise FactsError(f"{d.name}: ed.xml has no {HOUR}:00 interval")
+            tot = 0.0
+            for e in iv.iter("edge"):
+                if e.get("id") in edges:
+                    if attr == "flow":
+                        tot += float(e.get("entered", 0)) + float(e.get("departed", 0))
+                    else:
+                        tot += float(e.get(attr, 0))
+            vals.append(tot)
+        if not vals:
+            raise FactsError(f"no ed.xml for {arm}")
+        return sum(vals) / len(vals)
+
+    def waiting(self, arm: str, edges: list[str]) -> float:
+        return self._edge_attr(arm, edges, "waitingTime")
+
+    def piece_flow(self, arm: str, edges: list[str]) -> float:
+        return self._edge_attr(arm, edges, "flow")
+
     def first_seed(self, arm: str) -> int:
         """the lowest seed number among the arm's run folders: its diag seed (1 for r1-r27, 6 for r28's fresh seeds)"""
         ids = [int(d.name.rsplit("_s", 1)[1]) for d in self.exp.glob(f"{arm}_s*") if (d / "stats.xml").exists()]
