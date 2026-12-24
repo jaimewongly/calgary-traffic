@@ -918,3 +918,24 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
 - **r28_lead_bestneed** (lead + `departLane="best"` only where a start lane dead-ends): 66% (63–67).
   - Per seed against base −3, +0, +3, +1 and +1 (mean +0.5), below lead alone (+1.4). Not-in −103.
   - **Not adopted:** it adds nothing to the score on top of lead, and one seed is −3. r25's rule stays as it is.
+
+### r29: review 32's three arms, seeds 1–5, Dec 24
+
+Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90). All three are neutral by both rules. Flows are 4–5 pm, 5-seed means.
+
+| Arm | GEH<5 | per seed | mean GEH | not-in | target |
+|---|---|---|---|---|---|
+| spui (both ramp lefts in one phase) | 66% | +0, +0, +0, +0, −3 | 6.88 | +8 | EB ramp left 800 → 883/h (plan 894); WB left 647 → 658; ramp-left wait 1.4 → 1.0 veh-h; collisions 18 → 21 |
+| noloop (drop routes through both ramp lefts) | 64% | −1, −3, +1, −4, −3 | 7.05 | −24 | WB left 647 → 550 |
+| 42lag (NB lag 14 → 6 s, shared 14 → 22 s) | 66% | +0, −1, +1, +0, +0 | 6.98 | +24 | 42 Ave EB 124 → 126/h, wait 1.0 → 0.9 veh-h: no gain. **Dropped** |
+
+- **spui hits its target**, but main's demand doesn't load the WB ramp (+11 cars).
+  - MACLEOD13A N 5 → 1/5 is a masked site uncovered (review 34): it passed only because the EB ramp left was starved.
+  - **Not adopted yet.** It needs a run on the jammed helper build (arm0_base_s43), and the signal has to come from `estimate_timings.py`, not a hand-edited file.
+- **noloop is superseded.** Review 34 traced the loop to `duarouter --repair`: 16 fitted flows go 458089290#0 → 314490064#0 over a connection the network lacks. Deleting those cars only removes counts some sites rely on.
+  - It's replaced by **r30_reroute**, which keeps the 626 vehicles on the Glenmore mainline. Targets, set before the run: GLENMORE7 B moves toward its count, BLACKF3 B stays unchanged, and 464635539 drops about 131/h.
+- **Next: r30_wbramp** (review 33). Two network changes:
+  - the third lane on the Glenmore WB off-ramp opens from the side road;
+  - 30 m more of two lanes, behind the switch `REVIEW23_ARMS=wbramp`.
+  
+  Targets, set before the run: GLENMORE8 B, the right-turn time from 40253559 to 40253562, and speed on 40253559.
