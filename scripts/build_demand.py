@@ -707,8 +707,7 @@ R28_LOOP_VIA = {"-4450423#11", "453229249"}   # dropped only if it also uses one
 # 720/h and gives the ramp's two counted turns (Nov 23 2026: 541 left, 266 right) as
 # turn targets.
 RAMP_GUARD = False
-RAMP_GUARD_CAP = {"464635539": 720.0}
-RAMP_GUARD_NO_CAP = {"40253559"}   # the ramp itself: held by its two turn targets, never given a 1,400 one-lane cap
+RAMP_GUARD_CAP = {"464635539": 720.0, "40253559": 890.0}   # the ramp itself: its count (807) + 10%; never a 1,400 target
 RAMP_GUARD_TURNS = [("40253559", "464635539", 541.0), ("40253559", "40253562", 266.0)]
 SIDE_EXIT = ("48238002", "53655597", "276917739")
 # Review 36 item 2 (--protect-sites): capacity thinning emptied Sifton Blvd (0 each way),
@@ -1834,7 +1833,7 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
         if thin:
             have = {e for e, _ in ramp_caps}
             for e_id, n in ((e, worst_e[e] * net.getEdge(e).getLaneNumber() * lane_cap(net.getEdge(e))) for e in worst_e):
-                if RAMP_GUARD and (e_id in RAMP_GUARD_CAP or e_id in RAMP_GUARD_NO_CAP):
+                if RAMP_GUARD and e_id in RAMP_GUARD_CAP:
                     continue   # thinned to its guard instead (with --protect-sites it became a 1,400 target)
                 ex = net.getEdge(e_id)
                 if ("_link" in ex.getType() and ex.getLaneNumber() == 1 and n > 1450 and e_id not in have
