@@ -889,3 +889,20 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
   - The demand and signal files are unchanged by it.
   - **Headline: 65% (64–66).**
 - **The other three** stay as switches. sfdrive and tagged match OSM and are neutral; circles adds collisions.
+
+### r27: review 24 arms against r26_elbow49 (rerun after the stderr fix), Dec 23
+
+- r27_base repeats r26_elbow49 to the digit.
+
+| Arm | GEH<5 | per seed | mean GEH | not-in | target |
+|---|---|---|---|---|---|
+| base | 65% | | 7.01 | 1,387 | |
+| bestneed ("best" only where a lane dead-ends) | 66% | +1, +1, +1, +0, +0 | 7.09 | 1,307 | 58 Ave WB double-left wait in seed 1: 9.2 → 6.1 veh-h |
+| elbowsouth (48/33/57) | 65% | +0, −1, +0, +1, +0 | 7.13 | 1,445 | ELBOW4 B 958 → 957: no gain. **Dropped** |
+| 42lead (WB lead 26 s at Macleod & 42 Ave) | 67% (66–67) | +1, +1, +3, +1, +1 | 6.87 | 1,363 | WB served 336 → 434/h; 42AVS2 B 1,030 → 1,113 (count 1,087); 42AVS2A B 849 → 932 (904); MACLEOD13A N 0 → 5/5; EB wait 0.6 → 0.9 veh-h |
+| both (elbowsouth + 42lead) | 66% | +3, −1, +1, +1, +1 | 7.01 | 1,463 | no better than 42lead alone |
+
+- **42lead** is neutral by both rules, but every seed is up and it hits its target.
+  - It's now `LEAD_SPLITS` in `estimate_timings.py`. Only the left becomes protected; SUMO flagged the tested file's two 'G' links into one lane as unsafe, so that merge stays 'g'.
+  - Because the built file differs from the tested one by that one letter, it's confirmed on fresh seeds 6–10 (r28) before it's committed.
+- **bestneed** is tested on top of 42lead in r28.
