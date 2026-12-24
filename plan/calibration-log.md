@@ -906,3 +906,13 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
   - It's now `LEAD_SPLITS` in `estimate_timings.py`. Only the left becomes protected; SUMO flagged the tested file's two 'G' links into one lane as unsafe, so that merge stays 'g'.
   - Because the built file differs from the tested one by that one letter, it's confirmed on fresh seeds 6–10 (r28) before it's committed.
 - **bestneed** is tested on top of 42lead in r28.
+
+### r28: confirm on fresh seeds 6–10, Dec 23–24
+
+- **r28_base** (r26_elbow49 on seeds 6–10): 65% (64–66), mean GEH 7.08. The 65% holds on fresh seeds.
+- **r28_lead** (`LEAD_SPLITS`, only the left protected): 67% (66–67), mean GEH 6.97.
+  - Per seed +0, +0, +3, +1 and +3, never lower. Neutral by both rules.
+  - **Target hit:** 42AVS2 B 1,032 → 1,114 (count 1,122) and 42AVS2A B 848 → 931 (935). MACLEOD13 S and 13A S hold.
+  - The sites that changed are all near the line: MACLEOD13A N 1 → 5/5 (GEH 5.2 → 4.3), MACLEOD17 N (unstable), and BLACKF7 B 1 → 0/5 (GEH 5.9 → 6.1).
+  - **Adopted, described as "target hit, neutral on score."** Headline on fresh seeds: 67% (66–67).
+- **r28_lead_bestneed:** two seeds still running when this was written, to be added.
