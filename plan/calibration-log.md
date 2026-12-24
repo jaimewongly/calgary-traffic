@@ -1016,3 +1016,20 @@ Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90).
 - **Sites that changed:** MACLEOD17 N (unstable) and MACLEOD13A N 5 → 0/5 (GEH 4.3 → 5.2).
   - MACLEOD13A N is the masked site of review 34: it is over its count and passed only while the EB ramp left was starved. It's logged as uncovered, not a regression.
 - **Adopted:** the routes now match how drivers would actually go, and mean GEH is better. **The headline on seeds 6–10 is now 65% (64–66), mean GEH 6.85.** The pages get rebuilt from r33_mainline_s6.
+
+### r34: the jammed helper build on main, main's signals against spui, seeds 1–5, Dec 24
+
+- **The demand:** `arm0_base_s43`, re-routed onto main (wbramp and the mainline rule; 8 flows rewritten). It jams on its old network: 45%, not-in 2,147.
+- **On main's signals:** 47% (44–49), mean GEH 8.14, not-in 1,487. The WB ramp left carries 722/h at 5 km/h, and the Glenmore WB weave `217651089` runs at 24 km/h. So wbramp alone doesn't clear this build.
+- **spui** (signals `e132665d2e2a`): **52% (49–53)**, per seed **+5, +5, +4, +8, +5**, mean GEH 7.75 (−0.39), not-in −377.
+  - Better by the old rule. Review 25 rule: held by one guard, HERITAGE4 B 5 → 0/5 (1,262 → 1,124 against 1,359).
+- **Targets hit** (set before the run):
+  - Glenmore east entrance GLENMORE10 B 4,140 → 4,521 (all of it);
+  - WB ramp left 722 → 1,038/h;
+  - `40253559` 11 → 46 km/h;
+  - the weave 24 → 58 km/h;
+  - GLENMORE8 B 4,378 → 5,137 (count 5,119).
+- **Verdict:** spui is what keeps a heavy demand build from jamming at Glenmore.
+  - It's now a rule in `estimate_timings.py` (`SPUI_OVERLAPS`), which reproduces the tested file byte for byte.
+  - It's being confirmed on main's demand, seeds 6–10, against r33_mainline (r35).
+  - HERITAGE4 B is to be checked in r35.
