@@ -1042,3 +1042,12 @@ Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90).
   - Collisions over seeds 6–10: 85 → 66.
 - **Targets:** on main's demand, the WB ramp left goes 531 → 544 and the EB left stays at 883, because main's demand doesn't load these ramps. Under the jammed build (r34) it's +5.8 in every seed and lets the Glenmore east entrance admit all 4,521.
 - **Adopted** as what the interchange's lane geometry allows (aerial photo, review 33). It's insurance against the demand lottery, and it costs nothing on main's demand. The headline stays at 65% on seeds 6–10.
+
+### r36_no38a, seeds 6–10, Dec 24. **Not adopted**
+
+- **The arm:** the unsignalled left from 38A Ave SE onto Macleod SB is removed (`132954589#2` → `464665346#0`). 478 vehicles are re-routed through the 39 Ave SE signal, with the same route length; nothing else changes.
+- **Score:** 65% (64–66) against r35_spui, per seed +0, +0, −3, +0, +0. Mean GEH 6.90 (+0.10), not-in +6. Neutral.
+- **Collisions: 66 → 196** over the 5 seeds, and stuck 89 → 118.
+  - The error logs put the growth on `-254096346#4`, the 39 Ave SE approach (8 → 32 logged).
+  - That's where reviews 14 and 18 found cars crossing the red queue. The moved cars feed straight into it.
+- **Verdict:** the turn is wrong on the ground, but removing it first needs the 39 Ave SE approach fixed (the older open item "39 Ave SE crashes"). The switch `no38a` stays, for testing together with that fix.
