@@ -709,6 +709,7 @@ R28_LOOP_VIA = {"-4450423#11", "453229249"}   # dropped only if it also uses one
 RAMP_GUARD = False
 RAMP_GUARD_CAP = {"464635539": 720.0}
 RAMP_GUARD_TURNS = [("40253559", "464635539", 541.0), ("40253559", "40253562", 266.0)]
+SIDE_EXIT = ("48238002", "53655597", "276917739")   # (Glenmore WB before the Macleod exit, side exit, mainline exit)
 
 
 def r28_pocket(net) -> set:
@@ -1536,6 +1537,15 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     ok_ = [all(b2 in nxt_.get(a2, ()) for a2, b2 in zip(r, r[1:])) for r in cand_routes]
     n_bad = len(ok_) - sum(ok_)
     n_ramp = sum(1 for r in cand_routes if "464635539" in r and "314490064#0" in r)
+    if RAMP_GUARD:
+        # Coordinator, after review 32: 53655597 is the one-lane westbound exit on the
+        # Glenmore ramp side road beside the mainline exit 276917739. A through trip from
+        # upstream of the Macleod exit (48238002) that ends there leaves at Macleod and comes
+        # straight back on; it belongs on 276917739, which the pool also serves.
+        side = [r[-1] == SIDE_EXIT[1] and SIDE_EXIT[0] in r for r in cand_routes]
+        print(f"  candidates from Glenmore WB past {SIDE_EXIT[0]} ending on the side exit {SIDE_EXIT[1]}: "
+              f"{sum(side):,} dropped (the mainline exit {SIDE_EXIT[2]} serves them)")
+        ok_ = [k and not s_ for k, s_ in zip(ok_, side)]
     blocks = [b_ for b_, k in zip(blocks, ok_) if k]
     cand_routes = [r for r, k in zip(cand_routes, ok_) if k]
     print(f"  candidates with an unconnected step dropped: {n_bad:,}; with the Glenmore WB off-ramp left and the EB "
