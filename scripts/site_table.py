@@ -57,15 +57,17 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run")
     ap.add_argument("--seeds", type=int, default=5)
-    ap.add_argument("--diag-seed", type=int, default=1)
+    ap.add_argument("--seed-from", type=int, default=0, help="first seed (default: 1, or 6 if <run>_s6 exists and _s1 doesn't)")
+    ap.add_argument("--diag-seed", type=int, default=0, help="default: the first seed")
     ap.add_argument("--runs", type=Path, default=SIM / "runs", help="folder holding exp/ (default sim/macleod/runs)")
     ap.add_argument("--net", type=Path, help="the run's network (default: run.json's frozen copy)")
     ap.add_argument("--routes", type=Path, help="the run's route file (default: run.json's frozen copy)")
     ap.add_argument("--out", type=Path, help="default: <runs>/site_table_<run>.csv")
     a = ap.parse_args()
     exp = a.runs / "exp"
-    runs = [exp / f"{a.run}_s{k}" for k in range(1, a.seeds + 1)]
-    diag = exp / f"{a.run}_s{a.diag_seed}"
+    k0 = a.seed_from or (6 if not (exp / f"{a.run}_s1").exists() and (exp / f"{a.run}_s6").exists() else 1)
+    runs = [exp / f"{a.run}_s{k}" for k in range(k0, k0 + a.seeds)]
+    diag = exp / f"{a.run}_s{a.diag_seed or k0}"
     info = json.loads((diag / "run.json").read_text(encoding="utf-8"))
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from run_reader import ReaderError, checked_inputs
