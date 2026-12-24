@@ -424,7 +424,7 @@ ARMS = set(filter(None, os.environ.get("REVIEW23_ARMS", "").split(",")))
 # through lane dead-ended 37 m on. Photo: two continuous through lanes. ELBOW5 A 978 -> 1,092
 # (0 -> 5 of 5 seeds), ELBOW4 B 1 -> 5 of 5.
 AERIAL_CONS += [("460544448#0", "1270800555", [(0, 0), (1, 1), (1, 2)])]
-if "wbramp" in ARMS:
+if True:   # wbramp, adopted after r31 (seeds 6-10: neutral on score; ramp waiting ~2,450 s -> 4 s)
     # Review 33: the Glenmore WB off-ramp to Macleod is short of room. Photo: the third
     # (kerb) lane opens at the side road, 95-105 m from the stop line (model 59 m), and
     # two lanes run back 175-200 m (model 159 m). Wiring matches the paint; only length.

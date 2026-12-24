@@ -966,3 +966,15 @@ Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90).
   - The true mainline arm is **r32_mainline**: the 589 loop vehicles stay on Glenmore, `48238002` → `1389218070` → `276917739`.
   - Targets, set before the run: GLENMORE7 B GEH 4.6 → about 2.4, GLENMORE8 B unchanged, and `464635539` down about 131/h.
   - For the demand fit: don't end trips on `53655597` from upstream of the Macleod exit.
+
+### r31_wbramp: confirmed on fresh seeds 6–10, Dec 24. **Adopted**
+
+- **Built through `rebuild.py`** with the switch on. Net `a77fec19351d`, demand `2343cf019220`, signals unchanged (`f18d5ab416eb`).
+  - The build needed rebuild.py's new split-edge gap fill (6a4fce8). The honest repair share is now 10.1%; the old 21.8% counted split-edge fills as repairs.
+- **Score:** 66% (66–67) against r28_lead's 67% (66–67). Per seed +0, +1, −1, −1, +0; mean GEH 7.00 (+0.03); not-in +8. Neutral by both rules. The only site that changed is MACLEOD17 N (unstable in the reference).
+- **Targets hit:**
+  - waiting on `464635546#0` 1,774 → 4 s, and on `40253559` 673 → 0 s;
+  - speed on `40253559` 41 → 46 km/h;
+  - the right turn holds at 664/h.
+- **Adopted** as a photo-matched geometry fix with no site lost. The headline stays 67% on seeds 6–10 until the pages are rebuilt from a run of this model.
+- **Still to do (review 35):** spui and wbramp together, on the jammed helper build, before spui is adopted.
