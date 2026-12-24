@@ -978,3 +978,18 @@ Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90).
   - the right turn holds at 664/h.
 - **Adopted** as a photo-matched geometry fix with no site lost. The headline stays 67% on seeds 6–10 until the pages are rebuilt from a run of this model.
 - **Still to do (review 35):** spui and wbramp together, on the jammed helper build, before spui is adopted.
+
+### Demand helper: review 28 arm under review 31's ramp guard, Dec 24 (branch commit 529cf9e, not merged)
+
+- **Stage 1** (9 sampler builds per arm, guard on in both, 1 SUMO seed, verdict on the 70 shared sites; report format written before scoring):
+  - the arm passed 35–46 (median 40), and none of its builds jammed;
+  - the baseline passed 23–48, with 6 of 9 jammed (median of its 3 clean builds 37);
+  - rank-sum 68.5 of 81 (bar 60): **better at stage 1**.
+- **Stage 2:** the median build (`r28g_arm_s2`) was rebuilt as a package with its own signals on the uturn53 network.
+  - It scored 68% (60–71), 44/73, mean GEH 6.26, **not-in 108**, against r28ref's 66% / 48 / 6.65 / 1,387. I checked these against the helper's log.
+  - **Held by the guards:** 7 sites go from 5/5 to 0/5: MACLEOD12 S, MACLEOD14 S, MACLEOD15 N, ELBOW4 B, ELBOW6 B, GLENMORE8 A, SOUTHL5 B.
+  - On the 70 shared sites it is level (per seed 0, +1, −9, +3, +1).
+  - The same flows on main's signals score 53%, so the package's own signals are essential.
+- **The jam isn't one movement.** Unguarded builds jam with the Macleod left anywhere between 773 and 925. The first slowdown in arm0_base_s43 is the Glenmore WB weave on `217651089`.
+- **Side-exit rule** (from past `48238002`, ending on `53655597`): it touches 27–120 cars/h per build. It hasn't been run in a build yet.
+- **Not adopted.** Next, find out why the 7 lost sites fall; all are now under their counts.
