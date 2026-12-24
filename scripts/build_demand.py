@@ -717,6 +717,10 @@ SIDE_EXIT = ("48238002", "53655597", "276917739")
 # has its own site (Sifton, Fairmount, 58 Ave SE), nor 39 Ave SE; and a build stops if a
 # site edge has no candidate route left.
 PROTECT = False
+# Review 38: the left from Blackfoot (460544411) onto 53 Ave SE WB (-4450423#11) passes about
+# 35 cars/h in the simulation (r37 nocap s2, seeds 6-7). Sampler seed 2 planned 80/h there and the
+# queue blocked Blackfoot from 3 pm, then Macleod SW. --turn-cap FROM TO N thins routes on it.
+TURN_CAPS: dict = {}
 SOURCE_TARGETS = False   # review 38: see same_road_site()
 CAP_SOURCES = 0.0   # review 37: map-edge sources with no target of their own start at most this many cars/h (0 = off)
 STRICT_GATES = False   # --strict-gates: a demand-gates FAIL stops the build
@@ -1858,6 +1862,8 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
                     continue
                 ratio = moves.get(mv, 0.0) / (turn_cap[mv] * len(ls))
                 worst_t[mv] = max(worst_t.get(mv, 0.0), ratio)
+            for mv, cap_ in TURN_CAPS.items():   # review 38: a movement the simulation discharges slowly
+                worst_t[mv] = max(worst_t.get(mv, 0.0), moves.get(mv, 0.0) / cap_)
             if RAMP_GUARD:
                 for e_id, cap_ in RAMP_GUARD_CAP.items():
                     worst_e[e_id] = max(worst_e.get(e_id, 0.0), per_edge.get(e_id, 0.0) / cap_)
@@ -2102,6 +2108,8 @@ if __name__ == "__main__":
     ap.add_argument("--no-ramp-cap", action="store_true", help="(default since review 38; kept so old commands still run)")
     ap.add_argument("--ramp-cap", action="store_true",
                     help="with --glenmore-ramp-guard: also thin the ramp 40253559 itself to 890/h (review 36/37 variant)")
+    ap.add_argument("--turn-cap", nargs=3, action="append", default=[], metavar=("FROM", "TO", "N"),
+                    help="review 38: thin candidate routes so the movement FROM->TO plans at most N cars/h")
     ap.add_argument("--source-targets", action="store_true",
                     help="review 38: an untargeted map-edge source over 300/h takes the count of the nearest counted site "
                          "downstream on the same road (within 3 km) as its target, or is left alone")
@@ -2131,6 +2139,7 @@ if __name__ == "__main__":
     PROTECT = a_.protect_sites
     CAP_SOURCES = a_.cap_sources
     SOURCE_TARGETS = a_.source_targets
+    TURN_CAPS.update({(f_, t_): float(n_) for f_, t_, n_ in a_.turn_cap})
     STRICT_GATES = a_.strict_gates
     FIT_SITES = a_.fit_sites.resolve() if a_.fit_sites else None
     if a_.glenmore_ramp_guard:
