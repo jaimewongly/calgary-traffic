@@ -350,7 +350,7 @@ def jam_legend_html(leg: dict, F: Fill) -> str:
     for row in leg["rows"]:   # the class bands are jam_map.py's own (LEGEND_ROWS), carried in the legend file
         for cell in row:
             F.made.update(re.findall(r"\d+", cell))
-    km = leg["jam_km"]
+    km = leg["frame_km"]          # review 26: the GIF's quarter-hour frames, not the PNG's half-hours
     first, last = km[0], km[-1]
     s = leg["sites"]
     dots = (f'<li><svg class="mk" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="{leg["colours"][0]}" '
@@ -361,22 +361,27 @@ def jam_legend_html(leg: dict, F: Fill) -> str:
             f'stroke-linecap="round"/><path d="M3 3 13 13M13 3 3 13" stroke="{leg["colours"][3]}" stroke-width="3" '
             f'stroke-linecap="round"/></svg> misses (over 10): {F(s[2])}</li>') if s else ""
     return f"""
-  <p class="small"><b>{F(last[2][3], '.1f')} km</b> of main road had a standing queue at {last[0]}–{last[1]} pm,
-  against {F(first[2][3], '.1f')} km at {first[0]}–{first[1]}. Each frame is a quarter-hour; the colours
-  are the same in every frame.</p>
+  <p class="small"><b>{F(last[2][3], '.1f')} km</b> of main road had a standing queue at {last[0]}–{last[1]} pm, the
+  last frame. At {first[0]}–{first[1]}, the first frame, it was {F(first[2][3], '.1f')} km. Each frame is a
+  quarter-hour; the colours are the same in every frame.</p>
   <h3 class="lh">Roads</h3>
   <div class="tw"><table class="leg"><thead><tr><th></th><th></th><th>Between lights: speed</th>
   <th>Last {F(round(leg['approach_m']))} m into a light: delay per car</th></tr></thead><tbody>{rows}</tbody></table></div>
-  <p class="small">A red light slows every approach, so near a light the colour says how many light cycles a car loses
-  there, not how fast it moves. The worse the colour, the thicker the line.</p>
+  <p class="small">A red light slows every approach. So in the last {F(round(leg['approach_m']))} m before a light,
+  the colour says how many light cycles a car loses in those {F(round(leg['approach_m']))} m, not how fast it moves.
+  Where the road behind is queued, the last {F(round(leg['approach_m']))} m are drawn at least as dark as that queue.
+  The worse the colour, the thicker the line.</p>
   <ul class="keys">
+   <li><span class="tri">▲</span> each direction is drawn on its own side of the road, on the right as you drive it.
+   The arrows show which way it runs.</li>
    <li>{sw(leg['cut'], 1.2)} cut-through: a busy side street where almost no trip starts or ends. Other side streets
    are drawn only where they hold a standing queue.</li>
    <li>{sw(leg['muted'], 1, True)} {html.escape(leg['key_starved'])}</li>
    <li><span class="tri">△</span> {html.escape(leg['key_lift'])}</li>
    <li><span class="bdg">🚗 120 waiting</span> {html.escape(leg['key_badge'])}</li>
   </ul>
-  <h3 class="lh">Count sites, {leg['site_hour'][0]}–{leg['site_hour'][1]} pm (last two frames)</h3>
+  <h3 class="lh">Count sites, {leg['site_hour'][0]}–{leg['site_hour'][1]} pm, in this one run (the last
+  {F(leg['site_frames'])} frames)</h3>
   <ul class="keys">{dots}</ul>
   <p class="small">{html.escape(leg['footer'])}</p>"""
 

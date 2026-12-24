@@ -6,7 +6,9 @@ which is coloured by the delay per car there against that light's cycle.
 Side streets are only drawn where they hold a standing queue, or in purple where traffic cuts through. The
 counted roads are drawn as dots by the 4-5 pm GEH against the City's counts
 (circle <5, square 5-10, cross >10). Colours get darker as it gets worse, and
-lines get thicker, so colour is never the only cue.
+lines get thicker, so colour is never the only cue. Each direction is drawn on
+its own right-hand side, at half width, with a small arrow on the longer pieces
+(review 26: on one line, the worse direction hid the other).
 
 The GIF has no legend in it: jam_map_legend.json, written beside it, holds the
 legend for the progress page (build_viewer.py).
@@ -53,6 +55,7 @@ from matplotlib.offsetbox import AnnotationBbox, DrawingArea, HPacker, TextArea 
 from matplotlib.patches import Circle, FancyBboxPatch  # noqa: E402
 import matplotlib.patheffects as pe  # noqa: E402
 import sumolib  # noqa: E402
+from sumolib.geomhelper import move2side  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run_reader import FOOTER, NO_DIAG, ReaderError, Run, driving_long_at  # noqa: E402
@@ -67,6 +70,7 @@ SIM = ROOT / "sim" / "macleod"
 # second cue: the worse the class, the thicker the line. drive_trips.py uses the same.
 GOOD, FAIR, POOR, BAD = "#2c7fb8", "#e3b40f", "#e66101", "#6b0f1a"
 CLASS_W = [1.0, 1.2, 1.5, 1.9]       # line-width factor by class
+ARROW_MIN_M, ARROW_GAP_M = 120.0, 700.0   # direction arrows: on pieces this long, this far apart per direction
 INK, MUTED, BG, STREET = "#1d2330", "#687182", "#ffffff", "#d9dde3"
 MAJOR = ("highway.motorway", "highway.primary", "highway.secondary", "highway.tertiary", "link")
 # Review 21 (finding 1) and review 13: on a piece that ends at a traffic light, slow
@@ -436,6 +440,14 @@ class Map:
                 continue
             d = sum(data[c].get("delay", 0.0) for c in chain if c in data)
             c3 = delay_class(d / self.cycle[eid])
+            # Review 26 (finding 3): the delay is measured inside the last 150 m only, so a queue that creeps up
+            # one green at a time never reads as more than a cycle or two there. A stop-line group is never drawn
+            # better than the queued main-road piece directly behind it (classed by speed, not itself a stop line).
+            behind = [k[q.getID()] for q in self.edges[chain[-1]].getIncoming()
+                      if q.getFunction() != "internal" and self.major(q) and q.getID() in k
+                      and q.getID() not in self.cycle and q.getID() not in chain]
+            if behind and max(behind) >= 2:
+                c3 = max(c3, max(behind))
             for c in chain:
                 if c in k:
                     at_light[c] = max(at_light.get(c, 0), c3)
@@ -452,12 +464,28 @@ class Map:
         return out
 
     def draw(self, ax, data: dict, metric: str, sites: list, title: str, lw_scale: float = 1.0,
-             badges: list | None = None, lifts: list | None = None, starved: set | None = None) -> None:
+             badges: list | None = None, lifts: list | None = None, starved: set | None = None,
+             sides: bool = True, view: tuple | None = None) -> None:
+        """sides: each direction drawn on its own right-hand side, at half width, with direction arrows (review 26,
+        finding 2). view: (x0, x1, y0, y1) to draw a part of the map instead of all of it."""
         cut = []
         starved = starved or set()
         thin = []
         cls = self.classify(data, metric, starved)
         ax.set_facecolor(BG)
+        x0, x1, y0, y1 = view or self.box
+        # room above and below the map for the waiting badges
+        pad_lo, pad_hi = (220, 330) if badges and view is None else (0, 0)
+        ax.set_xlim(x0 - 50, x1 + 50); ax.set_ylim(y0 - 50 - pad_lo, y1 + 50 + pad_hi)
+        ax.set_aspect("equal")
+        ax.apply_aspect()
+        pos, (fw, fh) = ax.get_position(), ax.figure.get_size_inches()
+        upp = max((x1 - x0 + 100) / (pos.width * fw * 72), (y1 - y0 + 100 + pad_lo + pad_hi) / (pos.height * fh * 72))
+        half = 0.5 if sides else 1.0
+
+        def side(shape, w_pt):
+            """the line moved to the right of travel by half its own width and a small gap, in map units"""
+            return move2side(shape, (w_pt / 2 + 0.35 * lw_scale) * upp) if sides else shape
         if self.basemap is not None:
             img, ext = self.basemap
             ax.imshow(img, extent=ext, cmap="gray", vmin=0, vmax=255, alpha=BASEMAP_ALPHA, zorder=0.5,
@@ -465,9 +493,12 @@ class Map:
         ax.add_collection(LineCollection(self.bg, colors=STREET, linewidths=0.5 * lw_scale, zorder=1))
         segs = [[], [], [], []]
         widths = [[], [], [], []]
+        thin_w = 1.5 * lw_scale * (0.7 if sides else 1.0)
+        cut_w = 2.2 * lw_scale * (0.65 if sides else 1.0)
         for eid in starved:
             if eid in self.edges:
-                thin.append(self.edges[eid].getShape())
+                thin.append(side(self.edges[eid].getShape(), thin_w))
+        arrows = []
         for eid, k in cls.items():
             e, x = self.edges[eid], data[eid]
             # Review 13 found ordinary red lights read as jams on every approach. That is now handled by
@@ -478,22 +509,47 @@ class Map:
                 queued = k == 3 and x["occupancy"] >= 25 and e.getLength() >= 60
                 if not queued and "residential" in e.getType() and x.get("per_hour", 0) >= CUT_MIN_PER_H \
                         and x.get("ends_share", 1) < CUT_MAX_ENDS:
-                    cut.append(e.getShape())   # cut-through: busy residential street, almost nobody starts or ends here
+                    cut.append(side(e.getShape(), cut_w))   # cut-through: busy street, almost nobody starts or ends here
                     continue
                 if not queued:
                     continue  # side streets only when there is a real queue (not just a stop sign)
-            segs[k].append(e.getShape())
             base = (0.9 + 0.55 * min(e.getLaneNumber(), 4)) if self.major(e) else 1.0
-            widths[k].append(base * CLASS_W[k] * lw_scale)
+            w = base * CLASS_W[k] * lw_scale * half
+            segs[k].append(side(e.getShape(), w))
+            widths[k].append(w)
+            if sides and self.major(e) and e.getLength() >= ARROW_MIN_M:
+                arrows.append((e.getLength(), segs[k][-1], w))
         for k, col in enumerate([GOOD, FAIR, POOR, BAD]):  # worst drawn on top
             if segs[k]:
                 ax.add_collection(LineCollection(segs[k], colors=col, linewidths=widths[k], zorder=2 + k,
                                                  capstyle="round"))
         if cut:
-            ax.add_collection(LineCollection(cut, colors=CUT, linewidths=2.2 * lw_scale, zorder=7, capstyle="round"))
+            ax.add_collection(LineCollection(cut, colors=CUT, linewidths=cut_w, zorder=7, capstyle="round"))
         if thin:
-            ax.add_collection(LineCollection(thin, colors=MUTED, linewidths=1.5 * lw_scale, zorder=6,
+            ax.add_collection(LineCollection(thin, colors=MUTED, linewidths=thin_w, zorder=6,
                                              linestyles=(0, (3, 2))))
+        # one small arrowhead per direction on the long pieces, so the reader can tell which way a queue runs
+        placed_arrows: list[tuple[float, float, float, float]] = []
+        for _, sh, w in sorted(arrows, key=lambda t: -t[0]):
+            L = sum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(sh, sh[1:]))
+            acc = 0.0
+            for p, q in zip(sh, sh[1:]):
+                dl = math.hypot(q[0] - p[0], q[1] - p[1])
+                if acc + dl >= L / 2 and dl > 0:
+                    f = (L / 2 - acc) / dl
+                    mx, my = p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1])
+                    ux, uy = (q[0] - p[0]) / dl, (q[1] - p[1]) / dl
+                    break
+                acc += dl
+            else:
+                continue
+            if any(math.hypot(mx - ax_, my - ay_) < ARROW_GAP_M and ux * bx + uy * by > 0.5
+                   for ax_, ay_, bx, by in placed_arrows):
+                continue
+            placed_arrows.append((mx, my, ux, uy))
+            ang = math.degrees(math.atan2(uy, ux))
+            ax.scatter([mx], [my], s=(7.0 * lw_scale) ** 2, marker=(3, 0, ang - 90), c=INK, edgecolors="white",
+                       linewidths=0.5, zorder=8)
         for x, y, n in lifts or []:
             ax.scatter([x], [y], s=46 * lw_scale, marker="^", facecolors="white", edgecolors=INK,
                        linewidths=1.3, zorder=13)
@@ -514,9 +570,6 @@ class Map:
             col, mk = site_style(g)
             ax.scatter([mx], [my], s=(60 if mk == "o" else 70) * lw_scale, c=col, marker=mk, edgecolors=INK,
                        linewidths=1.4, zorder=12)
-        x0, x1, y0, y1 = self.box
-        # room above and below the map for the waiting badges
-        ax.set_xlim(x0 - 50, x1 + 50); ax.set_ylim(y0 - 50 - (220 if badges else 0), y1 + 50 + (330 if badges else 0))
         fs = (7.0 if lw_scale < 1.1 else 8.0) * lw_scale ** 0.5
         W = x1 - x0
         placed = []
@@ -821,8 +874,11 @@ def main() -> None:
     # 6 px high; the progress page shows it as text under the picture, from jam_map_legend.json.
     from PIL import Image
     frames = []
+    frame_km, site_frames = [], 0
     for b, e, d in slices(a.gif_step):
         bd, lf, st, nw, ss = extras(b, e, d)
+        frame_km.append([clock(b), clock(e), [round(v, 2) for v in m.jam_km(d, a.metric, st)]])
+        site_frames += bool(ss)
         fig = plt.figure(figsize=(5.4, 5.4 * aspect + 1.25))
         fig.patch.set_facecolor(BG)
         H = fig.get_figheight()
@@ -862,6 +918,7 @@ def main() -> None:
            "rows": [list(r) for r in LEGEND_ROWS], "delay_cuts": DELAY_CUTS, "approach_m": APPROACH_M,
            "sites": n_sites, "site_hour": [clock(geh_b), clock(geh_e)],
            "jam_km": [[clock(b), clock(e), [round(v, 2) for v in km]] for b, e, km in kms],
+           "frame_km": frame_km, "site_frames": site_frames,
            "key_badge": KEY_BADGE, "key_lift": KEY_LIFT, "key_starved": KEY_STARVED, "footer": footer,
            "headline": headline, "frames": len(frames), "frame_ms": 1400}
     (prefix.parent / (prefix.name + "_legend.json")).write_text(json.dumps(leg, indent=1, ensure_ascii=False),
