@@ -1033,3 +1033,12 @@ Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90).
   - It's now a rule in `estimate_timings.py` (`SPUI_OVERLAPS`), which reproduces the tested file byte for byte.
   - It's being confirmed on main's demand, seeds 6–10, against r33_mainline (r35).
   - HERITAGE4 B is to be checked in r35.
+
+### r35_spui: confirmed as built on main's demand, seeds 6–10, Dec 24. **Adopted**
+
+- **Signals** `e132665d2e2a`, made by `SPUI_OVERLAPS` in `estimate_timings.py`.
+- **Against r33_mainline:** 65% (64–67), per seed −1, +1, +3, +0, +0; mean GEH 6.81 (−0.04); not-in −6. Neutral by both rules, no site lost.
+  - HERITAGE4 B (the r34 guard) holds at 5/5, GEH 0.5.
+  - Collisions over seeds 6–10: 85 → 66.
+- **Targets:** on main's demand, the WB ramp left goes 531 → 544 and the EB left stays at 883, because main's demand doesn't load these ramps. Under the jammed build (r34) it's +5.8 in every seed and lets the Glenmore east entrance admit all 4,521.
+- **Adopted** as what the interchange's lane geometry allows (aerial photo, review 33). It's insurance against the demand lottery, and it costs nothing on main's demand. The headline stays at 65% on seeds 6–10.

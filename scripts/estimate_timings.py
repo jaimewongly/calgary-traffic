@@ -702,7 +702,7 @@ def lead_splits(add_file: Path) -> None:
     add_file.write_text(txt, encoding="utf-8")
 
 
-# Review 32/33 (adopted after r34/r35): Glenmore & Macleod is a single-point interchange. The two
+# Review 32/33 (adopted after r34 and r35): Glenmore & Macleod is a single-point interchange. The two
 # off-ramp lefts run as near-parallel arcs about 12 m apart (aerial photo), so the inner lane of
 # each ramp may turn while the other ramp has its green. Each entry: an inner lane, and the other
 # ramp's edge whose green it shares. Under the jammed demand build this took the WB ramp left from
