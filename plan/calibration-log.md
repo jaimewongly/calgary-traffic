@@ -1016,3 +1016,47 @@ Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90).
 - **Sites that changed:** MACLEOD17 N (unstable) and MACLEOD13A N 5 → 0/5 (GEH 4.3 → 5.2).
   - MACLEOD13A N is the masked site of review 34: it is over its count and passed only while the EB ramp left was starved. It's logged as uncovered, not a regression.
 - **Adopted:** the routes now match how drivers would actually go, and mean GEH is better. **The headline on seeds 6–10 is now 65% (64–66), mean GEH 6.85.** The pages get rebuilt from r33_mainline_s6.
+
+### r34: the jammed helper build on main, main's signals against spui, seeds 1–5, Dec 24
+
+- **The demand:** `arm0_base_s43`, re-routed onto main (wbramp and the mainline rule; 8 flows rewritten). It jams on its old network: 45%, not-in 2,147.
+- **On main's signals:** 47% (44–49), mean GEH 8.14, not-in 1,487. The WB ramp left carries 722/h at 5 km/h, and the Glenmore WB weave `217651089` runs at 24 km/h. So wbramp alone doesn't clear this build.
+- **spui** (signals `e132665d2e2a`): **52% (49–53)**, per seed **+5, +5, +4, +8, +5**, mean GEH 7.75 (−0.39), not-in −377.
+  - Better by the old rule. Review 25 rule: held by one guard, HERITAGE4 B 5 → 0/5 (1,262 → 1,124 against 1,359).
+- **Targets hit** (set before the run):
+  - Glenmore east entrance GLENMORE10 B 4,140 → 4,521 (all of it);
+  - WB ramp left 722 → 1,038/h;
+  - `40253559` 11 → 46 km/h;
+  - the weave 24 → 58 km/h;
+  - GLENMORE8 B 4,378 → 5,137 (count 5,119).
+- **Verdict:** spui is what keeps a heavy demand build from jamming at Glenmore.
+  - It's now a rule in `estimate_timings.py` (`SPUI_OVERLAPS`), which reproduces the tested file byte for byte.
+  - It's being confirmed on main's demand, seeds 6–10, against r33_mainline (r35).
+  - HERITAGE4 B is to be checked in r35.
+
+### r35_spui: confirmed as built on main's demand, seeds 6–10, Dec 24. **Adopted**
+
+- **Signals** `e132665d2e2a`, made by `SPUI_OVERLAPS` in `estimate_timings.py`.
+- **Against r33_mainline:** 65% (64–67), per seed −1, +1, +3, +0, +0; mean GEH 6.81 (−0.04); not-in −6. Neutral by both rules, no site lost.
+  - HERITAGE4 B (the r34 guard) holds at 5/5, GEH 0.5.
+  - Collisions over seeds 6–10: 85 → 66.
+- **Targets:** on main's demand, the WB ramp left goes 531 → 544 and the EB left stays at 883, because main's demand doesn't load these ramps. Under the jammed build (r34) it's +5.8 in every seed and lets the Glenmore east entrance admit all 4,521.
+- **Adopted** as what the interchange's lane geometry allows (aerial photo, review 33). It's insurance against the demand lottery, and it costs nothing on main's demand. The headline stays at 65% on seeds 6–10.
+
+### r36_no38a, seeds 6–10, Dec 24. **Not adopted**
+
+- **The arm:** the unsignalled left from 38A Ave SE onto Macleod SB is removed (`132954589#2` → `464665346#0`). 478 vehicles are re-routed through the 39 Ave SE signal, with the same route length; nothing else changes.
+- **Score:** 65% (64–66) against r35_spui, per seed +0, +0, −3, +0, +0. Mean GEH 6.90 (+0.10), not-in +6. Neutral.
+- **Collisions: 66 → 196** over the 5 seeds, and stuck 89 → 118.
+  - The error logs put the growth on `-254096346#4`, the 39 Ave SE approach (8 → 32 logged).
+  - That's where reviews 14 and 18 found cars crossing the red queue. The moved cars feed straight into it.
+- **Verdict:** the turn is wrong on the ground, but removing it first needs the 39 Ave SE approach fixed (the older open item "39 Ave SE crashes"). The switch `no38a` stays, for testing together with that fix.
+
+### r37: 39 Ave SE merge keep-clear, seeds 6–10, Dec 24. **keep39 adopted**
+
+- **The fault:** at node `370406686`, Burnsland Rd's right turn merges onto a 12 m piece of 39 Ave SE inside the 39 Ave signal's queue. With keep-clear off (pass 3 turns it off at every unsignalled junction on a main road), cars entered with no room. They overlapped by about 7.4 m once every 150 s cycle.
+- **keep39** (keep-clear back on at that one node; net `5139066d971a`, otherwise identical to the adopted net):
+  - 65% (64–67) against r35_spui, per seed +3, −1, −3, +0, +1; mean GEH 6.79 (−0.01); not-in +26. Neutral, no site changed.
+  - **Collisions 66 → 35** over the 5 seeds, and 8 → 0 on `-254096346#4`.
+  - **Adopted.** Lock updated; the rebuilt net hash matches the tested file.
+- **keep39 + no38a:** 65%, mean GEH 6.93 (+0.12), not-in +46, collisions 50. Fewer collisions than r35, but no better than keep39 alone, and mean GEH is worse. **no38a not adopted**; the switch stays.

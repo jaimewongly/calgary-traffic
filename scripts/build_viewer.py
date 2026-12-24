@@ -63,6 +63,8 @@ MILESTONES = [
                                   "aerial photo"),
     ("Mainline route rule", "r33_mainline", "Glenmore westbound through trips stay on Glenmore instead of leaving at "
                                             "Macleod and coming straight back on"),
+    ("Ramp lefts turn together", "r35_spui", "Glenmore & Macleod: the inner lane of each off-ramp turns left while the "
+                                             "other ramp has its green"),
 ]
 
 # review 35 / r31: pieces whose waiting time a change entry quotes, by name (edge ids hold '#', which tokens can't)
@@ -87,6 +89,19 @@ OLD_TARGETS_VARIANT = "odtp8_main"
 #   {newpass:ARM} or {newpass:ARM/REF} count sites, in words, that pass in every seed of ARM and passed in at
 #   most one of REF's
 CHANGES = [
+    ("r35_spui", "At Glenmore Tr and Macleod Tr, the left turns off the two Glenmore ramps now go at the same time: "
+                 "the inner lane of each off-ramp turns left while the other ramp has its green. The aerial photo "
+                 "shows the two turning paths side by side, never crossing. On the normal trip list it makes no "
+                 "real difference to the score: {g5:r35_spui} against {g5:r33_mainline} on the same runs "
+                 "({gain:r35_spui/r33_mainline} points, run by run), and the average miss is GEH {mgeh:r35_spui}, "
+                 "against {mgeh:r33_mainline}. The model's crash glitches fell from "
+                 "{coltot:r33_mainline} to {coltot:r35_spui} over the {seeds:r35_spui} runs. It was also tried as a "
+                 "stress test, on a heavier trip list that used to jam at Glenmore. That is not the headline: "
+                 "there it scored {g5:r34_jam43_spui} against {g5:r34_jam43} without the change, better in every "
+                 "run ({gain:r34_jam43_spui/r34_jam43} points). The Glenmore entrance from the east let in "
+                 "{flow:r34_jam43_spui/GLENMORE10_B} cars an hour, all of its count of {count:GLENMORE10_B}, "
+                 "against {flow:r34_jam43/GLENMORE10_B} before. The pictures on this page are redrawn from the "
+                 "new model."),
     ("r33_mainline", "Some cars going west on Glenmore Tr used to leave at Macleod and come straight back on, "
                      "because of how the trip list was built. They now stay on Glenmore: the left turn off the "
                      "ramp onto Macleod carries {pflow:r33_mainline/rampleft} cars an hour, down from "
@@ -98,7 +113,9 @@ CHANGES = [
                      "points, run by run). One count explains it. {site:MACLEOD13A_N} had passed only because a "
                      "ramp turn upstream was short of cars. Now the cars arrive, and it carries "
                      "{flow:r33_mainline/MACLEOD13A_N} cars an hour, a little over its count of "
-                     "{count:MACLEOD13A_N}. The pictures on this page are redrawn from the new model."),
+                     "{count:MACLEOD13A_N}. The fault is in the trip list, not the roads: it sends "
+                     "{plan:MACLEOD13A_N} cars an hour past that counter, more than were counted. "
+                     "The pictures on this page are redrawn from the new model."),
     ("r31_wbramp", "The Glenmore Tr westbound off-ramp to Macleod Tr now has a longer two-lane stretch before the "
                    "lights, as on the aerial photo. Cars on it waited {wait:r28_lead/wbramp} seconds in all between "
                    "4 and 5 pm; now {wait:r31_wbramp/wbramp}. The score held: {g5:r31_wbramp} against "
@@ -298,12 +315,43 @@ def viewer_model_json(f: Facts) -> dict:
             lon, lat = net.convertXY2LonLat(*nd.getCoord())
             tls.append([round(lon, 6), round(lat, 6)])
     sections: dict[str, dict[str, float]] = {}
+    dirs: dict[str, int] = {}
     for site in f.sites:   # two-way hourly targets, the sum of both directions of each counted section
         sec = sections.setdefault(site["section"], {})
+        dirs[site["section"]] = dirs.get(site["section"], 0) + 1
         for h, v in site["hourly"].items():
             sec[h] = round(sec.get(h, 0.0) + float(v))
+    # review 36: a section the model counts in one direction only (58AVS3) has no two-way target; the map shows
+    # both ways, so it keeps the daily estimate there
+    one_way = sorted(k for k, n_ in dirs.items() if n_ < 2)
+    for k in one_way:
+        sections.pop(k)
+    # review 36: light other City-counted roads only where the model has the road: most of the section's points
+    # within NEAR_M of a network edge. The box alone lit Deerfoot, 14 St SW, 11 St SE and Mission Rd.
+    vols = json.loads((ROOT / "docs" / "data" / "volumes.geojson").read_text(encoding="utf-8"))
+    counted = {site["section"] for site in f.sites}
+    lit = []
+    for ft in vols["features"]:
+        name = ft["properties"]["name"]
+        if name in counted:
+            lit.append(name)
+            continue
+        pts = [pt for line in ft["geometry"]["coordinates"] for pt in line]
+        if not pts:
+            continue
+        near = 0
+        for lon, lat in pts:
+            x, y = net.convertLonLat2XY(lon, lat)
+            if any(q.getFunction() != "internal" and q.allows("passenger") for q, _ in net.getNeighboringEdges(x, y, NEAR_M)):
+                near += 1
+        if near >= LIT_SHARE * len(pts):
+            lit.append(name)
     return {"run": f.run_name, "net": f.net_sha, "bbox": [round(w, 5), round(s_, 5), round(e, 5), round(n, 5)],
-            "signals": len(net.getTrafficLights()), "signal_nodes": tls, "sections": sections}
+            "signals": len(net.getTrafficLights()), "signal_nodes": tls, "sections": sections,
+            "one_way": one_way, "lit": sorted(set(lit))}
+
+
+NEAR_M, LIT_SHARE = 25.0, 0.8   # review 36: a City road is "in the model" if 80% of its points lie within 25 m
 
 
 def drop_line(f: Facts, F: Fill) -> str:
@@ -350,6 +398,8 @@ def tokens(text: str, f: Facts, F: Fill) -> str:
             return F(int(f.result(v)["stuck"]))
         if k == "notin":
             return F(int(f.result(v)["not_in"]))
+        if k == "coltot":   # collisions, summed over the arm's seeds (stats.xml)
+            return F(sum(r["collisions"] for r in f.stats(v)))
         if k == "col":
             return F.span(*f.span(v, "collisions"))
         if k == "seeds":
@@ -372,6 +422,12 @@ def tokens(text: str, f: Facts, F: Fill) -> str:
         if k == "pflow":
             # {pflow:ARM/PIECES}: cars an hour on those pieces, 4-5 pm, mean over ARM's seeds (from ed.xml)
             return F(round(f.piece_flow(v, FLOW_PIECES[ref])))
+        if k == "plan":
+            # {plan:SEC_DIR}: cars an hour the trip list sends past the site, from the adopted arm's site table
+            row = next((r for r in f.site_table() if r["site"] == v.replace("_", " ")), None)
+            if row is None:
+                raise FactsError(f"{m.group(0)}: not in the site table")
+            return F(round(float(row["plan"])))
         if k in ("site", "count", "flow"):
             # {site:SEC_DIR} the count site in words, {count:SEC_DIR} its 4-5 pm count, {flow:ARM/SEC_DIR} the
             # arm's mean 4-5 pm flow there over its seeds (review 30 / r28: the target counts, from the runs)
@@ -436,6 +492,7 @@ def site_causes_png(rows: list[dict], seeds: int, out: Path) -> None:
     kinds = [("", "passes", "#257de0", "white"), ("plan off", "demand asks for too few cars", "#f47230", "#1d2330"),
              ("held out", "cars stuck waiting at an entrance", "#00b894", "#1d2330"),
              ("lost on way", "cars held in a queue on the way", "#f2a600", "#1d2330"),
+             ("plan over", "demand asks for too many cars", "#b0446a", "white"),
              ("too many", "too many cars", "#9e9e9e", "#1d2330")]
     by = defaultdict(Counter)
     for r in rows:
@@ -1142,7 +1199,8 @@ def main() -> None:
         }
         vm = viewer_model_json(f)
         (ROOT / "docs" / "data" / "model.json").write_text(json.dumps(vm, separators=(",", ":")), encoding="utf-8")
-        print(f"  map page: {len(vm['sections'])} counted sections, {vm['signals']} signals, box {vm['bbox']}")
+        print(f"  map page: {len(vm['sections'])} counted sections with two-way targets (one-way: {vm['one_way']}), "
+              f"{len(vm['lit'])} City roads lit, {vm['signals']} signals, box {vm['bbox']}")
         # review 30: give each picture its size, so the page does not jump about 750 px as they load
         from PIL import Image
         for name in ("jam_map.gif", "entrances.png", "site_causes.png"):

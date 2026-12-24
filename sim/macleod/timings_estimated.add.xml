@@ -516,10 +516,10 @@
     <phase duration="4" state="GGGGGGrryyygrryyyg"/>
     <phase duration="14" state="GGGGGGrrrrrGrrrrrG"/>
     <phase duration="4" state="GGGGGGrrrrryrrrrry"/>
-    <phase duration="26" state="GGGGGGGGrrrrrrrrrr"/>
-    <phase duration="4" state="GGGGGGyyrrrrrrrrrr"/>
-    <phase duration="39" state="GGGGGGrrrrrrGGrrrr"/>
-    <phase duration="4" state="GGGGGGrrrrrryyrrrr"/>
+    <phase duration="26" state="GGGGGGGGrrrrrGrrrr"/>
+    <phase duration="4" state="GGGGGGyGrrrrrGrrrr"/>
+    <phase duration="39" state="GGGGGGrGrrrrGGrrrr"/>
+    <phase duration="4" state="GGGGGGryrrrryyrrrr"/>
   </tlLogic>
   <tlLogic id="joinedS_2111078521_31364987" type="static" programID="estimated" offset="0">
     <phase duration="73" state="GGGgrrrrGGGgrrrrGGgrrrGGGG"/>

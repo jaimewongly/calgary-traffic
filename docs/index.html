@@ -153,9 +153,10 @@
   </div>
   <div id="crash-top" class="top5" hidden><h3>Signals with the most crashes</h3><ul class="top5" id="top-list"></ul></div>
 
-  <p class="note" id="traffic-note"><span class="badge">Real counts</span> Volumes are the City's newest average weekday counts (2019–2024; each road shows its year). On the
-    model's counted roads, 3–7 pm shows the model's own hourly targets for that road; every other road and hour is
-    estimated from the daily count, spread across the day using the 2019 15-minute counts on Macleod Trail. Delay and A–F grades come once the SUMO model passes its
+  <p class="note" id="traffic-note"><span class="badge">Real counts</span> Volumes are the City's newest average weekday counts (2019–2024; each road shows its year). Each
+    road's daily count is spread across the day using the 2019 15-minute counts on Macleod Trail. On the model's
+    counted roads that shape is scaled so each hour from 3 to 7 pm averages the model's own target for that road,
+    and the hours before and after are scaled to meet it without a jump. Delay and A–F grades come once the SUMO model passes its
     GEH check. Data: <a href="https://data.calgary.ca" target="_blank" rel="noopener">City of Calgary Open Data</a>,
     <span id="fetched-counts">fetched –</span>.</p>
   <p class="note" id="crash-note" hidden><span class="badge">Reported incidents</span> From the City's traffic-report feed
@@ -237,14 +238,28 @@
   const perHour = (adwt, i) => adwt * shape[i] * 4;   // 15-min share × 4 = hourly rate
   // review 35: on the model's counted roads, use the road's own hourly target (both directions) where there is one;
   // the one Macleod day shape was 15-18% under the targets on Blackfoot and Heritage.
+  // review 36: the target hours handed over to the day shape with a step at 3 pm and 7 pm (median +18% and -25%).
+  // Now the day shape itself is scaled for each road: in each target hour so its hourly mean is the target, and
+  // before and after by the nearest target hour's factor, so the line has no step and keeps its 15-minute shape.
+  const shapeHour = (h) => shape[4 * h] + shape[4 * h + 1] + shape[4 * h + 2] + shape[4 * h + 3];
+  const hours = (t) => Object.keys(t).map(Number).sort((a, b) => a - b);
+  const factor = (p, h) => {
+    const t = model.sections[p.name];
+    if (!t || !p.adwt) return null;
+    const hs = hours(t), hh = Math.min(hs[hs.length - 1], Math.max(hs[0], h));
+    return t[String(hh)] / (p.adwt * shapeHour(hh));
+  };
   const target = (p, i) => { const t = model.sections[p.name]; const v = t && t[String(Math.floor(i / 4))]; return v == null ? null : v; };
-  const flowOf = (p, i) => { const t = target(p, i); return t == null ? perHour(p.adwt, i) : t; };
+  const flowOf = (p, i) => { const k = factor(p, Math.floor(i / 4)); return perHour(p.adwt, i) * (k == null ? 1 : k); };
 
   // What the model covers: its network's box, built with the pages (data/model.json, from the adopted run).
   // review 35: this was the first download box, so 13 of the 37 counted sections showed "coming soon".
   const [BW, BS, BE, BN] = model.bbox;
   const inBox = ([lon, lat]) => lon >= BW && lon <= BE && lat >= BS && lat <= BN;
-  const isLive = (f) => f.properties.name in model.sections || f.geometry.coordinates.some((ln) => ln.some(inBox));
+  // review 36: lit = a road the model has (its counted sections, and City roads that lie on its network),
+  // listed at build time in model.json; the box only frames the map
+  const LIT = new Set(model.lit);
+  const isLive = (f) => LIT.has(f.properties.name);
 
   // ---------- colour scale: the jam map's four steps, blue → yellow → orange → dark red (review 26: the old
   // green-to-red blend was hard to read with colour blindness). Steps, not a blend, so each colour means one band.
@@ -370,7 +385,7 @@
       const v = flowOf(p, i), est = target(p, i) == null;
       l.setStyle(live ? { color: colour(v), weight: 5, opacity: 1 } : { color: css("--muted"), weight: 2, opacity: 0.35 });
       l.setTooltipContent(live
-        ? `<b>${p.name}</b><br>${fmt(v)} cars/h now${est ? " (estimated from the daily count)" : " (the model's target)"} · ${fmt(p.adwt)} a day<br><span style="opacity:.7">counted ${p.year}</span>`
+        ? `<b>${p.name}</b><br>${fmt(v)} cars/h now${est ? (factor(p, Math.floor(i / 4)) == null ? " (estimated from the daily count)" : " (estimated: the day's shape, scaled to the model's 3–7 pm targets)") : " (the model's target for this hour)"} · ${fmt(p.adwt)} a day<br><span style="opacity:.7">counted ${p.year}</span>`
         : `<b>${p.name}</b><br>Coming soon`);
     });
     for (const poly of hexShapes) {

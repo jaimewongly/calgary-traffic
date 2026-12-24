@@ -16,9 +16,14 @@ For each site (scored hour 4-5 pm):
                held out  - plan is right, but cars bound here are still waiting at an entrance
                            (never_in covers at least half the shortfall)
                lost on way - plan is right, cars got in, but fewer reach the site (a queue upstream)
+               plan over - the model delivers more than counted and the demand already asks for more
+                           (plan over the count by GEH 4 or more; review 36: MACLEOD13A N, whose
+                           eastbound ramp left is planned at 894 against a turning count of 523)
                too many  - plan is right, the model delivers more than counted
 """
 from __future__ import annotations
+
+PLAN_OVER_GEH = 4.0   # review 36: a miss over its count whose plan is this far over is the plan's fault
 
 import argparse
 import csv
@@ -120,6 +125,8 @@ def main() -> None:
         if g >= 5:
             if geh(p, c) >= 5:
                 cause = "plan off"
+            elif m > c and p > c and geh(p, c) >= PLAN_OVER_GEH:
+                cause = "plan over"
             elif m > c:
                 cause = "too many"
             elif never[s["edge"]] >= 0.5 * (c - m):

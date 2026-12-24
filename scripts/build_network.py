@@ -438,6 +438,10 @@ if True:   # wbramp, adopted after r31 (seeds 6-10: neutral on score; ramp waiti
                     ("464635546#0", "464635546#1", [(0, 0), (0, 1), (1, 2)]),
                     ("-47472277#0", "464635546#1", [(0, 0)]),
                     ("464635546#1", "464635545", [(0, 0), (1, 1), (2, 2)])]
+if "no38a" in ARMS:
+    # Review 33 finding 5: 38A Ave SE turns left across Macleod with no signal (75 cars/h made it,
+    # 3.7 min wait each, 133 planned) 100 m from the 39 Ave signal. Nobody would at 4:30 pm.
+    AERIAL_CONS += [("132954589#2", "464665346#0", [])]
 if "sfdrive" in ARMS:
     # Southland & Fairmount: two 7-8 m driveway mouths had become signal legs, and WB's
     # median lane led only to one (OSM: left|||right).
@@ -618,6 +622,10 @@ def right_on_red() -> None:
     MAJOR_T = ("highway.motorway", "highway.trunk", "highway.primary", "highway.secondary", "highway.tertiary")
     clear_off = [n for n in net.getNodes() if n.getType() not in ("traffic_light", "dead_end")
                  and any(e.getType().startswith(MAJOR_T) for e in n.getIncoming())]
+    if True:   # keep39, adopted after r37 (collisions 66 -> 35, neutral)
+        # 39 Ave SE: Burnsland Rd's right turn merges onto a 12 m piece inside the 39 Ave signal's
+        # queue; with keep-clear off, cars overlap there once a cycle (r36: 32 of the collisions).
+        clear_off = [n for n in clear_off if n.getID() != "370406686"]
     nod = OUT / "right_on_red.nod.xml"
     nod.write_text("<nodes>\n" + "".join(
         f'  <node id="{n.getID()}" x="{n.getCoord()[0]:.2f}" y="{n.getCoord()[1]:.2f}" type="traffic_light_right_on_red"/>\n'
