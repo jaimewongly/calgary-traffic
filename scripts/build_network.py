@@ -438,6 +438,10 @@ if True:   # wbramp, adopted after r31 (seeds 6-10: neutral on score; ramp waiti
                     ("464635546#0", "464635546#1", [(0, 0), (0, 1), (1, 2)]),
                     ("-47472277#0", "464635546#1", [(0, 0)]),
                     ("464635546#1", "464635545", [(0, 0), (1, 1), (2, 2)])]
+if "no38a" in ARMS:
+    # Review 33 finding 5: 38A Ave SE turns left across Macleod with no signal (75 cars/h made it,
+    # 3.7 min wait each, 133 planned) 100 m from the 39 Ave signal. Nobody would at 4:30 pm.
+    AERIAL_CONS += [("132954589#2", "464665346#0", [])]
 if "sfdrive" in ARMS:
     # Southland & Fairmount: two 7-8 m driveway mouths had become signal legs, and WB's
     # median lane led only to one (OSM: left|||right).
