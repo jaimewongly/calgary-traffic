@@ -688,7 +688,7 @@ def main() -> None:
         sys.exit(f"{ed15p} not found: this run has no 15-minute edge data. "
                  f"Re-run it with experiment.py --detail (e.g. --hours 2 --detail for 3-5 pm).")
     try:
-        rr = Run(run, net=a.net, routes=a.routes, signals=a.signals, need=("net", "routes", "signals"))
+        rr = Run(run, net=a.net, routes=a.routes, signals=a.signals, need=("net", "routes", "tls"))
     except ReaderError as ex:
         sys.exit(str(ex))
     net = rr.net_path

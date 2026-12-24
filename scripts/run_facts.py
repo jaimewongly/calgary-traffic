@@ -149,7 +149,7 @@ class Facts:
         every = sum(all(gs[k][i] < 5 for k in range(len(gs))) for i in range(n))
         mean_flow = {s["edge"]: sum(f.get(s["edge"], 0.0) for f in flows) / len(flows) for s in self.sites}
         r = {"seeds": len(dirs), "g5": sum(p5) / len(p5), "g10": sum(p10) / len(p10), "g5_min": min(p5),
-             "g5_max": max(p5), "every": every, "per_seed": p5, "mean_flow": mean_flow, "from": "ed.xml"}
+             "g5_max": max(p5), "every": every, "per_seed": p5, "gs": gs, "mean_flow": mean_flow, "from": "ed.xml"}
         self._scores[arm] = r
         return r
 
@@ -221,7 +221,7 @@ class Facts:
         log = self.run / "sumo.log"
         if not log.exists():
             raise FactsError(f"no sumo.log in {self.run}: run it with experiment.py --diag")
-        tp = re.compile(r"Teleporting vehicle '[^']+'; (?:waited too long \(([^)]+)\)|(collision)).*?lane='([^']*)'")
+        tp = re.compile(r"Teleporting vehicle '[^']+'; (?:waited too long \(([^)]+)\)|(?:junction )?(collision)).*?lane='([^']*)'")
         br = re.compile(r"performs emergency braking on lane '([^']+)' with decel=([\d.]+)")
         moved: dict[str, Counter] = {"jam": Counter(), "wrong lane": Counter(), "yield": Counter()}
         crash, brake, decel, lanes = Counter(), Counter(), [], Counter()

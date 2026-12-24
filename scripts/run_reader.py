@@ -50,14 +50,14 @@ class ReaderError(RuntimeError):
 
 # Review 26 (finding 4): the page builders read the network, route file and signal plan the run used, not
 # whatever main's working files hold today, and check each against a recorded hash before drawing anything.
-#   run.json "frozen": {"net": path, "routes": path, "signals": path}   the content-hashed copies the run used
-#   run.json "hashes": {"net": sha, "routes": sha, "signals": sha}      rebuild.sha() of each (date line left out)
+#   run.json "frozen": {"net": path, "routes": path, "tls": path}   the content-hashed copies the run used
+#   run.json "hashes": {"net": sha, "routes": sha, "tls": sha}        rebuild.sha() of each (content hash)
 # A run older than those fields (r25 and before) must be given the frozen copies on the command line
 # (--net, --routes, --signals); they are then checked against the adopted model's lock (data/inputs.lock.json).
 LOCK = ROOT / "data" / "inputs.lock.json"
 LOCK_KEYS = {"net": "sim/macleod/macleod.net.xml", "routes": "sim/macleod/demand.rou.xml",
-             "signals": "sim/macleod/timings_estimated.add.xml"}
-FLAGS = {"net": "--net", "routes": "--routes", "signals": "--signals"}
+             "tls": "sim/macleod/timings_estimated.add.xml"}
+FLAGS = {"net": "--net", "routes": "--routes", "tls": "--signals"}
 
 
 def repo_path(p: str | Path) -> Path:
@@ -161,11 +161,11 @@ class Run:
         self.meta = json.loads((self.path / "run.json").read_text(encoding="utf-8"))
         self.begin = float(self.meta.get("begin", 54000))
         self.end = float(self.meta.get("end", 61200))
-        self.inputs = checked_inputs(self.meta, {"net": net, "routes": routes, "signals": signals}, need)
+        self.inputs = checked_inputs(self.meta, {"net": net, "routes": routes, "tls": signals}, need)
         self.net_path = self.inputs["net"][0] if "net" in self.inputs else None
         self.routes_path = self.inputs["routes"][0] if "routes" in self.inputs else None
         self.net_sha = self.inputs["net"][1] if "net" in self.inputs else ""
-        self.signals_path = self.inputs["signals"][0] if "signals" in self.inputs else None
+        self.signals_path = self.inputs["tls"][0] if "tls" in self.inputs else None
         self.stats = self._read_stats()
         self.cars: dict[str, Car] = {}
         self.never: list[Car] = []

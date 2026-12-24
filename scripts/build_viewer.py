@@ -55,6 +55,8 @@ MILESTONES = [
     ("Crash fixes", "r23_join5", "two junctions rebuilt where side roads joined just before a signal"),
     ("Start lane", "r25_bestlocal", "cars start in a lane that leads where they're going, except on freeway "
                                     "entrances, where they take any free lane"),
+    ("Elbow lane", "r26_elbow49", "Elbow Dr northbound past 50 Ave: the middle through lane no longer dead-ends in "
+                                  "the 49 Ave left-turn bay"),
 ]
 # Realistic ceiling from the count audit (plan/calibration-log.md: some counts disagree with each other).
 CEILING = (70, 78)
@@ -66,12 +68,18 @@ OLD_TARGETS_VARIANT = "odtp8_main"
 #   {g5:VAR} {g10:VAR} score   {stuck:VAR} {notin:VAR} from results.csv   {col:ARM} collisions, lowest to
 #   highest seed   {seeds:ARM}   {brake1:ARM} emergency braking in seed 1   {wrong1:ARM} cars moved on from
 #   the wrong lane in seed 1   {gain:ARM} GEH<5 change in each seed against the milestone before ARM
+#   {newpass:ARM} count sites that pass in every seed of ARM and passed in at most one before it
 CHANGES = [
+    ("r26_elbow49", "On Elbow Dr northbound, just past 50 Ave, the middle through lane led only into the 49 Ave "
+                    "left-turn bay, so through cars had to squeeze over. It now carries on north. "
+                    "{g5:r26_elbow49} of counted roads match, up from {g5:r25_bestlocal}. Run by run the change is "
+                    "{gain:r26_elbow49} points, within run-to-run noise by the 5-run rule. But the counts it aimed at "
+                    "now pass in every run: {newpass:r26_elbow49}. The pictures on this page are redrawn from the "
+                    "new model."),
     ("r25_bestlocal", "Cars now start in a lane that leads where they're going. On a freeway entrance they take any "
                       "free lane instead. {g5:r25_bestlocal} of counted roads match, up from {g5:r23_join5}. It is "
                       "better in every one of the {seeds:r25_bestlocal} runs: {gain:r25_bestlocal} points. Cars stuck "
-                      "in the wrong lane fell from {wrong1:r23_join5} to {wrong1:r25_bestlocal} in the first run. "
-                      "The pictures on this page are redrawn from the new model."),
+                      "in the wrong lane fell from {wrong1:r23_join5} to {wrong1:r25_bestlocal} in the first run."),
     ("r23_join5", "The crash glitches are down: {col:r23_join5} per run, from {col:r19_late} after the pushier drivers. "
                   "Two junctions were rebuilt, at 75 Ave SW and 39 Ave SE, where a side road joined just before a "
                   "signal. The score held at {g5:r23_join5}. The pictures on this page are redrawn from the new model."),
@@ -266,6 +274,16 @@ def tokens(text: str, f: Facts, F: Fill) -> str:
             now, before = f.score(v)["per_seed"], f.score(arms[arms.index(v) - 1])["per_seed"]
             d = [F(round(a - b), "+d") for a, b in zip(now, before)]
             return ", ".join(d[:-1]) + " and " + d[-1] if len(d) > 1 else d[0]
+        if k == "newpass":
+            arms = [m[1] for m in MILESTONES]
+            now, before = f.score(v), f.score(arms[arms.index(v) - 1])
+            names = [f"{s['section']} {s['dir']}" for i, s in enumerate(f.sites)
+                     if all(g[i] < 5 for g in now["gs"]) and sum(g[i] < 5 for g in before["gs"]) <= 1]
+            if not names:
+                raise FactsError(f"{{newpass:{v}}}: no site newly passes in every seed")
+            for n in names:   # site names come from count_sites.json, not typed
+                F.made.update(re.findall(r"\d+", n))
+            return ", ".join(html.escape(n) for n in names)
         raise FactsError(f"unknown token {{{k}:{v}}}")
     return re.sub(r"\{(\w+):(\w+)\}", one, text)
 
@@ -329,6 +347,9 @@ def jam_legend_html(leg: dict, F: Fill) -> str:
     rows = "".join(f"<tr><td>{sw(c, w)}</td><td><b>{html.escape(n)}</b></td><td>{html.escape(a)}</td>"
                    f"<td>{html.escape(b)}</td></tr>"
                    for c, w, (n, a, b) in zip(leg["colours"], leg["widths"], leg["rows"]))
+    for row in leg["rows"]:   # the class bands are jam_map.py's own (LEGEND_ROWS), carried in the legend file
+        for cell in row:
+            F.made.update(re.findall(r"\d+", cell))
     km = leg["jam_km"]
     first, last = km[0], km[-1]
     s = leg["sites"]
