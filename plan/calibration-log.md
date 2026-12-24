@@ -915,4 +915,6 @@ Neutral by the rule, as the review predicted; kept as the base for the refit.
   - **Target hit:** 42AVS2 B 1,032 → 1,114 (count 1,122) and 42AVS2A B 848 → 931 (935). MACLEOD13 S and 13A S hold.
   - The sites that changed are all near the line: MACLEOD13A N 1 → 5/5 (GEH 5.2 → 4.3), MACLEOD17 N (unstable), and BLACKF7 B 1 → 0/5 (GEH 5.9 → 6.1).
   - **Adopted, described as "target hit, neutral on score."** Headline on fresh seeds: 67% (66–67).
-- **r28_lead_bestneed:** two seeds still running when this was written, to be added.
+- **r28_lead_bestneed** (lead + `departLane="best"` only where a start lane dead-ends): 66% (63–67).
+  - Per seed against base −3, +0, +3, +1 and +1 (mean +0.5), below lead alone (+1.4). Not-in −103.
+  - **Not adopted:** it adds nothing to the score on top of lead, and one seed is −3. r25's rule stays as it is.
