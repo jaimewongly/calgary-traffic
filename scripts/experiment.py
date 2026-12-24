@@ -222,7 +222,10 @@ def main() -> None:
         while sum(1 for *_, q, _s in procs if q.poll() is None) >= a.max_parallel:
             time.sleep(5)
         slot = take_slot()
-        p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        # Review 27: stderr to a file. A pipe read only after every launch filled at about 4 kB on
+        # the --diag seed (warnings on), and SUMO blocked holding its slot.
+        with (out / "sumo.err").open("w", encoding="utf-8") as errf:
+            p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=errf, text=True)
         mark_slot(slot, p.pid)
         procs.append(((name, k), out, p, slot))
     sites = json.loads(Path(a.sites).read_text(encoding="utf-8"))
@@ -238,7 +241,8 @@ def main() -> None:
     counts = None
     notin_of: dict[str, dict[int, int]] = {}
     for (name, k), out, p, slot in procs:
-        _, err = p.communicate()
+        p.wait()
+        err = (out / "sumo.err").read_text(encoding="utf-8", errors="replace")
         try:
             slot.unlink()
         except OSError:
