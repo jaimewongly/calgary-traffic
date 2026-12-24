@@ -436,6 +436,10 @@ if "uturn53" in ARMS:
     # cars/h in r26, all from ramp 9608497 to the south exit). Only the northbound left
     # bay reaches that piece; 53 Ave eastbound keeps its own right turn onto southbound.
     AERIAL_CONS += [("-4450423#11", "460544407#1", [])]
+    # Review 31, finding 3 (review 16 first): the U-turn at the cut end of 42 Ave SE east of
+    # Blackfoot (453229249 -> 453229248#0) carried 375 cars/h in main, every car on the 42 Ave
+    # westbound approach. A cut end is an entrance and an exit, not a place to turn round.
+    AERIAL_CONS += [("453229249", "453229248#0", [])]
 
 
 def aerial_lanes() -> None:

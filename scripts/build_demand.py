@@ -692,6 +692,22 @@ R28_RATIO_TMC = "BLACKFOOT TR SE & 42 AV SE"
 # R28_POCKET_W[0] as an origin and R28_POCKET_W[1] as a destination (1 = as now).
 R28_POCKET_ENTRY = "-1558039028#0"
 R28_POCKET_W = (2.0, 1.25)
+# Review 31, finding 3: the U-turn at the cut end of 42 Ave SE (453229249 -> 453229248#0)
+# goes with REVIEW23_ARMS=uturn53. Without it 453229248#0 is the 42 Ave westbound way in,
+# and gets the counted westbound approach at Blackfoot as its target.
+R28_42AVE_WB = ("BLACKFOOT TR SE & 42 AV SE", ("east_left", "east_straight", "east_right"), "453229248#0",
+                ("BLACKF2A", "A"))
+R28_LOOP_M = 300.0   # a route that runs this far past both its ends, in any compass direction, is a loop
+
+# Review 31, finding 1 (--glenmore-ramp-guard): the left from the Glenmore westbound
+# off-ramp onto Macleod southbound (464635539) passes about 720-790/h on main's signal
+# (2 lanes, 30 s of 150 s). Builds that plan 978+ on it jam Glenmore westbound back to
+# the east entrance; 897 and under run clean. The guard thins routes through it to
+# 720/h and gives the ramp's two counted turns (Nov 23 2026: 541 left, 266 right) as
+# turn targets.
+RAMP_GUARD = False
+RAMP_GUARD_CAP = {"464635539": 720.0}
+RAMP_GUARD_TURNS = [("40253559", "464635539", 541.0), ("40253559", "40253562", 266.0)]
 
 
 def r28_pocket(net) -> set:
@@ -738,6 +754,12 @@ def review28_targets(net, sites: list[dict]) -> tuple[list, list]:
         hourly = {h: round(sum(_tmc_hour(loc, h, by[shape])[m] for m in mvs)) for h in range(BEGIN_H, END_H)}
         extra.append((e_id, {"hourly": hourly}))
         print(f"  review 28: {e_id} {hourly[16]}/h at 4-5 pm ({name.title()} {loc['date'][:10]}: {' + '.join(mvs)})")
+    name, mvs, e_id, shape = R28_42AVE_WB
+    if net.hasEdge(e_id) and not net.getEdge(e_id).getIncoming():
+        loc = locs[name]
+        hourly = {h: round(sum(_tmc_hour(loc, h, by[shape])[m] for m in mvs)) for h in range(BEGIN_H, END_H)}
+        extra.append((e_id, {"hourly": hourly}))
+        print(f"  review 28/31: 42 Ave SE westbound entrance {e_id} {hourly[16]}/h at 4-5 pm (no turnaround at the cut end)")
     sets = []
     for name, moves, shape in R28_TMC_TURNS:
         loc = locs[name]
@@ -751,6 +773,15 @@ def review28_targets(net, sites: list[dict]) -> tuple[list, list]:
     return extra, sets
 
 
+def _two_step(net, pr) -> set:
+    """{pr[1]} if pr is a movement through one short internal piece, not a U-turn at a cut end."""
+    out = set()
+    for o in net.getEdge(pr[0]).getOutgoing():
+        if o.getLength() < 40 and o.getToNode() is not net.getEdge(pr[0]).getFromNode():
+            out |= {x.getID() for x in o.getOutgoing() if x.getID() == pr[1]}
+    return out
+
+
 def review28_ratios(net, path: Path) -> Path:
     """Turn-ratio targets at Blackfoot & 42 Ave (review 28, finding 2), every hour."""
     from tmc_turns import load_locs, match, LEGS, TURN_TO
@@ -761,7 +792,9 @@ def review28_ratios(net, path: Path) -> Path:
         c = _tmc_hour(loc, h, {"hourly": {h: 1, h - 1: 1}})
         lines.append(f'  <interval id="r{h}" begin="{h * 3600}" end="{(h + 1) * 3600}">')
         for leg in LEGS:
-            mvs = {mv: rel[(leg, mv)] for mv in TURN_TO[leg] if (leg, mv) in rel}
+            mvs = {mv: rel[(leg, mv)] for mv in TURN_TO[leg] if (leg, mv) in rel
+                   and rel[(leg, mv)][1] in {o.getID() for o in net.getEdge(rel[(leg, mv)][0]).getOutgoing()}
+                   | _two_step(net, rel[(leg, mv)])}
             tot = sum(c[f"{leg}_{mv}"] for mv in TURN_TO[leg])
             if tot < 20 or any(c[f"{leg}_{mv}"] > 0.03 * tot for mv in TURN_TO[leg] if mv not in mvs):
                 continue
@@ -998,7 +1031,7 @@ def clean_candidates(net, cand: Path, dest: Path, fringe_src: set, short_starts:
             i += 1
         return r, n_fix
 
-    kept, n_short, n_cut, n_byp, n_byp_routes, n_det, n_both = [], 0, 0, 0, 0, 0, 0
+    kept, n_short, n_cut, n_byp, n_byp_routes, n_det, n_both, n_loop = [], 0, 0, 0, 0, 0, 0, 0
     for b_ in blocks:
         m = re.search(r'edges="([^"]+)"', b_)
         r = m.group(1).split()
@@ -1035,6 +1068,17 @@ def clean_candidates(net, cand: Path, dest: Path, fringe_src: set, short_starts:
             if any(x.startswith("-") and b in fwd for x, b in zip(r, base)):
                 n_both += 1
                 continue
+        if REVIEW28:
+            # Review 31, finding 3: the 53 Ave U-turn came back as a loop round the block
+            # (north on Blackfoot, left at 53 Ave, south on 5 St SE). Drop a route that runs
+            # R28_LOOP_M past both of its ends in any compass direction.
+            pts = [E[x].getShape()[0] for x in r] + [E[r[-1]].getShape()[-1]]
+            s_, e_ = pts[0], pts[-1]
+            past = max(max(p_[i] for p_ in pts) - max(s_[i], e_[i]) for i in (0, 1))
+            past = max(past, max(min(s_[i], e_[i]) - min(p_[i] for p_ in pts) for i in (0, 1)))
+            if past > R28_LOOP_M:
+                n_loop += 1
+                continue
         kept.append(b_)
     dest.write_text(head + "".join(kept) + "</routes>\n", encoding="utf-8")
     print(f"  candidate clean-up: {len(blocks):,} -> {len(kept):,}"
@@ -1042,7 +1086,8 @@ def clean_candidates(net, cand: Path, dest: Path, fringe_src: set, short_starts:
           + (f"; {n_cut:,} dropped for over {CUT_THROUGH_M:.0f} m of local street mid-trip;"
              f" {n_byp_routes:,} routes ({n_byp:,} places) took a direct edge round a junction bypass" if cut_through else "")
           + (f"; {n_det:,} dropped as over {DETOUR_MAX}x the straight line, {n_both:,} for using both directions of a road"
-             if od_sanity else ""))
+             if od_sanity else "")
+          + (f"; {n_loop:,} dropped as loops (over {R28_LOOP_M:.0f} m past both ends, review 31)" if REVIEW28 else ""))
     return dest
 
 
@@ -1284,6 +1329,41 @@ def thin_report(cand_routes: list[list[str]], keep_e: dict, keep_t: dict, low: f
           f"(floor {THIN_FLOOR:.0%}); candidates through each:")
     for n, what, v in rows:
         print(f"    {what:<48} keeps {v:5.1%} of {n:6,} candidates")
+
+
+SCREEN_SB = [("ELBOW6", "B"), ("MACLEOD14", "S"), ("BLACKF5", "B")]   # southbound at Glenmore (review 31)
+SCREEN_EDGES = {"464635539": "Glenmore WB off-ramp left onto Macleod SB (guard 720, review 31)",
+                "40253559": "Glenmore WB off-ramp to Macleod (counted 807)",
+                "314490063": "Macleod on-ramp to Glenmore EB (counted 577)",
+                "-4450423#11": "Blackfoot NB left at 53 Ave (counted 62)",
+                "-202727239": "out of 71 Ave SE onto Blackfoot (counted 530)"}
+
+
+def screen_report(routes: Path) -> None:
+    """Paper screen printed in every build log (reviews 29 and 31): the planned flow on
+    the jam movement and a few watched pieces per hour, and the southbound line at Glenmore."""
+    import xml.etree.ElementTree as ET
+    load: dict = {h: {} for h in range(BEGIN_H, END_H)}
+    for f in ET.parse(routes).getroot().iter("flow"):
+        fb, fe = float(f.get("begin")), float(f.get("end"))
+        r = f.find("route").get("edges").split()
+        for h in range(BEGIN_H, END_H):
+            ov = max(0.0, min((h + 1) * 3600, fe) - max(h * 3600, fb))
+            if ov:
+                n = float(f.get("number")) * ov / (fe - fb)
+                for x in r:
+                    load[h][x] = load[h].get(x, 0.0) + n
+    print("Paper screen (plan, cars/h by hour " + ", ".join(f"{h}-{h + 1}" for h in range(BEGIN_H, END_H)) + "):")
+    for e_id, what in SCREEN_EDGES.items():
+        v = [load[h].get(e_id, 0.0) for h in range(BEGIN_H, END_H)]
+        flag = "  OVER the guard" if e_id in RAMP_GUARD_CAP and max(v[:2]) > RAMP_GUARD_CAP[e_id] else ""
+        print(f"  {e_id:14s} " + " ".join(f"{x:6.0f}" for x in v) + f"  {what}{flag}")
+    aud = {(s["section"], s["dir"]): s for s in json.loads((SIM / "count_sites.json").read_text(encoding="utf-8"))}
+    ss = [aud[k] for k in SCREEN_SB if k in aud]
+    pl, ct = sum(load[16].get(s["edge"], 0.0) for s in ss), sum(_hv(s, 16) for s in ss)
+    print(f"  southbound line at Glenmore (" + " + ".join(f"{s['section']} {s['dir']}" for s in ss)
+          + f"), 4-5 pm: plan {pl:,.0f} against {ct:,.0f} counted ({pl / ct - 1:+.0%}); "
+          + ", ".join(f"{s['section']} {load[16].get(s['edge'], 0.0):,.0f}/{_hv(s, 16):,.0f}" for s in ss))
 
 
 def plan_report(routes: Path, net, keep_e: dict, target_edges: list[str], fringe_src: set, hour: int = 16) -> None:
@@ -1656,8 +1736,11 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
             for mv, ls in turn_lanes.items():
                 ratio = moves.get(mv, 0.0) / (turn_cap[mv] * len(ls))
                 worst_t[mv] = max(worst_t.get(mv, 0.0), ratio)
+            if RAMP_GUARD:
+                for e_id, cap_ in RAMP_GUARD_CAP.items():
+                    worst_e[e_id] = max(worst_e.get(e_id, 0.0), per_edge.get(e_id, 0.0) / cap_)
             for e_id, n in per_edge.items():
-                if e_id in counted:
+                if e_id in counted or (RAMP_GUARD and e_id in RAMP_GUARD_CAP):
                     continue
                 e = net.getEdge(e_id)
                 worst_e[e_id] = max(worst_e.get(e_id, 0.0), n / (e.getLaneNumber() * lane_cap(e)))
@@ -1772,6 +1855,7 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     out.write_text(txt, encoding="utf-8")
     gates = demand_gates(out, net, sites, fringe_src, fringe_dst, cand_routes)
     plan_report(out, net, keep_e, [e_ for e_, _ in ent], fringe_src)
+    screen_report(out)
     (SIM / "demand_gates.json").write_text(json.dumps(gates, indent=1), encoding="utf-8")
     stop = {e: n for e, n in gates["ramps_over_1500"].items() if net.getEdge(e).getOutgoing()}
     if stop and not ALLOW_RAMP_OVERLOAD:
@@ -1849,6 +1933,9 @@ if __name__ == "__main__":
                          "first ramp, the four 71 Ave SE turns as targets, the 71 Ave pocket as a workplace in the OD pool, "
                          "turning shares at Blackfoot & 42 Ave, the 58AVS3 split from the turning count, the three 58 Ave SE "
                          "westbound entrances and Fairmount northbound as targets")
+    ap.add_argument("--glenmore-ramp-guard", action="store_true",
+                    help="review 31: thin routes on 464635539 (Glenmore WB off-ramp left onto Macleod SB) to 720/h, "
+                         "and target the ramp's two counted turns (541 left, 266 right)")
     ap.add_argument("--no-thin", action="store_true", help="one routeSampler pass, no capacity thinning")
     ap.add_argument("--allow-ramp-overload", action="store_true", help="write the demand even if a one-lane ramp is over 1,500/h")
     ap.add_argument("--no-tmc-split", action="store_true", help="keep the 50/50 direction split (old targets)")
@@ -1864,6 +1951,9 @@ if __name__ == "__main__":
     THIN_FLOOR = a_.thin_floor
     TARGET_5ST = a_.target_5st
     REVIEW28 = a_.review28
+    if a_.glenmore_ramp_guard:
+        RAMP_GUARD = True
+        a_.turn_target += [[f_, t_, str(n_)] for f_, t_, n_ in RAMP_GUARD_TURNS]
     STREET_CAPS = a_.street_count_caps and not a_.no_street_count_caps
     TURN_TARGETS[:] = [(f_, t_, float(n_)) for f_, t_, n_ in a_.turn_target]
     if a_.ramp_upper_limits:
