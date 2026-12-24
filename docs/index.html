@@ -12,14 +12,14 @@
     --bg: #eef0f3; --sheet: #ffffff; --ink: #1d2330; --muted: #687182; --line: #e3e6eb;
     --chip: #ffffff; --tile: #f2f4f7; --soon: rgba(150,158,172,.30); --soon-edge: #ffffff;
     --accent: #1d2330; --live: #1f9d55; --badge-bg: #e8f1fb; --badge-ink: #1f5b99;
-    --s0: #2f9e5a; --s1: #e9c43b; --s2: #ef7a2e; --s3: #b3261e;
+    --s0: #2c7fb8; --s1: #e3b40f; --s2: #e66101; --s3: #6b0f1a; --cut: #7b3fbf;
     --shadow: 0 2px 12px rgba(20,24,36,.12);
   }
   [data-theme="dark"] {
     --bg: #1b1d22; --sheet: #22252c; --ink: #eef0f4; --muted: #9aa1ad; --line: #343843;
     --chip: #2a2e36; --tile: #2a2e36; --soon: rgba(120,126,140,.22); --soon-edge: #1b1d22;
     --accent: #8ab4f8; --live: #4ade80; --badge-bg: #1f2c3d; --badge-ink: #8ab4f8;
-    --s0: #3fbf6f; --s1: #f2d04a; --s2: #f5893a; --s3: #e5483d;
+    --s0: #5aa9e6; --s1: #f5d142; --s2: #f08a24; --s3: #e8384f; --cut: #a982e6;
     --shadow: 0 2px 12px rgba(0,0,0,.4);
   }
   * { box-sizing: border-box; }
@@ -44,8 +44,6 @@
   .iconbtn { width: 48px; height: 48px; border: 0; color: var(--ink); font-size: 20px; cursor: pointer; }
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
   .chip { padding: 7px 14px; border-radius: 999px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
-  .chip .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--live); }
-  .chip.off { color: var(--muted); }
   a.chip.model { background: var(--accent); color: var(--sheet); font-weight: 700; text-decoration: none; }
   .legend .lbl2 { margin-top: 8px; }
 
@@ -63,7 +61,9 @@
   .ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
   .legend { margin-top: 12px; }
   .legend .bar { height: 10px; border-radius: 5px; margin: 6px 0 4px;
-    background: linear-gradient(90deg, var(--s0), var(--s1), var(--s2), var(--s3)); }
+    background: linear-gradient(90deg, var(--s0) 0 25%, var(--s1) 25% 50%, var(--s2) 50% 75%, var(--s3) 75%); }
+  .legend .key2 { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .legend .key2 i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--cut); margin-right: 4px; }
   .legend .lbl { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
   .legend .row2 { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
   .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
@@ -106,12 +106,10 @@
 
 <div class="top">
   <div class="row">
-    <div class="card title"><span>Calgary</span><span>›</span><b>Macleod Trail</b><span>· first draft</span></div>
+    <div class="card title"><span>Calgary</span><span>›</span><b>Macleod Trail</b></div>
     <button class="card iconbtn" id="theme" title="Light or dark" aria-label="Switch light or dark">◐</button>
   </div>
   <div class="chips">
-    <div class="card chip"><span class="dot"></span>Macleod Trail · building</div>
-    <div class="card chip off">16 Ave N · next</div>
     <a class="card chip model" href="model/">The traffic model →</a>
   </div>
 </div>
@@ -137,15 +135,16 @@
   <div class="legend">
     <div class="row2"><span id="legend-title">Cars per hour (both ways)</span><span id="zoomhint">zoom in for roads</span></div>
     <div class="bar"></div>
-    <div class="lbl" id="legend-lbl"><span>0</span><span>2,000</span><span>4,000</span><span>6,000+</span></div>
+    <div class="lbl" id="legend-lbl"><span>0</span><span>1,500</span><span>3,000</span><span>4,500+</span><span></span></div>
     <div id="legend-circ" hidden><div class="row2 lbl2"><span>Circles: crashes a year at one signal</span></div>
-      <div class="bar"></div><div class="lbl"><span>0</span><span>3</span><span>5</span><span>8+</span></div></div>
+      <div class="bar"></div><div class="lbl"><span>0</span><span>2</span><span>4</span><span>6+</span><span></span></div>
+      <div class="key2"><i></i>dots: a crash with a pedestrian or cyclist</div></div>
   </div>
 
   <div class="tiles" id="traffic-tiles">
     <div class="tile"><b id="t-flow">–</b><span>cars/h, busiest Macleod section</span></div>
     <div class="tile"><b id="t-sig">–</b><span>signals on the corridor</span></div>
-    <div class="tile later"><b>–</b><span>grade, after calibration</span></div>
+    <a class="tile" href="model/" style="text-decoration:none;color:inherit"><b>→</b><span>the model's score and its pictures</span></a>
   </div>
   <div class="tiles" id="crash-tiles" hidden>
     <div class="tile"><b id="c-total">–</b><span>a year, citywide</span></div>
@@ -156,11 +155,13 @@
 
   <p class="note" id="traffic-note"><span class="badge">Real counts</span> Volumes are the City's newest average weekday counts (2019–2024; each road shows its year), spread across
     the day using the 2019 15-minute counts on Macleod Trail. Delay and A–F grades come once the SUMO model passes its
-    GEH check. Data: <a href="https://data.calgary.ca" target="_blank" rel="noopener">City of Calgary Open Data</a>.</p>
+    GEH check. Data: <a href="https://data.calgary.ca" target="_blank" rel="noopener">City of Calgary Open Data</a>,
+    <span id="fetched-counts">fetched –</span>.</p>
   <p class="note" id="crash-note" hidden><span class="badge">Reported incidents</span> From the City's traffic-report feed
     (<a href="https://data.calgary.ca/d/35ra-9556" target="_blank" rel="noopener">Traffic Incidents</a>), last 5 years:
     what cameras and operators reported, mostly on major roads. Not police collision records, so not every crash, and no severity.
-    “Per million cars” uses the counted volumes of the roads meeting there (approximate).</p>
+    “Per million cars” uses the counted volumes of the roads meeting there (approximate).
+    <span id="fetched-crashes"></span></p>
 </section>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
@@ -195,6 +196,9 @@
   const [signals, volumes, profiles] = await Promise.all(
     ["data/signals.geojson", "data/volumes.geojson", "data/profiles.json"].map((u) => fetch(u).then((r) => r.json())));
   let incidents = null; // loaded the first time Crashes is opened
+  // review 26: say when the data were fetched, from the files themselves
+  const day = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
+  if (volumes.fetched) $("fetched-counts").textContent = "fetched " + day(volumes.fetched);
 
   // Shape of an average weekday: share of the daily total in each 15-minute bin.
   const shape = new Array(96).fill(0);
@@ -211,16 +215,11 @@
   const BOX = { w: -114.0790, s: 50.9630, e: -114.0520, n: 51.0160 };
   const inBox = ([lon, lat]) => lon >= BOX.w && lon <= BOX.e && lat >= BOX.s && lat <= BOX.n;
 
-  // ---------- colour scale (green → yellow → orange → deep red; lightness also steps) ----------
-  function lerp(a, b, t) {
-    const pa = a.match(/\w\w/g).map((h) => parseInt(h, 16)), pb = b.match(/\w\w/g).map((h) => parseInt(h, 16));
-    return "#" + pa.map((v, k) => Math.round(v + (pb[k] - v) * t).toString(16).padStart(2, "0")).join("");
-  }
+  // ---------- colour scale: the jam map's four steps, blue → yellow → orange → dark red (review 26: the old
+  // green-to-red blend was hard to read with colour blindness). Steps, not a blend, so each colour means one band.
   function ramp(frac) {
     const stops = [css("--s0"), css("--s1"), css("--s2"), css("--s3")];
-    const t = Math.max(0, Math.min(1, frac)) * 3;
-    const k = Math.min(2, Math.floor(t));
-    return lerp(stops[k].slice(1), stops[k + 1].slice(1), t - k);
+    return stops[Math.min(3, Math.floor(Math.max(0, Math.min(1, frac)) * 4))];
   }
   const colour = (vph) => ramp(vph / 6000);
 
@@ -395,7 +394,7 @@
     }
     crashDotLayer.clearLayers();
     for (const [lat, lon, kind] of dots) crashDotLayer.addLayer(L.circleMarker([lat, lon],
-      { radius: 2.5, weight: 0, fillColor: kind === 2 ? css("--s3") : css("--muted"), fillOpacity: 0.7, interactive: false }));
+      { radius: 2.5, weight: 0, fillColor: kind === 2 ? css("--cut") : css("--muted"), fillOpacity: 0.7, interactive: false }));
     $("c-total").textContent = fmt(total / years);
     $("c-sig").textContent = total ? Math.round(100 * atSig / total) + "%" : "–";
     $("c-vuln").textContent = fmt(vuln / years);
@@ -461,6 +460,7 @@
       $("title").textContent = "Loading crashes…";
       incidents = await fetch("data/incidents.json").then((r) => r.json());
       incidents.years = (new Date(incidents.to) - new Date(incidents.from)) / 3.156e10;
+      $("fetched-crashes").textContent = "Feed from " + day(incidents.from) + " to " + day(incidents.to) + ", as fetched.";
     }
     mode = m;
     $("m-traffic").setAttribute("aria-pressed", m === "traffic");
@@ -471,8 +471,8 @@
     $("title").textContent = crash ? "Reported crashes" : "Weekday traffic";
     $("sub").textContent = crash ? "Last 5 years, by time of day" : "Counted cars per hour on each road";
     $("legend-title").textContent = crash ? "Cells: crashes a year in the cell" : "Cars per hour (both ways)";
-    $("legend-lbl").innerHTML = crash ? "<span>0</span><span>7</span><span>14</span><span>20+</span>"
-                                      : "<span>0</span><span>2,000</span><span>4,000</span><span>6,000+</span>";
+    $("legend-lbl").innerHTML = crash ? "<span>0</span><span>5</span><span>10</span><span>15+</span><span></span>"
+                                      : "<span>0</span><span>1,500</span><span>3,000</span><span>4,500+</span><span></span>";
     $("legend-circ").hidden = !crash;
     setZoomLayers(); drawSpark(); draw();
   }

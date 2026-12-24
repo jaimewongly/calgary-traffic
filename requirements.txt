@@ -1,5 +1,5 @@
-eclipse-sumo>=1.29
-sumolib
+eclipse-sumo==1.29.0   # pinned (review 25): the lock hashes depend on the SUMO build
+sumolib==1.29.0
 traci
 pyproj
 requests

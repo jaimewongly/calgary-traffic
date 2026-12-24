@@ -53,6 +53,10 @@ MILESTONES = [
     ("Late merging", "r19_late", "drivers leave lane changes later, as Jaime described; within noise on its own, "
                                  "but with pushy drivers it passes the 5-run rule"),
     ("Crash fixes", "r23_join5", "two junctions rebuilt where side roads joined just before a signal"),
+    ("Start lane", "r25_bestlocal", "cars start in a lane that leads where they're going, except on freeway "
+                                    "entrances, where they take any free lane"),
+    ("Elbow lane", "r26_elbow49", "Elbow Dr northbound past 50 Ave: the middle through lane no longer dead-ends in "
+                                  "the 49 Ave left-turn bay"),
 ]
 # Realistic ceiling from the count audit (plan/calibration-log.md: some counts disagree with each other).
 CEILING = (70, 78)
@@ -62,8 +66,20 @@ OLD_TARGETS_VARIANT = "odtp8_main"
 # newest first: (source, text). Source: a results.csv variant, or "git:<rev>" for a page-only change, or a
 # plain date for the time before results.csv. Tokens in the text are filled from the runs:
 #   {g5:VAR} {g10:VAR} score   {stuck:VAR} {notin:VAR} from results.csv   {col:ARM} collisions, lowest to
-#   highest seed   {seeds:ARM}   {brake1:ARM} emergency braking in seed 1
+#   highest seed   {seeds:ARM}   {brake1:ARM} emergency braking in seed 1   {wrong1:ARM} cars moved on from
+#   the wrong lane in seed 1   {gain:ARM} GEH<5 change in each seed against the milestone before ARM
+#   {newpass:ARM} count sites that pass in every seed of ARM and passed in at most one before it
 CHANGES = [
+    ("r26_elbow49", "On Elbow Dr northbound, just past 50 Ave, the middle through lane led only into the 49 Ave "
+                    "left-turn bay, so through cars had to squeeze over. It now carries on north. "
+                    "{g5:r26_elbow49} of counted roads match, up from {g5:r25_bestlocal}. Run by run the change is "
+                    "{gain:r26_elbow49} points, within run-to-run noise by the 5-run rule. But the counts it aimed at "
+                    "now pass in every run: {newpass:r26_elbow49}. The pictures on this page are redrawn from the "
+                    "new model."),
+    ("r25_bestlocal", "Cars now start in a lane that leads where they're going. On a freeway entrance they take any "
+                      "free lane instead. {g5:r25_bestlocal} of counted roads match, up from {g5:r23_join5}. It is "
+                      "better in every one of the {seeds:r25_bestlocal} runs: {gain:r25_bestlocal} points. Cars stuck "
+                      "in the wrong lane fell from {wrong1:r23_join5} to {wrong1:r25_bestlocal} in the first run."),
     ("r23_join5", "The crash glitches are down: {col:r23_join5} per run, from {col:r19_late} after the pushier drivers. "
                   "Two junctions were rebuilt, at 75 Ave SW and 39 Ave SE, where a side road joined just before a "
                   "signal. The score held at {g5:r23_join5}. The pictures on this page are redrawn from the new model."),
@@ -123,6 +139,8 @@ ALLOWED = [
     (r"121 in 5 years", "the City's incident feed (docs/data)"),
     (r"the 19 places where a lane ends", "the network's lane-end check"),
     (r"½", "half"),
+    (r"\br\d+_\w*?_s\d+\b", "run names"),
+    (r"\b(?i:network|routes) [0-9a-f]{12}\b", "file hashes"),
 ]
 
 # Open questions for Jaime: (question, why it matters). Remove one once she answers it,
@@ -174,6 +192,13 @@ def check_numbers(page: str, made: set[str], name: str) -> None:
 
 def top(c: Counter, k: int = 3, fill: Fill | None = None) -> str:
     return ", ".join(f"{p} {fill(n) if fill else n}" for p, n in c.most_common(k))
+
+
+def built_line(run: str) -> str:
+    """'Built Dec 23, 9:40 pm from run r25_bestlocal_s1': the clock at build time (review 26, finding 1)."""
+    from datetime import datetime
+    from run_facts import clock_of
+    return f"Built {clock_of(datetime.now().isoformat(timespec='minutes'))} from run {html.escape(run)}."
 
 
 def milestones(f: Facts, F: Fill) -> list[dict]:
@@ -240,6 +265,25 @@ def tokens(text: str, f: Facts, F: Fill) -> str:
             return F(f.score(v)["seeds"])
         if k == "brake1":
             return F(f.stats_seed(v, 1)["braking"])
+        if k == "wrong1":
+            return F(f.stats_seed(v, 1)["wrongLane"])
+        if k == "gain":
+            arms = [m[1] for m in MILESTONES]
+            if v not in arms or arms.index(v) == 0:
+                raise FactsError(f"{{gain:{v}}}: {v} is not a milestone after the first")
+            now, before = f.score(v)["per_seed"], f.score(arms[arms.index(v) - 1])["per_seed"]
+            d = [F(round(a - b), "+d") for a, b in zip(now, before)]
+            return ", ".join(d[:-1]) + " and " + d[-1] if len(d) > 1 else d[0]
+        if k == "newpass":
+            arms = [m[1] for m in MILESTONES]
+            now, before = f.score(v), f.score(arms[arms.index(v) - 1])
+            names = [f"{s['section']} {s['dir']}" for i, s in enumerate(f.sites)
+                     if all(g[i] < 5 for g in now["gs"]) and sum(g[i] < 5 for g in before["gs"]) <= 1]
+            if not names:
+                raise FactsError(f"{{newpass:{v}}}: no site newly passes in every seed")
+            for n in names:   # site names come from count_sites.json, not typed
+                F.made.update(re.findall(r"\d+", n))
+            return ", ".join(html.escape(n) for n in names)
         raise FactsError(f"unknown token {{{k}:{v}}}")
     return re.sub(r"\{(\w+):(\w+)\}", one, text)
 
@@ -303,7 +347,10 @@ def jam_legend_html(leg: dict, F: Fill) -> str:
     rows = "".join(f"<tr><td>{sw(c, w)}</td><td><b>{html.escape(n)}</b></td><td>{html.escape(a)}</td>"
                    f"<td>{html.escape(b)}</td></tr>"
                    for c, w, (n, a, b) in zip(leg["colours"], leg["widths"], leg["rows"]))
-    km = leg["jam_km"]
+    for row in leg["rows"]:   # the class bands are jam_map.py's own (LEGEND_ROWS), carried in the legend file
+        for cell in row:
+            F.made.update(re.findall(r"\d+", cell))
+    km = leg["frame_km"]          # review 26: the GIF's quarter-hour frames, not the PNG's half-hours
     first, last = km[0], km[-1]
     s = leg["sites"]
     dots = (f'<li><svg class="mk" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="{leg["colours"][0]}" '
@@ -314,22 +361,27 @@ def jam_legend_html(leg: dict, F: Fill) -> str:
             f'stroke-linecap="round"/><path d="M3 3 13 13M13 3 3 13" stroke="{leg["colours"][3]}" stroke-width="3" '
             f'stroke-linecap="round"/></svg> misses (over 10): {F(s[2])}</li>') if s else ""
     return f"""
-  <p class="small"><b>{F(last[2][3], '.1f')} km</b> of main road had a standing queue at {last[0]}–{last[1]} pm,
-  against {F(first[2][3], '.1f')} km at {first[0]}–{first[1]}. Each frame is a quarter-hour; the colours
-  are the same in every frame.</p>
+  <p class="small"><b>{F(last[2][3], '.1f')} km</b> of main road had a standing queue at {last[0]}–{last[1]} pm, the
+  last frame. At {first[0]}–{first[1]}, the first frame, it was {F(first[2][3], '.1f')} km. Each frame is a
+  quarter-hour; the colours are the same in every frame.</p>
   <h3 class="lh">Roads</h3>
   <div class="tw"><table class="leg"><thead><tr><th></th><th></th><th>Between lights: speed</th>
   <th>Last {F(round(leg['approach_m']))} m into a light: delay per car</th></tr></thead><tbody>{rows}</tbody></table></div>
-  <p class="small">A red light slows every approach, so near a light the colour says how many light cycles a car loses
-  there, not how fast it moves. The worse the colour, the thicker the line.</p>
+  <p class="small">A red light slows every approach. So in the last {F(round(leg['approach_m']))} m before a light,
+  the colour says how many light cycles a car loses in those {F(round(leg['approach_m']))} m, not how fast it moves.
+  Where the road behind is queued, the last {F(round(leg['approach_m']))} m are drawn at least as dark as that queue.
+  The worse the colour, the thicker the line.</p>
   <ul class="keys">
+   <li><span class="tri">▲</span> each direction is drawn on its own side of the road, on the right as you drive it.
+   The arrows show which way it runs.</li>
    <li>{sw(leg['cut'], 1.2)} cut-through: a busy side street where almost no trip starts or ends. Other side streets
    are drawn only where they hold a standing queue.</li>
    <li>{sw(leg['muted'], 1, True)} {html.escape(leg['key_starved'])}</li>
    <li><span class="tri">△</span> {html.escape(leg['key_lift'])}</li>
    <li><span class="bdg">🚗 120 waiting</span> {html.escape(leg['key_badge'])}</li>
   </ul>
-  <h3 class="lh">Count sites, {leg['site_hour'][0]}–{leg['site_hour'][1]} pm (last two frames)</h3>
+  <h3 class="lh">Count sites, {leg['site_hour'][0]}–{leg['site_hour'][1]} pm, in this one run (the last
+  {F(leg['site_frames'])} frames)</h3>
   <ul class="keys">{dots}</ul>
   <p class="small">{html.escape(leg['footer'])}</p>"""
 
@@ -401,11 +453,16 @@ PAGE = """<!DOCTYPE html>
   ol.log time { display:block; color:var(--muted); font-size:13px; font-weight:600; }
   ul { padding-left:20px; margin:6px 0; } li { margin:4px 0; }
   footer { color:var(--muted); font-size:12.5px; margin-top:22px; }
+  .built { margin:0; }
+  #jamstill { width:100%; height:auto; border-radius:10px; display:block; }
+  .pbtn { font:inherit; font-size:14px; font-weight:700; min-height:40px; padding:8px 14px; margin-top:8px; border-radius:999px;
+    border:1.5px solid var(--line); background:transparent; color:inherit; cursor:pointer; }
 </style>
 </head>
 <body>
 <main>
 <header>
+  <p class="small built">__BUILT__</p>
   <h1>Calgary traffic model</h1>
   <p>A traffic simulation of south Calgary (Macleod Trail, Blackfoot, Glenmore, Elbow and Heritage), 3–5 pm on a weekday,
   checked against the City's traffic counts.</p>
@@ -441,7 +498,9 @@ PAGE = """<!DOCTYPE html>
 
 <section class="card">
   <h2>Where it jams</h2>
-  <a href="jam_map.gif"><img src="jam_map.gif" alt="Animated map of traffic on the model's roads, 3 to 5 pm, a quarter-hour a frame" loading="lazy"></a>
+  <div class="gifw"><a href="jam_map.gif"><img id="jamgif" src="jam_map.gif" alt="Animated map of traffic on the model's roads, 3 to 5 pm, a quarter-hour a frame" loading="lazy"></a>
+  <canvas id="jamstill" hidden aria-label="The jam map, paused"></canvas></div>
+  <button id="jampause" class="pbtn" aria-pressed="false">❚❚ Pause</button>
   __JAMLEGEND__
   <p class="small"><a href="jam_map.png">The four half-hours side by side, full size</a></p>
 </section>
@@ -503,14 +562,29 @@ PAGE = """<!DOCTYPE html>
 </section>
 
 <footer>
-  Pictures and the odd-effects counts from run __RUN__, the first of the __SEEDS__ runs of the adopted model; scores
-  and the chart of misses from all __SEEDS__. Background maps: Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>
+  __BUILT__ Pictures and the odd-effects counts from run __RUN__ (__HASHES__), the first of the __SEEDS__ runs
+  of the adopted model; scores and the chart of misses from all __SEEDS__. Background maps: Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>
   contributors. Traffic counts and signals: City of Calgary Open Data and CalTRACS turning counts. Simulation:
   <a href="https://eclipse.dev/sumo/">Eclipse SUMO</a>. Code: <a href="__REPO__">calgary-traffic on GitHub</a>.
   <a href="../">City traffic counts and crashes map</a>.
 </footer>
 </main>
 <script>
+(() => {
+  // review 26: the GIF can be held still. Paused, the frame on screen is copied to a canvas and shown instead.
+  const img = document.getElementById("jamgif"), still = document.getElementById("jamstill"),
+        btn = document.getElementById("jampause");
+  btn.addEventListener("click", () => {
+    const pause = still.hidden;
+    if (pause && !(img.complete && img.naturalWidth)) return;   // not loaded yet: nothing to hold
+    if (pause) {
+      still.width = img.naturalWidth; still.height = img.naturalHeight;
+      still.getContext("2d").drawImage(img, 0, 0);
+    }
+    still.hidden = !pause; img.parentElement.hidden = pause;
+    btn.textContent = pause ? "▶ Play" : "❚❚ Pause"; btn.setAttribute("aria-pressed", pause);
+  });
+})();
 (() => {
   const KEY = "questions-answers-v1";
   let saved = {};
@@ -586,7 +660,12 @@ def driver_rows(f: Facts, F: Fill) -> list[tuple]:
     blocker = float(f.arg("--ignore-junction-blocker"))
     tele = float(f.arg("--time-to-teleport"))
     g = lambda x: F(x, "g")
+    dl = f.depart_lanes()
     return [
+        ("Which lane a car starts in", "A car starts in a lane that leads where it's going. On a freeway entrance it "
+                                       "takes any free lane instead, so the cars don't all queue in one lane.",
+         f'start lane "best" for {F(dl["best"])} cars, "free" for {F(dl["free"])} that start on a freeway',
+         "matches", "Before, every car took any free lane and many then had to change lanes at once."),
         ("Following distance", f"Keep about {g(tau)} second of travel time to the car ahead, plus {g(gap)} m when stopped.",
          f"SUMO's standard Krauss driver, {g(tau)} s gap", "matches", "Typical city gaps are 1–1.5 s."),
         ("Dawdling", "Each second, a driver may speed up a little less than they could, so traffic isn't perfectly smooth.",
@@ -710,7 +789,7 @@ DRIVER_TEST = ("<p><b>Tested: pushier drivers.</b> We made drivers squeeze into 
                "It's not kept.</p>")
 
 
-def drivers_html(css: str, f: Facts, F: Fill) -> tuple[str, list, list]:
+def drivers_html(css: str, f: Facts, F: Fill, built: str) -> tuple[str, list, list]:
     drivers, funny = driver_rows(f, F), funny_rows(f, F)
     st = f.stats_seed(f.arm, 1)
     w = f.weaves()
@@ -740,6 +819,7 @@ def drivers_html(css: str, f: Facts, F: Fill) -> tuple[str, list, list]:
 <style>{css}{extra}</style></head>
 <body><main>
 <p class="small"><a href="./">← Progress page</a></p>
+<p class="small built">{built}</p>
 <header><h1>How the model's drivers behave</h1>
 <p>Every assumption the simulation makes about drivers, in plain words. Each one is marked with whether it seems to match
 how people drive in Calgary. If you know better ("actually, drivers do this"), it can be changed and tested.</p></header>
@@ -792,7 +872,7 @@ document.getElementById("copy").addEventListener("click", async () => {{
 }});
 paint();
 </script>
-<footer>The simulation is <a href="https://eclipse.dev/sumo/">Eclipse SUMO</a>. "Setting" names are SUMO's own (lc… = lane changing).</footer>
+<footer>{built} Network {html.escape(f.net_sha)}, routes {html.escape(f.routes_sha)}. The simulation is <a href="https://eclipse.dev/sumo/">Eclipse SUMO</a>. "Setting" names are SUMO's own (lc… = lane changing).</footer>
 </main></body></html>
 """
     return page, drivers, funny
@@ -817,9 +897,19 @@ def main() -> None:
     ap.add_argument("--runs", type=Path, default=SIM / "runs", help="folder holding exp/, results.csv and the site table")
     ap.add_argument("--pictures", type=Path, help="folder with jam_map.gif/.png/_legend.json, drive.html, entrances.png "
                                                   "(default: the run folder and <runs>)")
+    ap.add_argument("--tables", type=Path, help="folder with site_table_<arm>.csv (default: <runs>)")
+    ap.add_argument("--net", type=Path, help="the run's network (default: run.json's frozen copy)")
+    ap.add_argument("--routes", type=Path, help="the run's route file (default: run.json's frozen copy)")
     a = ap.parse_args()
+    built = built_line(a.run)
     try:
-        f = Facts(a.runs, a.run)
+        f = Facts(a.runs, a.run, net=a.net, routes=a.routes)
+        f.tables = a.tables or a.runs
+        # review 26 (finding 1): the pages are built from the adopted model only. The newest milestone and the
+        # newest change entry must name the arm being built, so the chart, the log and the headline agree.
+        if MILESTONES[-1][1] != f.arm or CHANGES[0][0] != f.arm:
+            sys.exit(f"{a.run} is not the newest milestone: MILESTONES ends at {MILESTONES[-1][1]} and CHANGES starts "
+                     f"at {CHANGES[0][0]}. Add the adopted arm to both before building its pages.")
         f.check_headline()
         F = Fill()
         run = f.run
@@ -860,7 +950,7 @@ def main() -> None:
         st = f.stats_seed(f.arm, 1)
         from run_reader import Run
         from entrances_map import summary
-        sm = summary(Run(run), f.net)
+        sm = summary(Run(run, net=f.net_path, routes=f.routes_path), f.net)
         tot = sm["total"]
         v = f.vtype
         sdm = re.match(r"normc\([\d.]+,([\d.]+)", v.get("speedFactor", ""))
@@ -886,7 +976,8 @@ def main() -> None:
             "__HELDROADS__": ", ".join(held_roads[:-1]) + (" and " if len(held_roads) > 1 else "") + held_roads[-1]
                              if held_roads else "no road",
             "__CHART__": chart_svg(ms, F), "__TABLE__": table_html(ms, F), "__CHANGES__": changes_html(f, F),
-            "__RUN__": html.escape(a.run), "__REPO__": REPO,
+            "__RUN__": html.escape(a.run), "__REPO__": REPO, "__BUILT__": built,
+            "__HASHES__": f"network {f.net_sha}, routes {f.routes_sha}",
             "__QUESTIONS__": "".join(
                 f'<li data-q="{html.escape(q)}"><b>{html.escape(q)}</b><br><span class="small">'
                 f'{html.escape(w.format(**qfill))}</span>'
@@ -900,7 +991,7 @@ def main() -> None:
         if re.search(r"__[A-Z0-9]+__", page):
             sys.exit(f"unfilled: {sorted(set(re.findall(r'__[A-Z0-9]+__', page)))}")
         css = re.search(r"<style>(.*?)</style>", PAGE, re.S).group(1)
-        dpage, drivers, funny = drivers_html(css, f, F)
+        dpage, drivers, funny = drivers_html(css, f, F, built)
     except FactsError as ex:
         sys.exit(str(ex))
     check_numbers(page, F.made, "index.html")

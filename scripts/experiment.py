@@ -30,7 +30,10 @@ import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import shutil
+
 import sumo
+from rebuild import sha as content_sha   # review 25: hash from the root element, LF line ends
 
 ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / "sim" / "macleod"
@@ -45,6 +48,11 @@ BASE = ["--time-to-teleport", "300", "--ignore-junction-blocker", "20",
         "--weights.priority-factor", "3", "--device.rerouting.adaptation-steps", "300",
         "--device.rerouting.threshold.factor", "1.25", "--no-step-log", "--no-warnings",
         "--duration-log.statistics"]
+
+
+FROZEN: dict = {}    # source path -> (content hash, frozen copy)
+HASHES: dict = {}    # variant -> {"net", "routes", "tls"} content hashes
+LANEMIX: dict = {}   # variant -> departLane counts in its routes
 
 
 SLOTS = int(os.environ.get("SUMO_SLOTS", "12"))
@@ -126,6 +134,8 @@ def main() -> None:
     ap.add_argument("--fcd-sample", type=float, default=0.0, metavar="P",
                     help="also record second-by-second positions (fcd.xml.gz, lon/lat) for a random "
                          "share P of the cars (e.g. 0.02), used by drive_trips.py; off by default")
+    ap.add_argument("--seed-from", type=int, default=1,
+                    help="first SUMO seed (review 25: quote a headline on fresh seeds, e.g. 6 with --seeds 5)")
     ap.add_argument("--max-parallel", type=int, default=6,
                     help="most SUMO jobs this run holds at once (leaves slots for other threads)")
     a = ap.parse_args()
@@ -135,13 +145,13 @@ def main() -> None:
     jobs = []
     for v in a.variants:
         name, _, opts = v.partition("=")
-        for k in range(1, a.seeds + 1):
+        for k in range(a.seed_from, a.seed_from + a.seeds):
             jobs.append((name, opts, k))
     scale_of: dict[str, float] = {}
     for name, opts, k in jobs:
-        out = SIM / "runs" / "exp" / (name if a.seeds == 1 else f"{name}_s{k}")
+        out = SIM / "runs" / "exp" / (name if a.seeds == 1 and a.seed_from == 1 else f"{name}_s{k}")
         out.mkdir(parents=True, exist_ok=True)
-        diag = a.diag and k == 1   # review 14: lane data and turn counts for one seed of every run
+        diag = a.diag and k == a.seed_from   # review 14: lane data and turn counts for one seed of every run
         q = (f'<edgeData id="q" period="900" begin="{b}" file="ed15.xml" excludeEmpty="true"/>'
              if a.detail or diag else "")
         if diag:
@@ -183,15 +193,39 @@ def main() -> None:
                      # each car's edges with the time it left each one: turn counts per hour
                      "--vehroute-output", str(out / "vehroutes.xml.gz"), "--vehroute-output.exit-times",
                      "--vehroute-output.write-unfinished"]
+        # Review 25: run frozen copies, so a rebuild during the queue wait can't change what an
+        # arm reads; hash them by content (same build = same hash in any folder).
+        frozen = {}
+        for role, path_ in (("net", net), ("routes", routes), ("tls", adds[0])):
+            if path_ not in FROZEN:
+                h_ = content_sha(Path(path_))[:12]
+                dst = SIM / "runs" / "frozen" / f"{h_}{''.join(Path(path_).suffixes)}"
+                if not dst.exists():
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(path_, dst.with_suffix(dst.suffix + ".tmp")); dst.with_suffix(dst.suffix + ".tmp").replace(dst)
+                FROZEN[path_] = (h_, str(dst))
+            frozen[role] = FROZEN[path_]
+        args = [frozen["net"][1] if x == net else frozen["routes"][1] if x == routes else x for x in args]
+        args[args.index("-a") + 1] = ",".join([frozen["tls"][1], *adds[1:]])
+        HASHES[name] = {r_: h_ for r_, (h_, _) in frozen.items()}
+        if name not in LANEMIX:
+            t_ = Path(routes).read_text(encoding="utf-8")
+            LANEMIX[name] = {v_: t_.count(f'departLane="{v_}"') for v_ in ("free", "best")}
+            print(f"  {name}: net {HASHES[name]['net']}, routes {HASHES[name]['routes']}, signals {HASHES[name]['tls']}; "
+                  f"departLane free {LANEMIX[name]['free']}, best {LANEMIX[name]['best']}")
         # what was run, so jam_map.py / drive_trips.py can find the right network
         net_sha = hashlib.sha256(Path(net).read_bytes()).hexdigest()[:16]
-        (out / "run.json").write_text(json.dumps({"net": net, "net_sha256": net_sha, "routes": routes, "additional": adds,
+        (out / "run.json").write_text(json.dumps({"net": net, "net_sha256": net_sha, "hashes": HASHES[name],
+                                                  "frozen": {r_: f_ for r_, (_, f_) in frozen.items()}, "routes": routes, "additional": adds,
                                                   "begin": b, "end": e, "seed": k, "args": args}, indent=1),
                                       encoding="utf-8")
         while sum(1 for *_, q, _s in procs if q.poll() is None) >= a.max_parallel:
             time.sleep(5)
         slot = take_slot()
-        p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        # Review 27: stderr to a file. A pipe read only after every launch filled at about 4 kB on
+        # the --diag seed (warnings on), and SUMO blocked holding its slot.
+        with (out / "sumo.err").open("w", encoding="utf-8") as errf:
+            p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=errf, text=True)
         mark_slot(slot, p.pid)
         procs.append(((name, k), out, p, slot))
     sites = json.loads(Path(a.sites).read_text(encoding="utf-8"))
@@ -205,8 +239,10 @@ def main() -> None:
     res: dict[str, list] = {}
     site_flows: dict[str, dict[int, list]] = {}   # variant -> seed -> flow per site (review 16)
     counts = None
+    notin_of: dict[str, dict[int, int]] = {}
     for (name, k), out, p, slot in procs:
-        _, err = p.communicate()
+        p.wait()
+        err = (out / "sumo.err").read_text(encoding="utf-8", errors="replace")
         try:
             slot.unlink()
         except OSError:
@@ -233,6 +269,7 @@ def main() -> None:
                 g_in.append(g[-1])
             sm += m; sc += c
         site_flows.setdefault(name, {})[k] = fl
+        notin_of.setdefault(name, {})[k] = int(ET.parse(out / "stats.xml").getroot().find("vehicles").get("waiting"))
         ti = out / "tripinfo.xml"
         if ti.exists():   # review 17: what the score hides
             w5 = d20 = 0; wmax = 0.0
@@ -276,12 +313,14 @@ def main() -> None:
             if new:
                 w.writerow(["when", "variant", "seeds", "hours", "scored_hour", "geh5", "geh5_min", "geh5_max",
                             "geh10", "sim_over_count", "trips", "stuck", "not_in", "options", "note"])
-            opts = next((v.partition("=")[2] for v in a.variants if v.partition("=")[0] == name), "")
+            opts = next((v.partition("=")[2] for v in a.variants if v.partition("=")[0] == name), "") or "(base)"
             w.writerow([dt.datetime.now().isoformat(timespec="minutes"), name, len(rows), a.hours, f"{last_h}:00",
                         f"{m[0]:.1f}", f"{min(x[0] for x in rows):.1f}", f"{max(x[0] for x in rows):.1f}",
                         f"{m[1]:.1f}", f"{m[2]:.3f}", round(m[3]), round(m[4]), round(m[5]), opts,
                         (a.note + f" | sites={Path(a.sites).name} geh5_no_entrance={m[6]:.1f} failed={failed.get(name, 0)}"
-                         f" every_seed={every} on_mean={on_mean} mean_geh={mean_geh:.2f}").strip(" |")])
+                         f" every_seed={every} on_mean={on_mean} mean_geh={mean_geh:.2f}"
+                         f" seeds={a.seed_from}-{a.seed_from + a.seeds - 1} net={HASHES[name]['net']} routes={HASHES[name]['routes']}"
+                         f" tls={HASHES[name]['tls']} lanes=free:{LANEMIX[name]['free']}/best:{LANEMIX[name]['best']}").strip(" |")])
     # Review 16 decision rule, against the first variant, seed by seed (same seeds = common random numbers)
     names = list(res)
     if len(names) > 1:
@@ -297,6 +336,24 @@ def main() -> None:
             verdict = ("better" if mean > 0 else "worse") if same and abs(mean) >= 4 else \
                       "neutral on the score: decide on the target sites' flows"
             print(f"{name} vs {ref}: GEH<5 per seed {', '.join(f'{x_:+.0f}' for x_ in dif)} (mean {mean:+.1f}) -> {verdict}")
+            # Review 25 rule (adopted Dec 23, before r26 was read): better if GEH<5 is up >= 2.5, or
+            # mean GEH down >= 0.22 with GEH<5 not down; guards: at most one seed lower, not-in up
+            # <= 150, no site from 5/5 to 0/5, no failed seed.
+            mg = lambda name_, k_: sum(geh(f_, c) for f_, c in zip(site_flows[name_][k_], counts[name_])) / len(counts[name_])
+            dmg = sum(mg(name, k_) - mg(ref, k_) for k_ in ks) / len(ks)
+            dni = sum(notin_of[name][k_] - notin_of[ref][k_] for k_ in ks) / len(ks)
+            passes = lambda name_, i_: sum(geh(site_flows[name_][k_][i_], counts[name_][i_]) < 5 for k_ in ks)
+            lost = [i_ for i_ in range(len(counts[ref])) if passes(ref, i_) == len(ks) and passes(name, i_) == 0]
+            guards = []
+            if sum(x_ < 0 for x_ in dif) > 1: guards.append(f"{sum(x_ < 0 for x_ in dif)} seeds lower")
+            if dni > 150: guards.append(f"not-in +{dni:.0f}")
+            if lost: guards.append(f"{len(lost)} site(s) from all seeds to none")
+            if failed.get(name) or failed.get(ref): guards.append("a seed failed")
+            gain = mean >= 2.5 or (dmg <= -0.22 and mean >= 0)
+            loss = mean <= -2.5 or (dmg >= 0.22 and mean <= 0)
+            v25 = ("better" if gain and not guards else "worse" if loss else
+                   f"held by guards ({'; '.join(guards)})" if gain else "neutral")
+            print(f"{'':<14} review 25 rule: GEH<5 {mean:+.1f}, mean GEH {dmg:+.2f}, not-in {dni:+.0f} -> {v25}")
 
 
 if __name__ == "__main__":

@@ -48,6 +48,73 @@ class ReaderError(RuntimeError):
     pass
 
 
+# Review 26 (finding 4): the page builders read the network, route file and signal plan the run used, not
+# whatever main's working files hold today, and check each against a recorded hash before drawing anything.
+#   run.json "frozen": {"net": path, "routes": path, "tls": path}   the content-hashed copies the run used
+#   run.json "hashes": {"net": sha, "routes": sha, "tls": sha}        rebuild.sha() of each (content hash)
+# A run older than those fields (r25 and before) must be given the frozen copies on the command line
+# (--net, --routes, --signals); they are then checked against the adopted model's lock (data/inputs.lock.json).
+LOCK = ROOT / "data" / "inputs.lock.json"
+LOCK_KEYS = {"net": "sim/macleod/macleod.net.xml", "routes": "sim/macleod/demand.rou.xml",
+             "tls": "sim/macleod/timings_estimated.add.xml"}
+FLAGS = {"net": "--net", "routes": "--routes", "tls": "--signals"}
+
+
+def repo_path(p: str | Path) -> Path:
+    """a path from run.json or the command line: relative paths are relative to the repository root
+    (where experiment.py runs), whatever folder the command is run from."""
+    p = Path(p)
+    return p if p.is_absolute() else ROOT / p
+
+
+def short_sha(p: Path) -> str:
+    import sys
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    from rebuild import sha   # the same hash the rebuild lock uses: without SUMO's 'generated on' line
+    key = str(p.resolve())
+    if key not in _SHA:
+        _SHA[key] = sha(p)[:12]
+    return _SHA[key]
+
+
+_SHA: dict[str, str] = {}
+
+
+def checked_inputs(meta: dict, given: dict[str, Path | None], need: tuple[str, ...] = ("net", "routes")) \
+        -> dict[str, tuple[Path, str]]:
+    """kind -> (path, 12-character hash) for each input in `need`, each checked; stops (ReaderError) if one is
+    missing, has no recorded hash, or differs from it."""
+    frozen, hashes = meta.get("frozen") or {}, meta.get("hashes") or {}
+    lock = None
+    out = {}
+    for kind in need:
+        src = given.get(kind) or frozen.get(kind)
+        if not src:
+            raise ReaderError(f"no {kind} file: run.json has no frozen copy, so pass {FLAGS[kind]} with the frozen "
+                              f"copy the run used (sim/macleod/runs/frozen/). Main's working file is not used.")
+        p = repo_path(src)
+        if not p.exists():
+            raise ReaderError(f"{kind} file {p} not found")
+        want = hashes.get(kind)
+        whence = "run.json"
+        if not want:
+            if lock is None:
+                lock = json.loads(LOCK.read_text(encoding="utf-8"))["outputs"] if LOCK.exists() else {}
+            want, whence = lock.get(LOCK_KEYS[kind]), "the adopted model's lock (run.json has no hashes)"
+        if not want:
+            raise ReaderError(f"no recorded hash for the {kind} file, in run.json or {LOCK.name}")
+        h = short_sha(p)
+        n = min(len(want), 12)
+        if h[:n] != want[:n]:
+            raise ReaderError(f"{kind} file {p.name} hashes to {h}, but {whence} says {want[:12]}: "
+                              "it is not the file the run used")
+        print(f"  {kind}: {p.name} {h} matches {whence}")
+        out[kind] = (p, h)
+    return out
+
+
 @dataclass
 class Car:
     id: str
@@ -86,15 +153,19 @@ def _open(path: Path):
 
 
 class Run:
-    def __init__(self, run: Path, check: bool = True, routes: Path | None = None):
+    def __init__(self, run: Path, check: bool = True, routes: Path | None = None, net: Path | None = None,
+                 signals: Path | None = None, need: tuple[str, ...] = ("net", "routes")):
         self.path = Path(run)
-        self.meta = json.loads((self.path / "run.json").read_text(encoding="utf-8")) \
-            if (self.path / "run.json").exists() else {}
+        if not (self.path / "run.json").exists():
+            raise ReaderError(f"no run.json in {self.path}: cannot tell which network and routes the run used")
+        self.meta = json.loads((self.path / "run.json").read_text(encoding="utf-8"))
         self.begin = float(self.meta.get("begin", 54000))
         self.end = float(self.meta.get("end", 61200))
-        self.net_path = Path(self.meta["net"]) if self.meta.get("net") else SIM / "macleod.net.xml"
-        rp = routes or self.meta.get("routes")
-        self.routes_path = (ROOT / rp if not Path(rp).is_absolute() else Path(rp)) if rp else None
+        self.inputs = checked_inputs(self.meta, {"net": net, "routes": routes, "tls": signals}, need)
+        self.net_path = self.inputs["net"][0] if "net" in self.inputs else None
+        self.routes_path = self.inputs["routes"][0] if "routes" in self.inputs else None
+        self.net_sha = self.inputs["net"][1] if "net" in self.inputs else ""
+        self.signals_path = self.inputs["tls"][0] if "tls" in self.inputs else None
         self.stats = self._read_stats()
         self.cars: dict[str, Car] = {}
         self.never: list[Car] = []

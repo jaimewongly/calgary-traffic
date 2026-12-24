@@ -58,12 +58,22 @@ def main() -> None:
     ap.add_argument("run")
     ap.add_argument("--seeds", type=int, default=5)
     ap.add_argument("--diag-seed", type=int, default=1)
+    ap.add_argument("--runs", type=Path, default=SIM / "runs", help="folder holding exp/ (default sim/macleod/runs)")
+    ap.add_argument("--net", type=Path, help="the run's network (default: run.json's frozen copy)")
+    ap.add_argument("--routes", type=Path, help="the run's route file (default: run.json's frozen copy)")
+    ap.add_argument("--out", type=Path, help="default: <runs>/site_table_<run>.csv")
     a = ap.parse_args()
-    exp = SIM / "runs" / "exp"
+    exp = a.runs / "exp"
     runs = [exp / f"{a.run}_s{k}" for k in range(1, a.seeds + 1)]
     diag = exp / f"{a.run}_s{a.diag_seed}"
     info = json.loads((diag / "run.json").read_text(encoding="utf-8"))
-    net = sumolib.net.readNet(info["net"])
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from run_reader import ReaderError, checked_inputs
+    try:   # review 26 (finding 4): the run's own network and routes, hash-checked
+        ins = checked_inputs(info, {"net": a.net, "routes": a.routes})
+    except ReaderError as ex:
+        sys.exit(str(ex))
+    net = sumolib.net.readNet(str(ins["net"][0]))
     sites = json.load(open(SIM / "count_sites.json", encoding="utf-8"))
     want = {s["edge"] for s in sites}
     flows = [edge_flows(r / "ed.xml", HOUR) for r in runs]
@@ -78,7 +88,7 @@ def main() -> None:
     plan, never = defaultdict(float), defaultdict(float)
     end = float(info["end"])
     lo, hi = HOUR * 3600 - 600, (HOUR + 1) * 3600 - 600
-    for _, el in ET.iterparse(info["routes"]):
+    for _, el in ET.iterparse(ins["routes"][0]):
         if el.tag == "vehicle":
             r = el.find("route")
             if r is not None:
@@ -121,11 +131,11 @@ def main() -> None:
             "geh": round(g, 1), "seeds_passed": sum(geh(v, c) < 5 for v in sims), "never_in": round(never[s["edge"]]),
             "signal_m": round(d_sig), "over_under": "over" if m > c else "under", "cause": cause,
         })
-    out = SIM / "runs" / f"site_table_{a.run}.csv"
+    out = a.out or a.runs / f"site_table_{a.run}.csv"
     with out.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader(); w.writerows(rows)
-    print(f"wrote {out.relative_to(ROOT)}")
+    print(f"wrote {out}")
 
     def group(key):
         g = defaultdict(list)

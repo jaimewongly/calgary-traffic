@@ -129,7 +129,10 @@ def fetch_volumes() -> None:
     for f in newest.values():
         years[f["properties"]["year"]] += 1
     print("  sections by count year: " + ", ".join(f"{y}: {n}" for y, n in sorted(years.items())))
-    save(WEB / "volumes.geojson", {"type": "FeatureCollection", "features": list(newest.values())})
+    import datetime as dt
+    # review 26: the viewer prints when the counts were fetched
+    save(WEB / "volumes.geojson", {"type": "FeatureCollection", "fetched": dt.date.today().isoformat(),
+                                   "features": list(newest.values())})
 
 
 def fetch_stations() -> None:

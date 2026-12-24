@@ -4,6 +4,7 @@ Each assumption the simulation makes about drivers, and whether it seems to matc
 
 | What | What the model's drivers do | Setting | Calgary? | Note |
 |---|---|---|---|---|
+| Which lane a car starts in | A car starts in a lane that leads where it's going. On a freeway entrance it takes any free lane instead, so the cars don't all queue in one lane. | start lane "best" for 77,341 cars, "free" for 38,130 that start on a freeway | Matches Calgary driving | Before, every car took any free lane and many then had to change lanes at once. |
 | Following distance | Keep about 1 second of travel time to the car ahead, plus 2.5 m when stopped. | SUMO's standard Krauss driver, 1 s gap | Matches Calgary driving | Typical city gaps are 1–1.5 s. |
 | Dawdling | Each second, a driver may speed up a little less than they could, so traffic isn't perfectly smooth. | imperfection 0.2 (SUMO's default is 0.5) | Unknown |  |
 | Speed | Each driver picks a personal speed of the posted limit plus or minus about 10% (80–120%). | City speed limits; spread ±10% | Unknown | Many Calgary drivers go 10-15 km/h over on Macleod and Glenmore, so the model may be a little slow. |
@@ -29,10 +30,10 @@ Each assumption the simulation makes about drivers, and whether it seems to matc
 
 | What | How many | Where |
 |---|---|---|
-| Cars moved on after standing 5 minutes | 170 | 89 in ordinary jams (Macleod Tr 35, Elbow Dr 28, 94 Ave 22); 43 stuck in the wrong lane, unable to get into their turning lane (Southland Dr 23, Macleod Tr 20); 38 waiting to pull out that never found a gap (94 Ave 17, Macleod Tr 10, Elbow Dr 7). Across the 5 runs: 122 to 170. |
-| Hard braking ("slammed on the brakes") | 10 | Macleod Tr 8, Glenmore Tr 1, 73 Ave 1. The hardest was 9 m/s², a full emergency stop. Usually a car cutting into a gap that's too short, or a light changing. Across the 5 runs: 10 to 25. |
-| "Crashes" (cars overlapping) | 16 | 16 to 22 a run across the 5 runs. Far too many. Real life: the City's incident feed has about 1 reported crash on these roads per 10 weekday afternoons, 3–5 pm (121 in 5 years, most at Glenmore & Blackfoot). The feed misses minor ones, so the true number is somewhat higher, but nowhere near this. The model's are quirks, not real crashes: 11 of this run's 16 are on one 12 m piece of 39 Ave, where cars bump into each other. Each car is lifted off and put back. By place: 39 Ave 11, Glenmore Tr 4, Macleod Tr 1. The pushier drivers raised it to 31 to 37 a run; rebuilding two junctions brought it back to 16 to 22. |
-| Trouble at the Glenmore merges and weaves | 0 | Cars stuck there for 5 minutes: 0. Across the 24 weave and merge pieces measured from photos, the 4–5 pm average speed is 18–77 km/h. 4 of the crashes above are on these pieces. |
+| Cars moved on after standing 5 minutes | 90 | 50 in ordinary jams (Macleod Tr 28, 94 Ave 19, Adams Cres 2); 18 stuck in the wrong lane, unable to get into their turning lane (Macleod Tr 18); 22 waiting to pull out that never found a gap (94 Ave 17, 71 Ave 4, Macleod Tr 1). Across the 5 runs: 72 to 90. |
+| Hard braking ("slammed on the brakes") | 16 | Macleod Tr 12, unnamed links 3, 73 Ave 1. The hardest was 9 m/s², a full emergency stop. Usually a car cutting into a gap that's too short, or a light changing. Across the 5 runs: 16 to 26. |
+| "Crashes" (cars overlapping) | 29 | 20 to 29 a run across the 5 runs. Far too many. Real life: the City's incident feed has about 1 reported crash on these roads per 10 weekday afternoons, 3–5 pm (121 in 5 years, most at Glenmore & Blackfoot). The feed misses minor ones, so the true number is somewhat higher, but nowhere near this. The model's are quirks, not real crashes: 15 of this run's 29 are on one 12 m piece of 39 Ave, where cars bump into each other. Each car is lifted off and put back. By place: 39 Ave 15, Glenmore Tr 8, 99 Ave 3. The pushier drivers raised it to 31 to 37 a run; rebuilding two junctions brought it back to 20 to 29. |
+| Trouble at the Glenmore merges and weaves | 0 | Cars stuck there for 5 minutes: 0. Across the 24 weave and merge pieces measured from photos, the 4–5 pm average speed is 18–77 km/h. 8 of the crashes above are on these pieces. |
 
 Examples:
 
