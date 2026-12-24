@@ -77,9 +77,13 @@ class Facts:
         if not self.run.exists():
             raise FactsError(f"no run folder {self.run}")
         self.arm = re.sub(r"_s\d+$", "", run)
+        self.diag_seed = int(run.rsplit("_s", 1)[1])   # review 30: never assume seed 1
+        from run_reader import short_sha
+        self.sites_path = Path(sites or SIM / "count_sites.json")
+        self.sites_sha = short_sha(self.sites_path)
         self.seed_dirs = sorted(self.exp.glob(f"{self.arm}_s*"), key=lambda p: int(p.name.rsplit("_s", 1)[1]))
         self.seeds = len(self.seed_dirs)
-        self.sites = json.loads(Path(sites or SIM / "count_sites.json").read_text(encoding="utf-8"))
+        self.sites = json.loads(self.sites_path.read_text(encoding="utf-8"))
         self.meta = json.loads((self.run / "run.json").read_text(encoding="utf-8"))
         # review 26 (finding 4): the run's own network and route file, hash-checked; relative paths are
         # resolved against the repository root, the same as run_reader
@@ -115,10 +119,16 @@ class Facts:
     # ---- scores ----
     @staticmethod
     def _flows(ed: Path) -> dict[str, float]:
-        for iv in ET.parse(ed).getroot().iter("interval"):
-            if int(float(iv.get("begin")) // 3600) == HOUR:
+        # review 30: a seed still running has a half-written ed.xml; say so instead of an XML traceback, and never
+        # score a seed that has no 4-5 pm interval as zero cars
+        try:
+            root = ET.parse(ed).getroot()
+        except ET.ParseError as ex:
+            raise FactsError(f"{ed.parent.name}: ed.xml is not complete ({ex}); is that seed still running?")
+        for iv in root.iter("interval"):
+            if int(float(iv.get("begin")) // 3600) == HOUR and float(iv.get("end")) - float(iv.get("begin")) >= 3600:
                 return {e.get("id"): float(e.get("entered", 0)) + float(e.get("departed", 0)) for e in iv.iter("edge")}
-        return {}
+        raise FactsError(f"{ed.parent.name}: ed.xml has no full {HOUR}:00-{HOUR + 1}:00 interval; is that seed finished?")
 
     def score(self, arm: str) -> dict:
         """GEH<5 and <10 share per seed, their means, and the sites passing in every seed, on today's sites."""
@@ -149,7 +159,8 @@ class Facts:
         every = sum(all(gs[k][i] < 5 for k in range(len(gs))) for i in range(n))
         mean_flow = {s["edge"]: sum(f.get(s["edge"], 0.0) for f in flows) / len(flows) for s in self.sites}
         r = {"seeds": len(dirs), "g5": sum(p5) / len(p5), "g10": sum(p10) / len(p10), "g5_min": min(p5),
-             "g5_max": max(p5), "every": every, "per_seed": p5, "gs": gs, "mean_flow": mean_flow, "from": "ed.xml"}
+             "g5_max": max(p5), "every": every, "per_seed": p5, "gs": gs,
+             "seed_ids": [int(d.name.rsplit("_s", 1)[1]) for d in dirs], "mean_flow": mean_flow, "from": "ed.xml"}
         self._scores[arm] = r
         return r
 
@@ -183,7 +194,14 @@ class Facts:
             raise FactsError(f"no stats.xml for {arm}")
         return out
 
-    def stats_seed(self, arm: str, seed: int = 1) -> dict:
+    def first_seed(self, arm: str) -> int:
+        """the lowest seed number among the arm's run folders: its diag seed (1 for r1-r27, 6 for r28's fresh seeds)"""
+        ids = [int(d.name.rsplit("_s", 1)[1]) for d in self.exp.glob(f"{arm}_s*") if (d / "stats.xml").exists()]
+        if not ids:
+            raise FactsError(f"no stats.xml for {arm}")
+        return min(ids)
+
+    def stats_seed(self, arm: str, seed: int) -> dict:
         for r in self.stats(arm):
             if r["seed"] == f"{arm}_s{seed}":
                 return r
@@ -242,13 +260,43 @@ class Facts:
                     decel.append(float(m.group(2)))
         self._events = {"moved": moved, "crash": crash, "crash_lanes": lanes, "brake": brake,
                         "max_decel": max(decel) if decel else 0.0}
-        st = self.stats_seed(self.arm, int(self.run_name.rsplit("_s", 1)[1]))
+        st = self.stats_seed(self.arm, self.diag_seed)
         for key, reason in (("jam", "jam"), ("wrongLane", "wrong lane"), ("yield", "yield")):
             if sum(moved[reason].values()) != st[key]:
                 raise FactsError(f"sumo.log has {sum(moved[reason].values())} '{reason}' moves, stats.xml {st[key]}")
         if sum(crash.values()) != st["collisions"] or sum(brake.values()) != st["braking"]:
             raise FactsError("sumo.log and stats.xml disagree on collisions or emergency braking")
         return self._events
+
+    def site_label(self, site: dict) -> str:
+        """'Elbow Dr northbound at 50 Ave': the count site in words, from its piece's own heading and the road it
+        meets at its far end (review 30: site codes meant nothing to a reader, and ELBOW4 and SIFTON1 use A and B
+        the other way round from the other 71)."""
+        import math
+        e = self.net.getEdge(site["edge"])
+        (x0, y0), (x1, y1) = e.getShape()[0], e.getShape()[-1]
+        ang = math.degrees(math.atan2(y1 - y0, x1 - x0)) % 360
+        way = ["eastbound", "northbound", "westbound", "southbound"][int(((ang + 45) % 360) // 90)]
+        own = street(e.getName()) if e.getName() else ""
+        cross = ""
+        # the nearest junction with another named road: ahead along the road first, then behind
+        for step in ("ahead", "behind"):
+            cur, seen = e, set()
+            for _ in range(6):
+                node = cur.getToNode() if step == "ahead" else cur.getFromNode()
+                names = [street(q.getName()) for q in node.getIncoming() + node.getOutgoing()
+                         if q.getName() and street(q.getName()) != own and q.getFunction() != "internal"]
+                if names:
+                    cross = Counter(names).most_common(1)[0][0]
+                    break
+                nxt = [q for q in (node.getOutgoing() if step == "ahead" else node.getIncoming())
+                       if q.getFunction() != "internal" and street(q.getName() or "") == own and q.getID() not in seen]
+                if not nxt:
+                    break
+                cur = nxt[0]; seen.add(cur.getID())
+            if cross:
+                break
+        return f"{own or 'an unnamed road'} {way}" + (f" at {cross}" if cross else "")
 
     # ---- drivers and options, as the run used them ----
     @property

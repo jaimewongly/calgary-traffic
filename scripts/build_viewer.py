@@ -3,7 +3,7 @@
     python scripts/build_viewer.py r23_join5_s1
     python scripts/build_viewer.py r23_join5_s1 --runs D:/elsewhere/sim/macleod/runs --pictures DIR
 
-The run is the diag seed (seed 1) of the adopted arm. Copies its jam map (GIF and PNG)
+The run is the diag seed of the adopted arm (its first seed: 1 for r1-r27, 6 for fresh seeds 6-10). Copies its jam map (GIF and PNG)
 and drive-it page into docs/model/, draws the count-site chart from the arm's site table,
 and writes docs/model/index.html and drivers.html.
 
@@ -58,6 +58,11 @@ MILESTONES = [
     ("Elbow lane", "r26_elbow49", "Elbow Dr northbound past 50 Ave: the middle through lane no longer dead-ends in "
                                   "the 49 Ave left-turn bay"),
 ]
+# Review 30: every milestone is scored here on one count-site file, so the chart is one ruler. If that file
+# changes, the whole chart and every "up from" would shift without a word. The build stops until this hash is
+# set to the new file's and a CHANGES entry ("sites:<hash>") says what changed. A milestone whose results.csv
+# row was scored on another file is marked in the table.
+SITES_SHA = "1ac4fa37b2b6"
 # Realistic ceiling from the count audit (plan/calibration-log.md: some counts disagree with each other).
 CEILING = (70, 78)
 # The old variant whose results.csv row was scored on the old targets: the same run both ways.
@@ -66,9 +71,11 @@ OLD_TARGETS_VARIANT = "odtp8_main"
 # newest first: (source, text). Source: a results.csv variant, or "git:<rev>" for a page-only change, or a
 # plain date for the time before results.csv. Tokens in the text are filled from the runs:
 #   {g5:VAR} {g10:VAR} score   {stuck:VAR} {notin:VAR} from results.csv   {col:ARM} collisions, lowest to
-#   highest seed   {seeds:ARM}   {brake1:ARM} emergency braking in seed 1   {wrong1:ARM} cars moved on from
-#   the wrong lane in seed 1   {gain:ARM} GEH<5 change in each seed against the milestone before ARM
-#   {newpass:ARM} count sites that pass in every seed of ARM and passed in at most one before it
+#   highest seed   {seeds:ARM}   {brake1:ARM} emergency braking in the arm's first seed   {wrong1:ARM} cars
+#   moved on from the wrong lane in its first seed   {gain:ARM} or {gain:ARM/REF} GEH<5 change in each seed
+#   against the milestone before ARM (or REF), which must have run the same seeds
+#   {newpass:ARM} or {newpass:ARM/REF} count sites, in words, that pass in every seed of ARM and passed in at
+#   most one of REF's
 CHANGES = [
     ("r26_elbow49", "On Elbow Dr northbound, just past 50 Ave, the middle through lane led only into the 49 Ave "
                     "left-turn bay, so through cars had to squeeze over. It now carries on north. "
@@ -140,7 +147,7 @@ ALLOWED = [
     (r"the 19 places where a lane ends", "the network's lane-end check"),
     (r"½", "half"),
     (r"\br\d+_\w*?_s\d+\b", "run names"),
-    (r"\b(?i:network|routes) [0-9a-f]{12}\b", "file hashes"),
+    (r"\b(?i:network|routes|count sites) [0-9a-f]{12}\b", "file hashes"),
 ]
 
 # Open questions for Jaime: (question, why it matters). Remove one once she answers it,
@@ -205,6 +212,9 @@ def milestones(f: Facts, F: Fill) -> list[dict]:
     out = []
     for label, var, note in MILESTONES:
         s = f.score(var)
+        was = re.search(r"sites_sha=([0-9a-f]+)", f.result(var).get("note", ""))
+        if was and was.group(1)[:12] != f.sites_sha:
+            note += ". Adopted on another set of counts; scored here on today's"
         out.append({"label": label, "var": var, "note": note, "when": f.when(var), "g5": s["g5"], "g10": s["g10"],
                     "seeds": s["seeds"]})
     return out
@@ -250,7 +260,7 @@ def table_html(ms: list[dict], F: Fill) -> str:
 
 def tokens(text: str, f: Facts, F: Fill) -> str:
     def one(m: re.Match) -> str:
-        k, v = m.group(1), m.group(2)
+        k, v, ref = m.group(1), m.group(2), m.group(3)
         if k == "g5":
             return F.pct(f.score(v)["g5"])
         if k == "g10":
@@ -263,35 +273,42 @@ def tokens(text: str, f: Facts, F: Fill) -> str:
             return F.span(*f.span(v, "collisions"))
         if k == "seeds":
             return F(f.score(v)["seeds"])
-        if k == "brake1":
-            return F(f.stats_seed(v, 1)["braking"])
+        if k == "brake1":   # in the arm's first (diag) seed: 1 for r1-r27, 6 for fresh seeds
+            return F(f.stats_seed(v, f.first_seed(v))["braking"])
         if k == "wrong1":
-            return F(f.stats_seed(v, 1)["wrongLane"])
-        if k == "gain":
+            return F(f.stats_seed(v, f.first_seed(v))["wrongLane"])
+        if k in ("gain", "newpass"):
+            # review 30: pair the same seeds. {gain:ARM/REF} names the reference arm (for fresh seeds: the base arm
+            # run on the same seeds); {gain:ARM} uses the milestone before ARM. Stop unless the seeds match.
             arms = [m[1] for m in MILESTONES]
-            if v not in arms or arms.index(v) == 0:
-                raise FactsError(f"{{gain:{v}}}: {v} is not a milestone after the first")
-            now, before = f.score(v)["per_seed"], f.score(arms[arms.index(v) - 1])["per_seed"]
-            d = [F(round(a - b), "+d") for a, b in zip(now, before)]
-            return ", ".join(d[:-1]) + " and " + d[-1] if len(d) > 1 else d[0]
-        if k == "newpass":
-            arms = [m[1] for m in MILESTONES]
-            now, before = f.score(v), f.score(arms[arms.index(v) - 1])
-            names = [f"{s['section']} {s['dir']}" for i, s in enumerate(f.sites)
+            if ref is None:
+                if v not in arms or arms.index(v) == 0:
+                    raise FactsError(f"{{{k}:{v}}}: {v} is not a milestone after the first; name a reference arm")
+                ref = arms[arms.index(v) - 1]
+            now, before = f.score(v), f.score(ref)
+            if now.get("seed_ids") != before.get("seed_ids"):
+                raise FactsError(f"{{{k}:{v}}}: {v} ran seeds {now.get('seed_ids')} and {ref} ran {before.get('seed_ids')}; "
+                                 f"name a reference arm on the same seeds, as {{{k}:{v}/REF}}")
+            if k == "gain":
+                d = [F(round(a - b), "+d") for a, b in zip(now["per_seed"], before["per_seed"])]
+                return ", ".join(d[:-1]) + " and " + d[-1] if len(d) > 1 else d[0]
+            names = [f.site_label(s) for i, s in enumerate(f.sites)
                      if all(g[i] < 5 for g in now["gs"]) and sum(g[i] < 5 for g in before["gs"]) <= 1]
             if not names:
                 raise FactsError(f"{{newpass:{v}}}: no site newly passes in every seed")
-            for n in names:   # site names come from count_sites.json, not typed
+            for n in names:   # names come from the network, not typed
                 F.made.update(re.findall(r"\d+", n))
-            return ", ".join(html.escape(n) for n in names)
+            return " and ".join(html.escape(n) for n in names)
         raise FactsError(f"unknown token {{{k}:{v}}}")
-    return re.sub(r"\{(\w+):(\w+)\}", one, text)
+    return re.sub(r"\{(\w+):(\w+)(?:/(\w+))?\}", one, text)
 
 
 def changes_html(f: Facts, F: Fill) -> str:
     out = []
     for src, text in CHANGES:
-        if src.startswith("git:"):
+        if src.startswith("sites:"):
+            when = "Counts"     # a change of the count-site file (review 30)
+        elif src.startswith("git:"):
             when = commit_time(src[4:])
         elif src in f.results:
             when = f.when(src)
@@ -351,7 +368,8 @@ def jam_legend_html(leg: dict, F: Fill) -> str:
         for cell in row:
             F.made.update(re.findall(r"\d+", cell))
     km = leg["frame_km"]          # review 26: the GIF's quarter-hour frames, not the PNG's half-hours
-    first, last = km[0], km[-1]
+    # review 30: compare with 3:30-3:45, not the first quarter-hour, when the roads are still filling from empty
+    first, last = km[min(2, len(km) - 2)], km[-1]
     s = leg["sites"]
     dots = (f'<li><svg class="mk" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="{leg["colours"][0]}" '
             f'stroke="#1d2330" stroke-width="1.6"/></svg> matches (GEH under 5): {F(s[0])}</li>'
@@ -362,8 +380,9 @@ def jam_legend_html(leg: dict, F: Fill) -> str:
             f'stroke-linecap="round"/></svg> misses (over 10): {F(s[2])}</li>') if s else ""
     return f"""
   <p class="small"><b>{F(last[2][3], '.1f')} km</b> of main road had a standing queue at {last[0]}–{last[1]} pm, the
-  last frame. At {first[0]}–{first[1]}, the first frame, it was {F(first[2][3], '.1f')} km. Each frame is a
-  quarter-hour; the colours are the same in every frame.</p>
+  last frame. At {first[0]}–{first[1]} it was {F(first[2][3], '.1f')} km. The first half-hour is left out of
+  that comparison: the roads are still filling then. Each frame is a quarter-hour; the colours are the same in
+  every frame.</p>
   <h3 class="lh">Roads</h3>
   <div class="tw"><table class="leg"><thead><tr><th></th><th></th><th>Between lights: speed</th>
   <th>Last {F(round(leg['approach_m']))} m into a light: delay per car</th></tr></thead><tbody>{rows}</tbody></table></div>
@@ -498,7 +517,7 @@ PAGE = """<!DOCTYPE html>
 
 <section class="card">
   <h2>Where it jams</h2>
-  <div class="gifw"><a href="jam_map.gif"><img id="jamgif" src="jam_map.gif" alt="Animated map of traffic on the model's roads, 3 to 5 pm, a quarter-hour a frame" loading="lazy"></a>
+  <div class="gifw"><a href="jam_map.gif"><img id="jamgif" src="jam_map.gif" __WH_jam_map.gif__ alt="Animated map of traffic on the model's roads, 3 to 5 pm, a quarter-hour a frame" loading="lazy"></a>
   <canvas id="jamstill" hidden aria-label="The jam map, paused"></canvas></div>
   <button id="jampause" class="pbtn" aria-pressed="false">❚❚ Pause</button>
   __JAMLEGEND__
@@ -507,7 +526,7 @@ PAGE = """<!DOCTYPE html>
 
 <section class="card">
   <h2>Where the cars come from</h2>
-  <a href="entrances.png"><img src="entrances.png" alt="Map of the entrances, sized by cars per hour; red rings where cars wait to get in" loading="lazy"></a>
+  <a href="entrances.png"><img src="entrances.png" __WH_entrances.png__ alt="Map of the entrances, sized by cars per hour; red rings where cars wait to get in" loading="lazy"></a>
   <p><b>Where trips start and end.</b> About __EDGESHARE__ of the cars drive in at the edge of the map: __NENT__ main entrances,
   led by Glenmore from both sides and Macleod from the north and south. The other __INSHARE__ start on side streets
   or inside the map, at homes, offices and malls. In all, trips start on about __NROADS__ different roads. They end the same way,
@@ -520,9 +539,10 @@ PAGE = """<!DOCTYPE html>
   about __P15LO__–__P15HI__ cars every 15 minutes, highest around __PEAK__. There's no rush of cars all at once at 3 pm.</p>
   <p><b>"Waiting to get in."</b> When a car's departure time comes, it appears on its first road. If that road is full of queued
   cars, it waits off the map until there's room. Those cars are real demand that can't get onto the map.</p>
-  <p><b>Too few cars vs. cars stuck outside.</b> On <b>Blackfoot</b> the problem is the plan itself. Going south, the City's
-  counters jump by about 800 cars an hour between two counts, so cars must be joining from Glenmore. But the trip list has
-  almost no Glenmore-to-Blackfoot trips, so the fit can't add them, and Blackfoot gets too few cars. At <b>Elbow Drive</b> the cars
+  <p><b>Too few cars vs. cars stuck outside.</b> On <b>Blackfoot</b> the problem is the plan itself: __BFPLAN__ of the
+  __PLANOFF__ sites where the trip list asks for the wrong number of cars are on Blackfoot, and __BFUNDER__ of those ask
+  for fewer cars than were counted. Going south, the City's counters jump by about 800 cars an hour between two
+  counts, and the fit can't match both with the trips it has. At <b>Elbow Drive</b> the cars
   exist, about __ELBOWH__ an hour, but the first stretch inside the map backs up from the Sifton signal, so they wait outside:
   __ELBOWW__ were still waiting at the end of the 2-hour run, of __NEVER__ at all entrances.</p>
 </section>
@@ -535,7 +555,8 @@ PAGE = """<!DOCTYPE html>
 
 <section class="card">
   <h2>Score over time</h2>
-  <p class="small">The first score on today's __NSITES__ count sites, then one point per adopted change.</p>
+  <p class="small">The first score on today's __NSITES__ count sites, then one point per adopted change. Every point
+  is scored on the same count-site file (count sites __SITESHA__), so the line is one ruler.</p>
   __CHART__
   <p class="note"><b>Why the line starts at __FIRST__.</b> An earlier version, on Dec 22, scored 23% on an older, rougher
   set of counts, on which even a perfect model would miss many. The two aren't comparable: the first run on this chart
@@ -545,7 +566,7 @@ PAGE = """<!DOCTYPE html>
 
 <section class="card">
   <h2>What the misses have in common</h2>
-  <a href="site_causes.png"><img src="site_causes.png" alt="Bar chart: why count sites miss, by road" loading="lazy"></a>
+  <a href="site_causes.png"><img src="site_causes.png" __WH_site_causes.png__ alt="Bar chart: why count sites miss, by road" loading="lazy"></a>
   <ul>
     <li>Almost every miss is the model having <b>too few cars</b>; only __OVER__ of __MISSES__ __OVERWORD__ over the count.</li>
     <li>The biggest single cause: the trip list asks for too few cars, and the model delivers exactly what it is asked.
@@ -733,7 +754,7 @@ def driver_rows(f: Facts, F: Fill) -> list[tuple]:
 
 def funny_rows(f: Facts, F: Fill) -> list[tuple]:
     """odd effects in the diag seed, with places, from stats.xml and sumo.log."""
-    st, ev = f.stats_seed(f.arm, 1), f.events
+    st, ev = f.stats_seed(f.arm, f.diag_seed), f.events
     mv = ev["moved"]
     t = lambda c: top(c, 3, F)
     clo, chi = f.span(f.arm, "collisions")
@@ -768,12 +789,23 @@ def funny_rows(f: Facts, F: Fill) -> list[tuple]:
     ]
 
 
-FUNNY_EXAMPLES = [
-    "On 94 Ave SE, near Southland, a driver waits to pull into the queue. The model's driver only goes when there's a "
-    "proper gap, and nobody waves them in. After 5 minutes the model lifts them out. A real driver would have nosed in.",
-    "On Southland Dr, a driver who needs the left-turn lane is stuck in the queue beside it. A real driver squeezes in; "
-    "the model's driver waits at the end of its lane until it's moved on.",
-]
+def funny_examples(f: Facts, F: Fill) -> list[str]:
+    """two examples of the odd effects, with the street and the count from this run (review 30: the street names
+    were typed, and in r26 all the wrong-lane cars were on Macleod, not Southland)."""
+    mv = f.events["moved"]
+    out = []
+    if mv["yield"]:
+        road, n = mv["yield"].most_common(1)[0]
+        out.append(f"On {road}, a driver waits to pull out into traffic. The model's driver only goes when there's a "
+                   f"proper gap, and nobody waves them in. After 5 minutes the model lifts them out. In this run that "
+                   f"happened {F(n)} times on {road}. A real driver would have nosed in.")
+    if mv["wrong lane"]:
+        road, n = mv["wrong lane"].most_common(1)[0]
+        tot = sum(mv["wrong lane"].values())
+        out.append(f"On {road}, a driver who needs a turning lane is stuck in the queue beside it. A real driver "
+                   f"squeezes in; the model's driver waits at the end of its lane until it's moved on. In this run "
+                   f"{F(n)} of the {F(tot)} cars stuck in the wrong lane were on {road}.")
+    return out
 
 DRIVER_TEST = ("<p><b>Tested: pushier drivers.</b> We made drivers squeeze into tighter gaps and get impatient the longer "
                "they wait. Over 5 runs, {g5:r18_pushy} of counted roads matched, against {g5:r17_len} before. Cars stuck "
@@ -789,9 +821,9 @@ DRIVER_TEST = ("<p><b>Tested: pushier drivers.</b> We made drivers squeeze into 
                "It's not kept.</p>")
 
 
-def drivers_html(css: str, f: Facts, F: Fill, built: str) -> tuple[str, list, list]:
+def drivers_html(css: str, f: Facts, F: Fill, built: str) -> tuple[str, list, list, list]:
     drivers, funny = driver_rows(f, F), funny_rows(f, F)
-    st = f.stats_seed(f.arm, 1)
+    st = f.stats_seed(f.arm, f.diag_seed)
     w = f.weaves()
     rows = "".join(
         f'<li><div class="top"><b>{html.escape(t)}</b><span class="v {VERDICT[v][1]}">{VERDICT[v][0]}</span></div>'
@@ -800,7 +832,8 @@ def drivers_html(css: str, f: Facts, F: Fill, built: str) -> tuple[str, list, li
         f'<button data-a="yes">Matches</button><button data-a="no">Doesn\'t match</button><button data-a="unsure">Not sure</button></div></li>'
         for t, d, s, v, n in drivers)
     fun = "".join(f"<tr><td>{t}</td><td><b>{n}</b></td><td>{wh}</td></tr>" for t, n, wh in funny)
-    ex = "".join(f"<li>{html.escape(x)}</li>" for x in FUNNY_EXAMPLES)
+    examples = funny_examples(f, F)
+    ex = "".join(f"<li>{html.escape(x)}</li>" for x in examples)
     extra = """
   ul.dr { list-style:none; padding:0; margin:0; } ul.dr li { padding:12px 0; border-bottom:1px solid var(--line); }
   ul.dr li:last-child { border-bottom:0; } ul.dr p { margin:4px 0 0; }
@@ -875,17 +908,17 @@ paint();
 <footer>{built} Network {html.escape(f.net_sha)}, routes {html.escape(f.routes_sha)}. The simulation is <a href="https://eclipse.dev/sumo/">Eclipse SUMO</a>. "Setting" names are SUMO's own (lc… = lane changing).</footer>
 </main></body></html>
 """
-    return page, drivers, funny
+    return page, drivers, funny, examples
 
 
-def drivers_md(drivers: list, funny: list) -> str:
+def drivers_md(drivers: list, funny: list, examples: list) -> str:
     out = ["# How the model's drivers behave", "",
            "Each assumption the simulation makes about drivers, and whether it seems to match Calgary driving.", "",
            "| What | What the model's drivers do | Setting | Calgary? | Note |", "|---|---|---|---|---|"]
     out += [f"| {t} | {d} | {st} | {VERDICT[v][0]} | {n} |" for t, d, st, v, n in drivers]
     out += ["", "## Odd effects, counted (one run, 3–5 pm)", "", "| What | How many | Where |", "|---|---|---|"]
     out += [f"| {t} | {n} | {w.replace('&amp;', '&')} |" for t, n, w in funny]
-    out += ["", "Examples:", ""] + [f"- {x}" for x in FUNNY_EXAMPLES]
+    out += ["", "Examples:", ""] + [f"- {x}" for x in examples]
     out += ["", "Generated by `scripts/build_viewer.py` from the adopted run (edit `driver_rows` there)."]
     return "\n".join(out) + "\n"
 
@@ -910,6 +943,9 @@ def main() -> None:
         if MILESTONES[-1][1] != f.arm or CHANGES[0][0] != f.arm:
             sys.exit(f"{a.run} is not the newest milestone: MILESTONES ends at {MILESTONES[-1][1]} and CHANGES starts "
                      f"at {CHANGES[0][0]}. Add the adopted arm to both before building its pages.")
+        if f.sites_sha != SITES_SHA:
+            sys.exit(f"the count-site file is {f.sites_sha}, not {SITES_SHA}: every milestone would be rescored on it. "
+                     "Set SITES_SHA and add a CHANGES entry ('sites:<hash>', what changed) first")
         f.check_headline()
         F = Fill()
         run = f.run
@@ -947,7 +983,7 @@ def main() -> None:
         plan_off = [r for r in miss if r["cause"] == "plan off"]
         held = [r for r in miss if r["cause"] == "held out"]
         held_roads = [k for k, _ in Counter(r["corridor"] for r in held).most_common()]
-        st = f.stats_seed(f.arm, 1)
+        st = f.stats_seed(f.arm, f.diag_seed)
         from run_reader import Run
         from entrances_map import summary
         sm = summary(Run(run, net=f.net_path, routes=f.routes_path), f.net)
@@ -971,12 +1007,13 @@ def main() -> None:
             "__ELBOWH__": F(round(sm["elbow_per_h"], -1)), "__ELBOWW__": F(sm["elbow_waiting"]),
             "__NEVER__": F(sm["never_in"]),
             "__OVER__": F(over), "__MISSES__": F(len(miss)), "__OVERWORD__": "is" if over == 1 else "are",
-            "__PLANOFF__": F(len(plan_off)), "__BFPLAN__": F(sum(r["corridor"] == "Blackfoot Tr" for r in plan_off)),
+            "__PLANOFF__": F(len(plan_off)),
+            "__BFUNDER__": F(sum(r["corridor"] == "Blackfoot Tr" and float(r["plan"]) < float(r["count"]) for r in plan_off)), "__BFPLAN__": F(sum(r["corridor"] == "Blackfoot Tr" for r in plan_off)),
             "__HELD__": F(len(held)),
             "__HELDROADS__": ", ".join(held_roads[:-1]) + (" and " if len(held_roads) > 1 else "") + held_roads[-1]
                              if held_roads else "no road",
             "__CHART__": chart_svg(ms, F), "__TABLE__": table_html(ms, F), "__CHANGES__": changes_html(f, F),
-            "__RUN__": html.escape(a.run), "__REPO__": REPO, "__BUILT__": built,
+            "__RUN__": html.escape(a.run), "__REPO__": REPO, "__BUILT__": built, "__SITESHA__": f.sites_sha,
             "__HASHES__": f"network {f.net_sha}, routes {f.routes_sha}",
             "__QUESTIONS__": "".join(
                 f'<li data-q="{html.escape(q)}"><b>{html.escape(q)}</b><br><span class="small">'
@@ -985,13 +1022,18 @@ def main() -> None:
                 f'<div class="pick"><button data-a="dunno">I don\'t know</button><button data-a="later">I\'ll find out</button></div></li>'
                 for q, w in QUESTIONS),
         }
+        # review 30: give each picture its size, so the page does not jump about 750 px as they load
+        from PIL import Image
+        for name in ("jam_map.gif", "entrances.png", "site_causes.png"):
+            with Image.open(OUT / name) as im:
+                fill[f"__WH_{name}__"] = f'width="{im.width}" height="{im.height}"'
         page = PAGE
         for k, val in fill.items():
             page = page.replace(k, val)
-        if re.search(r"__[A-Z0-9]+__", page):
-            sys.exit(f"unfilled: {sorted(set(re.findall(r'__[A-Z0-9]+__', page)))}")
+        if re.search(r"__[A-Za-z0-9_.]+__", page):
+            sys.exit(f"unfilled: {sorted(set(re.findall(r'__[A-Za-z0-9_.]+__', page)))}")
         css = re.search(r"<style>(.*?)</style>", PAGE, re.S).group(1)
-        dpage, drivers, funny = drivers_html(css, f, F, built)
+        dpage, drivers, funny, examples = drivers_html(css, f, F, built)
     except FactsError as ex:
         sys.exit(str(ex))
     check_numbers(page, F.made, "index.html")
@@ -1001,7 +1043,7 @@ def main() -> None:
             sys.exit(f"{name} would contain a local user path")
     (OUT / "index.html").write_text(page, encoding="utf-8")
     (OUT / "drivers.html").write_text(dpage, encoding="utf-8")
-    (ROOT / "plan" / "driver-behaviour.md").write_text(drivers_md(drivers, funny), encoding="utf-8")
+    (ROOT / "plan" / "driver-behaviour.md").write_text(drivers_md(drivers, funny, examples), encoding="utf-8")
     print(f"wrote {OUT.relative_to(ROOT)}: " + ", ".join(sorted(p.name for p in OUT.iterdir())))
     print(f"  {f.arm}: {s['g5']:.1f}% GEH<5 ({s['g5_min']:.1f}-{s['g5_max']:.1f}), {s['g10']:.1f}% GEH<10, "
           f"{s['every']}/{len(f.sites)} every seed; {len(miss)} misses, {over} over")
