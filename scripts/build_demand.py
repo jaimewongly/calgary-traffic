@@ -709,7 +709,22 @@ R28_LOOP_VIA = {"-4450423#11", "453229249"}   # dropped only if it also uses one
 RAMP_GUARD = False
 RAMP_GUARD_CAP = {"464635539": 720.0}
 RAMP_GUARD_TURNS = [("40253559", "464635539", 541.0), ("40253559", "40253562", 266.0)]
-SIDE_EXIT = ("48238002", "53655597", "276917739")   # (Glenmore WB before the Macleod exit, side exit, mainline exit)
+SIDE_EXIT = ("48238002", "53655597", "276917739")
+# Review 36 item 2 (--protect-sites): capacity thinning emptied Sifton Blvd (0 each way),
+# 39 Ave SE at Macleod and the turns into ELBOW4 B and MACLEOD12 S. With it on, thinning
+# never touches a turn into or out of a site edge, nor a road on a tertiary street that
+# has its own site (Sifton, Fairmount, 58 Ave SE), nor 39 Ave SE; and a build stops if a
+# site edge has no candidate route left.
+PROTECT = False
+STRICT_GATES = False   # --strict-gates: a demand-gates FAIL stops the build
+PROTECT_EXTRA = {"39 Avenue SE"}
+# --fit-sites FILE: every fitted site takes its edge and hourly target from FILE (the
+# scoring file), so fit, paper screen and score read one figure (review 36: ELBOW4 B was
+# 1,420, 1,482 and 1,105 in the three).
+FIT_SITES: Path | None = None
+# --glenmore-ramp-guard also targets the Macleod on-ramp to Glenmore EB (314490063) at its
+# count (Nov 23 2026: 357 SB left + 220 NB right; review 36, 2b).
+ONRAMP_EB = ("314490063", "GLENMORE TR SW & MACLEOD TR SW", ("north_left", "south_right"), ("GLENMORE8", "A"))   # (Glenmore WB before the Macleod exit, side exit, mainline exit)
 
 
 def r28_pocket(net) -> set:
@@ -1363,7 +1378,7 @@ def screen_report(routes: Path) -> None:
         v = [load[h].get(e_id, 0.0) for h in range(BEGIN_H, END_H)]
         flag = "  OVER the guard" if e_id in RAMP_GUARD_CAP and max(v[:2]) > RAMP_GUARD_CAP[e_id] else ""
         print(f"  {e_id:14s} " + " ".join(f"{x:6.0f}" for x in v) + f"  {what}{flag}")
-    aud = {(s["section"], s["dir"]): s for s in json.loads((SIM / "count_sites.json").read_text(encoding="utf-8"))}
+    aud = {(s["section"], s["dir"]): s for s in json.loads((FIT_SITES or SIM / "count_sites.json").read_text(encoding="utf-8"))}
     ss = [aud[k] for k in SCREEN_SB if k in aud]
     pl, ct = sum(load[16].get(s["edge"], 0.0) for s in ss), sum(_hv(s, 16) for s in ss)
     print(f"  southbound line at Glenmore (" + " + ".join(f"{s['section']} {s['dir']}" for s in ss)
@@ -1389,7 +1404,7 @@ def plan_report(routes: Path, net, keep_e: dict, target_edges: list[str], fringe
         for x in r:
             load[x] = load.get(x, 0.0) + n
         starts[r[0]] = starts.get(r[0], 0.0) + n
-    aud = json.loads((SIM / "count_sites.json").read_text(encoding="utf-8"))
+    aud = json.loads((FIT_SITES or SIM / "count_sites.json").read_text(encoding="utf-8"))
     geh = lambda m, c: math.sqrt(2 * (m - c) ** 2 / (m + c)) if m + c else 0.0
 
     def lowest_upstream(e_id: str, reach: float = 800.0):
@@ -1465,6 +1480,18 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
                     raise SystemExit(f"STOP: review 28 site edge {new_e} not in the network")
                 print(f"  review 28: {s_['section']} {s_['dir']} fitted on {new_e} (was {s_['edge']})")
                 s_["edge"] = new_e
+    if FIT_SITES:
+        fit = {(s_["section"], s_["dir"]): s_ for s_ in json.loads(FIT_SITES.read_text(encoding="utf-8"))}
+        n_fit = 0
+        for s_ in sites:
+            a_ = fit.get((s_["section"], s_["dir"]))
+            if a_ and net.hasEdge(a_["edge"]):
+                if s_["edge"] != a_["edge"] or any(round(_hv(s_, h)) != round(_hv(a_, h)) for h in range(BEGIN_H, END_H)):
+                    n_fit += 1
+                s_["edge"] = a_["edge"]
+                s_["hourly"] = {h: _hv(a_, h) for h in range(BEGIN_H, END_H)}
+        print(f"  --fit-sites {FIT_SITES.name}: {n_fit} fitted sites take the file's edge or target "
+              f"(e.g. ELBOW4 B {next((_hv(s_, 16) for s_ in sites if (s_['section'], s_['dir']) == ('ELBOW4', 'B')), '-')})")
     ramps18 = None
     if review18:
         if not review14:
@@ -1490,6 +1517,15 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
         extra14, r14_turns = review14_targets(sites, ramps18)
         ent = list(ent) + extra14
         targets = write_targets(sites, ent)
+    if RAMP_GUARD:
+        from tmc_turns import load_locs as _ll
+        e_id, name, mvs, shape = ONRAMP_EB
+        loc = {_norm(l["name"]): l for l in _ll(shares_ok=True)}[name]
+        shp = {(s_["section"], s_["dir"]): s_ for s_ in sites}[shape]
+        hourly = {h: round(sum(_tmc_hour(loc, h, shp)[m] for m in mvs)) for h in range(BEGIN_H, END_H)}
+        ent = list(ent) + [(e_id, {"hourly": hourly})]
+        targets = write_targets(sites, ent)
+        print(f"  Macleod on-ramp to Glenmore EB {e_id}: {hourly[16]}/h at 4-5 pm as a target (review 36)")
 
     cand = SIM / "candidates.rou.xml"
     if reuse and cand.exists():
@@ -1521,6 +1557,17 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     from estimate_timings import movement_flows
     out = SIM / "demand.rou.xml"
     counted = {s_["edge"] for s_ in sites}
+    if RAMP_GUARD:
+        counted.add(ONRAMP_EB[0])
+    site_edges = {s_["edge"] for s_ in sites}
+    prot_e: set = set()
+    if PROTECT:
+        names = {net.getEdge(s_["edge"]).getName() for s_ in sites
+                 if net.getEdge(s_["edge"]).getType().replace("highway.", "").startswith(("tertiary", "residential", "unclassified"))}
+        names = {n_ for n_ in names if n_} | PROTECT_EXTRA
+        prot_e = {e.getID() for e in net.getEdges() if e.getName() in names}
+        print(f"  --protect-sites: {len(prot_e)} pieces of {', '.join(sorted(names))} and every turn into or out of a site edge "
+              "are never thinned")
     if review18:   # a target edge is not also thinned for capacity
         counted |= {e_ for e_, _ in ent}
     if REVIEW28:
@@ -1644,8 +1691,11 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
             p_ = min(p_, keep_o.get(co, 1.0), keep_d.get(cd, 1.0), keep_s.get(r[0], 1.0))
             if u < p_:
                 kept.append(b_)
+                if PROTECT:
+                    covered.update(r)
         filtered.write_text(head + "".join(kept) + "</routes>\n", encoding="utf-8")
         return len(kept)
+    covered: set = set()
 
     # City turning-movement counts (CalTRACS) as turn targets: they pin the
     # left/right shares where the City counted, which the random candidates
@@ -1708,7 +1758,11 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     n_kept = len(blocks)
     for rnd in range(1, 17 if thin else 2):
         if rnd > 1:
+            covered.clear()
             n_kept = write_filtered()
+            if PROTECT and site_edges - covered:
+                raise SystemExit(f"STOP: no candidate route left through site edge(s) {sorted(site_edges - covered)} "
+                                 f"after thinning round {rnd - 1} (--protect-sites)")
         print(f"routeSampler round {rnd}: picking routes to match the counts from {n_kept:,} candidates"
               + (f" ({len(keep_e)} roads and {len(keep_t)} turns thinned)" if rnd > 1 else "") + "...")
         def sample(routes_in: Path, edge_t: Path, turn_t: list[str], dest: Path, pfx: str) -> None:
@@ -1760,13 +1814,15 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
             for (a_, _), n in moves.items():
                 per_edge[a_] = per_edge.get(a_, 0.0) + n
             for mv, ls in turn_lanes.items():
+                if PROTECT and (mv[0] in site_edges or mv[1] in site_edges or mv[0] in prot_e or mv[1] in prot_e):
+                    continue
                 ratio = moves.get(mv, 0.0) / (turn_cap[mv] * len(ls))
                 worst_t[mv] = max(worst_t.get(mv, 0.0), ratio)
             if RAMP_GUARD:
                 for e_id, cap_ in RAMP_GUARD_CAP.items():
                     worst_e[e_id] = max(worst_e.get(e_id, 0.0), per_edge.get(e_id, 0.0) / cap_)
             for e_id, n in per_edge.items():
-                if e_id in counted or (RAMP_GUARD and e_id in RAMP_GUARD_CAP):
+                if e_id in counted or (RAMP_GUARD and e_id in RAMP_GUARD_CAP) or e_id in prot_e:
                     continue
                 e = net.getEdge(e_id)
                 worst_e[e_id] = max(worst_e.get(e_id, 0.0), n / (e.getLaneNumber() * lane_cap(e)))
@@ -1883,6 +1939,11 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     plan_report(out, net, keep_e, [e_ for e_, _ in ent], fringe_src)
     screen_report(out)
     (SIM / "demand_gates.json").write_text(json.dumps(gates, indent=1), encoding="utf-8")
+    if STRICT_GATES and not gates["pass"]:
+        # Review 36 asked for a FAIL to stop the build. Every build so far fails the
+        # straight-on gate (36-39% of approaches within 5 points against 80%), main's
+        # recipe included, so this is opt-in; the demand file is still written above.
+        raise SystemExit("STOP: demand gates FAIL (--strict-gates); see the gate lines above")
     stop = {e: n for e, n in gates["ramps_over_1500"].items() if net.getEdge(e).getOutgoing()}
     if stop and not ALLOW_RAMP_OVERLOAD:
         # A one-lane ramp cannot carry this (review 10): stop rather than
@@ -1962,6 +2023,12 @@ if __name__ == "__main__":
     ap.add_argument("--glenmore-ramp-guard", action="store_true",
                     help="review 31: thin routes on 464635539 (Glenmore WB off-ramp left onto Macleod SB) to 720/h, "
                          "and target the ramp's two counted turns (541 left, 266 right)")
+    ap.add_argument("--protect-sites", action="store_true",
+                    help="review 36: thinning never touches turns into or out of a site edge, or tertiary streets with "
+                         "their own site (and 39 Ave SE); stop if a site edge has no candidate route left")
+    ap.add_argument("--strict-gates", action="store_true", help="stop when the demand gates FAIL")
+    ap.add_argument("--fit-sites", type=Path, default=None,
+                    help="fit every site to this file's edge and hourly target (use the scoring file)")
     ap.add_argument("--no-thin", action="store_true", help="one routeSampler pass, no capacity thinning")
     ap.add_argument("--allow-ramp-overload", action="store_true", help="write the demand even if a one-lane ramp is over 1,500/h")
     ap.add_argument("--no-tmc-split", action="store_true", help="keep the 50/50 direction split (old targets)")
@@ -1977,6 +2044,9 @@ if __name__ == "__main__":
     THIN_FLOOR = a_.thin_floor
     TARGET_5ST = a_.target_5st
     REVIEW28 = a_.review28
+    PROTECT = a_.protect_sites
+    STRICT_GATES = a_.strict_gates
+    FIT_SITES = a_.fit_sites.resolve() if a_.fit_sites else None
     if a_.glenmore_ramp_guard:
         RAMP_GUARD = True
         a_.turn_target += [[f_, t_, str(n_)] for f_, t_, n_ in RAMP_GUARD_TURNS]
