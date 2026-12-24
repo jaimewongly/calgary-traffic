@@ -63,6 +63,8 @@ MILESTONES = [
                                   "aerial photo"),
     ("Mainline route rule", "r33_mainline", "Glenmore westbound through trips stay on Glenmore instead of leaving at "
                                             "Macleod and coming straight back on"),
+    ("Ramp lefts turn together", "r35_spui", "Glenmore & Macleod: the inner lane of each off-ramp turns left while the "
+                                             "other ramp has its green"),
 ]
 
 # review 35 / r31: pieces whose waiting time a change entry quotes, by name (edge ids hold '#', which tokens can't)
@@ -87,6 +89,19 @@ OLD_TARGETS_VARIANT = "odtp8_main"
 #   {newpass:ARM} or {newpass:ARM/REF} count sites, in words, that pass in every seed of ARM and passed in at
 #   most one of REF's
 CHANGES = [
+    ("r35_spui", "At Glenmore Tr and Macleod Tr, the left turns off the two Glenmore ramps now go at the same time: "
+                 "the inner lane of each off-ramp turns left while the other ramp has its green. The aerial photo "
+                 "shows the two turning paths side by side, never crossing. On the normal trip list it makes no "
+                 "real difference to the score: {g5:r35_spui} against {g5:r33_mainline} on the same runs "
+                 "({gain:r35_spui/r33_mainline} points, run by run), and the average miss is GEH {mgeh:r35_spui}, "
+                 "against {mgeh:r33_mainline}. The model's crash glitches fell from "
+                 "{coltot:r33_mainline} to {coltot:r35_spui} over the {seeds:r35_spui} runs. It was also tried as a "
+                 "stress test, on a heavier trip list that used to jam at Glenmore. That is not the headline: "
+                 "there it scored {g5:r34_jam43_spui} against {g5:r34_jam43} without the change, better in every "
+                 "run ({gain:r34_jam43_spui/r34_jam43} points). The Glenmore entrance from the east let in "
+                 "{flow:r34_jam43_spui/GLENMORE10_B} cars an hour, all of its count of {count:GLENMORE10_B}, "
+                 "against {flow:r34_jam43/GLENMORE10_B} before. The pictures on this page are redrawn from the "
+                 "new model."),
     ("r33_mainline", "Some cars going west on Glenmore Tr used to leave at Macleod and come straight back on, "
                      "because of how the trip list was built. They now stay on Glenmore: the left turn off the "
                      "ramp onto Macleod carries {pflow:r33_mainline/rampleft} cars an hour, down from "
@@ -383,6 +398,8 @@ def tokens(text: str, f: Facts, F: Fill) -> str:
             return F(int(f.result(v)["stuck"]))
         if k == "notin":
             return F(int(f.result(v)["not_in"]))
+        if k == "coltot":   # collisions, summed over the arm's seeds (stats.xml)
+            return F(sum(r["collisions"] for r in f.stats(v)))
         if k == "col":
             return F.span(*f.span(v, "collisions"))
         if k == "seeds":
