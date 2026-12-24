@@ -79,7 +79,7 @@
   #copy { width:100%; border:0; font:inherit; cursor:pointer; margin-top:14px; }</style></head>
 <body><main>
 <p class="small"><a href="./">← Progress page</a></p>
-<p class="small built">Built Dec 23, 7:58 pm from run r26_elbow49_s1.</p>
+<p class="small built">Built Dec 23, 11:58 pm from run r26_elbow49_s1.</p>
 <header><h1>How the model's drivers behave</h1>
 <p>Every assumption the simulation makes about drivers, in plain words. Each one is marked with whether it seems to match
 how people drive in Calgary. If you know better ("actually, drivers do this"), it can be changed and tested.</p></header>
@@ -100,7 +100,7 @@ Answers you gave in chat are already filled in.</p>
 <p class="small">From one run of the adopted model (r26_elbow49_s1), 3–5 pm, with 59,420 cars on
 the road.</p>
 <table><thead><tr><th>What</th><th>How many</th><th>Where</th></tr></thead><tbody><tr><td>Cars moved on after standing 5 minutes</td><td><b>90</b></td><td>50 in ordinary jams (Macleod Tr 28, 94 Ave 19, Adams Cres 2); 18 stuck in the wrong lane, unable to get into their turning lane (Macleod Tr 18); 22 waiting to pull out that never found a gap (94 Ave 17, 71 Ave 4, Macleod Tr 1). Across the 5 runs: 72 to 90.</td></tr><tr><td>Hard braking ("slammed on the brakes")</td><td><b>16</b></td><td>Macleod Tr 12, unnamed links 3, 73 Ave 1. The hardest was 9 m/s², a full emergency stop. Usually a car cutting into a gap that's too short, or a light changing. Across the 5 runs: 16 to 26.</td></tr><tr><td>"Crashes" (cars overlapping)</td><td><b>29</b></td><td>20 to 29 a run across the 5 runs. Far too many. Real life: the City's incident feed has about 1 reported crash on these roads per 10 weekday afternoons, 3–5 pm (121 in 5 years, most at Glenmore &amp; Blackfoot). The feed misses minor ones, so the true number is somewhat higher, but nowhere near this. The model's are quirks, not real crashes: 15 of this run's 29 are on one 12 m piece of 39 Ave, where cars bump into each other. Each car is lifted off and put back. By place: 39 Ave 15, Glenmore Tr 8, 99 Ave 3. The pushier drivers raised it to 31 to 37 a run; rebuilding two junctions brought it back to 20 to 29.</td></tr><tr><td>Trouble at the Glenmore merges and weaves</td><td><b>0</b></td><td>Cars stuck there for 5 minutes: 0. Across the 24 weave and merge pieces measured from photos, the 4–5 pm average speed is 18–77 km/h. 8 of the crashes above are on these pieces.</td></tr></tbody></table>
-<h3>Two examples</h3><ul><li>On 94 Ave SE, near Southland, a driver waits to pull into the queue. The model&#x27;s driver only goes when there&#x27;s a proper gap, and nobody waves them in. After 5 minutes the model lifts them out. A real driver would have nosed in.</li><li>On Southland Dr, a driver who needs the left-turn lane is stuck in the queue beside it. A real driver squeezes in; the model&#x27;s driver waits at the end of its lane until it&#x27;s moved on.</li></ul></section>
+<h3>Two examples</h3><ul><li>On 94 Ave, a driver waits to pull out into traffic. The model&#x27;s driver only goes when there&#x27;s a proper gap, and nobody waves them in. After 5 minutes the model lifts them out. In this run that happened 17 times on 94 Ave. A real driver would have nosed in.</li><li>On Macleod Tr, a driver who needs a turning lane is stuck in the queue beside it. A real driver squeezes in; the model&#x27;s driver waits at the end of its lane until it&#x27;s moved on. In this run 18 of the 18 cars stuck in the wrong lane were on Macleod Tr.</li></ul></section>
 <script>
 const PREFILL = {"Merging where a lane ends": "no", "Red light": "no", "Patience at side streets": "no"};
 const KEY = "drivers-answers-v1";
@@ -132,5 +132,5 @@ document.getElementById("copy").addEventListener("click", async () => {
 });
 paint();
 </script>
-<footer>Built Dec 23, 7:58 pm from run r26_elbow49_s1. Network 18c0e082f6c6, routes 0584414be213. The simulation is <a href="https://eclipse.dev/sumo/">Eclipse SUMO</a>. "Setting" names are SUMO's own (lc… = lane changing).</footer>
+<footer>Built Dec 23, 11:58 pm from run r26_elbow49_s1. Network 18c0e082f6c6, routes 0584414be213. The simulation is <a href="https://eclipse.dev/sumo/">Eclipse SUMO</a>. "Setting" names are SUMO's own (lc… = lane changing).</footer>
 </main></body></html>
