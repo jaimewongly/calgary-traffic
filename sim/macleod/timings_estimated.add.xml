@@ -413,7 +413,8 @@
     <phase duration="4" state="yyyyyrrrrGGGGgsrr"/>
     <phase duration="14" state="rrrrrrrrrGGGGGsrr"/>
     <phase duration="4" state="srrrrsrrryyyyysrr"/>
-    <phase duration="40" state="rrrrrGGggrrrrrGGg"/>
+    <phase duration="26" state="rrrrrGGgGrrrrrrrr"/>
+    <phase duration="14" state="rrrrrGGggrrrrrGGg"/>
     <phase duration="4" state="srrrryyyysrrrryyy"/>
   </tlLogic>
   <tlLogic id="cluster_172421122_2150868976_2150869011_664322789" type="static" programID="estimated" offset="0">
