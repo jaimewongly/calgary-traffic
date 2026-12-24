@@ -958,7 +958,11 @@ Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90).
   - GLENMORE7 B 3,315 → 3,312 (no change);
   - BLACKF3 B GEH 2.6 → 3.3 (meant to stay unchanged);
   - GLENMORE8 B planned 4,917 → 4,785, GEH 6.9 → 8.2.
-- **Why:** the 16 flows aren't through trips. They come off Glenmore westbound, go south on Macleod, and join the **eastbound** on-ramp (`314490064#0`) back the way they came. That's a U-turn, which a single-point interchange can't make.
-  - There is no "mainline" route for them. A shortest path (free-flow time, ramp edges excluded) sent them via Fairmount and 42 Ave instead.
-  - The repair loop at least passed GLENMORE8 B, which is why removing it costs that site.
-- **Not adopted.** The fix belongs in the demand fit: the sampler shouldn't create off-ramp → opposite on-ramp trips at this interchange. It's passed to the demand helper along with review 31's 720/h guard.
+- **Why (corrected after review 35):** my first reading, "a U-turn back east", was wrong.
+  - `314490064#0` and the flows' last edge `53655597` both run **west**. `53655597` is a one-lane edge that ends at the model boundary beside the Glenmore WB mainline exit `276917739`.
+  - So these are westbound through trips on a false path: off at Macleod, back on at once.
+  - The arm kept the last edge `53655597`, which can only be reached through that ramp. So the shortest path sent 72/h off Blackfoot at 42 Ave and 59/h off Glenmore at Centre St, and none passed GLENMORE7 B.
+- **Not adopted.**
+  - The true mainline arm is **r32_mainline**: the 589 loop vehicles stay on Glenmore, `48238002` → `1389218070` → `276917739`.
+  - Targets, set before the run: GLENMORE7 B GEH 4.6 → about 2.4, GLENMORE8 B unchanged, and `464635539` down about 131/h.
+  - For the demand fit: don't end trips on `53655597` from upstream of the Macleod exit.
