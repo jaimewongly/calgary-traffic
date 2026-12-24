@@ -1081,3 +1081,18 @@ Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90).
   - caps on untargeted map-edge sources over 300/h;
   - at least 3 sampler seeds;
   - a look at the 6 guard sites.
+
+### r38: the Elbow SB jug-handle loop (review 37 aerial check), seeds 6–10, Dec 24. **loopAB adopted**
+
+- **Background:** the Elbow Dr SW north entrance (`465120934#0`) admitted 350 of 867 planned cars at 4–5 pm, with a 36 min mean wait. 727 of them go through the one-way loop to Lansdowne.
+- **Review 37's photo:** the loop has two lanes. Its right lane is a give-way merge behind an island that cannot cross Elbow, and the crossing lane cannot turn right.
+- **loopA** (false moves removed): 63% against r37_keep39's 65%, per seed −4, −1, +0, +0, −3; mean GEH 6.73 (−0.07). Neutral. ELBOW5 B goes 5 → 0/5 (GEH 4.4 → 5.6).
+- **loopAB** (loopA plus two loop lanes, the left one for the crossing only):
+  - **68% (66–70)**, per seed **+1, +3, +1, +5, +3**; **mean GEH 6.06 (−0.73)**; **not-in −636**. **Better by the review 25 rule**, the first arm to earn that.
+  - The Elbow north entrance admits 701 against 350 (seed 6), with the mean wait 2,134 → 1,026 s.
+  - **Sites gained:** GLENMORE8 B 0 → 5/5 (GEH 6.5 → 3.8), FAIRMOUNT2 A 0 → 4/5, 42AVS2A A 0 → 2/5, ELBOW3 B 0 → 1/5 (GEH 20.5 → 5.9), MACLEOD13A N 0 → 3/5.
+  - **Sites lost:** MACLEOD15 N 5 → 3/5 (1,635 → 1,414, GEH 4.9). ELBOW4 B and SOUTHL7 A are 5 → 4/5, both on the line.
+  - **Collisions:** 35 → 54, scattered (none in one place more than once).
+- **Adopted** (net `2823f8db343a`, demand `6f2325b7aa0d`, signals `ab22e640ade4`; the rebuilt hashes match the tested files).
+  - **Headline:** 68% (66–70) on seeds 6–10, mean GEH 6.06.
+- **Caveat:** part of the gain at GLENMORE8 B comes from the 371/h Elbow-to-Glenmore-WB detour trips review 37 flagged. They now get in. That detour is the demand helper's arm C.
