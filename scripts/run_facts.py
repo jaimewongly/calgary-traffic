@@ -225,6 +225,21 @@ class Facts:
     def piece_flow(self, arm: str, edges: list[str]) -> float:
         return self._edge_attr(arm, edges, "flow")
 
+    def entrance(self, arm: str, edge: str) -> tuple[int, float]:
+        """(cars that got onto the map at an entrance edge in the scored hour, their mean wait outside in s), in the
+        arm's first seed, from tripinfo.xml (r38: the Elbow north entrance)"""
+        d = self.exp / f"{arm}_s{self.first_seed(arm)}"
+        n, waits = 0, []
+        for _, el in ET.iterparse(d / "tripinfo.xml"):
+            if el.tag == "tripinfo":
+                if el.get("departLane", "").rsplit("_", 1)[0] == edge and int(float(el.get("depart")) // 3600) == HOUR:
+                    n += 1
+                    waits.append(float(el.get("departDelay", 0)))
+                el.clear()
+        if not n:
+            raise FactsError(f"{d.name}: no car got in at {edge} in the scored hour")
+        return n, sum(waits) / n
+
     def seed_folders(self, arm: str) -> list[Path]:
         """<arm>_s<N> folders, by seed. Not a bare glob: 'r34_jam43_s*' also matched r34_jam43_spui_s1..5."""
         pat = re.compile(re.escape(arm) + r"_s(\d+)$")
