@@ -53,6 +53,17 @@ BASE = ["--time-to-teleport", "300", "--ignore-junction-blocker", "20",
 FROZEN: dict = {}    # source path -> (content hash, frozen copy)
 HASHES: dict = {}    # variant -> {"net", "routes", "tls"} content hashes
 LANEMIX: dict = {}   # variant -> departLane counts in its routes
+NETS: dict = {}      # variant -> the network file it ran on
+
+
+class _Done:   # a finished run, for --rescore
+    returncode = 0
+
+    def wait(self):
+        return 0
+
+    def poll(self):
+        return 0
 
 
 SLOTS = int(os.environ.get("SUMO_SLOTS", "12"))
@@ -134,6 +145,8 @@ def main() -> None:
     ap.add_argument("--fcd-sample", type=float, default=0.0, metavar="P",
                     help="also record second-by-second positions (fcd.xml.gz, lon/lat) for a random "
                          "share P of the cars (e.g. 0.02), used by drive_trips.py; off by default")
+    ap.add_argument("--rescore", action="store_true",
+                    help="score finished runs again (e.g. with another --sites file); runs no SUMO, writes no results row")
     ap.add_argument("--seed-from", type=int, default=1,
                     help="first SUMO seed (review 25: quote a headline on fresh seeds, e.g. 6 with --seeds 5)")
     ap.add_argument("--max-parallel", type=int, default=6,
@@ -150,6 +163,15 @@ def main() -> None:
     scale_of: dict[str, float] = {}
     for name, opts, k in jobs:
         out = SIM / "runs" / "exp" / (name if a.seeds == 1 and a.seed_from == 1 else f"{name}_s{k}")
+        if a.rescore:
+            if not (out / "ed.xml").exists():
+                raise SystemExit(f"--rescore: {out} has no ed.xml")
+            rj = json.loads((out / "run.json").read_text(encoding="utf-8")) if (out / "run.json").exists() else {}
+            HASHES.setdefault(name, rj.get("hashes") or {"net": "?", "routes": "?", "tls": "?"})
+            NETS.setdefault(name, rj.get("frozen", {}).get("net") or rj.get("net") or str(SIM / "macleod.net.xml"))
+            LANEMIX.setdefault(name, {"free": "?", "best": "?"})
+            procs.append(((name, k), out, _Done(), None))
+            continue
         out.mkdir(parents=True, exist_ok=True)
         diag = a.diag and k == a.seed_from   # review 14: lane data and turn counts for one seed of every run
         q = (f'<edgeData id="q" period="900" begin="{b}" file="ed15.xml" excludeEmpty="true"/>'
@@ -208,6 +230,7 @@ def main() -> None:
         args = [frozen["net"][1] if x == net else frozen["routes"][1] if x == routes else x for x in args]
         args[args.index("-a") + 1] = ",".join([frozen["tls"][1], *adds[1:]])
         HASHES[name] = {r_: h_ for r_, (h_, _) in frozen.items()}
+        NETS[name] = frozen["net"][1]
         if name not in LANEMIX:
             t_ = Path(routes).read_text(encoding="utf-8")
             LANEMIX[name] = {v_: t_.count(f'departLane="{v_}"') for v_ in ("free", "best")}
@@ -229,6 +252,14 @@ def main() -> None:
         mark_slot(slot, p.pid)
         procs.append(((name, k), out, p, slot))
     sites = json.loads(Path(a.sites).read_text(encoding="utf-8"))
+    sites_sha = content_sha(Path(a.sites))[:12]
+    # Review 29: a site edge missing from an arm's network used to score as 0 cars, silently.
+    import sumolib as _sl
+    for net_file in sorted(set(NETS.values())):
+        _n = _sl.net.readNet(net_file)
+        gone = [f"{s_.get('section', '')} {s_.get('dir', '')} ({s_['edge']})" for s_ in sites if not _n.hasEdge(s_['edge'])]
+        if gone:
+            raise SystemExit(f"count sites missing from {Path(net_file).name}: {', '.join(map(str, gone))}")
     # Entrance sites (review 12): the site edge is where cars enter the map, so
     # its count mostly measures the demand file, not the simulation.
     import sumolib
@@ -244,7 +275,8 @@ def main() -> None:
         p.wait()
         err = (out / "sumo.err").read_text(encoding="utf-8", errors="replace")
         try:
-            slot.unlink()
+            if slot:
+                slot.unlink()
         except OSError:
             pass
         if p.returncode:
@@ -252,11 +284,15 @@ def main() -> None:
             failed[name] = failed.get(name, 0) + 1
             continue
         txt = (out / "ed.xml").read_text(encoding="utf-8")
-        d = {}
-        for blk in re.finditer(r'<interval begin="([\d.]+)"(.*?)</interval>', txt, flags=re.S):
-            if int(float(blk.group(1)) // 3600) == last_h:
+        d = None
+        for blk in re.finditer(r'<interval begin="([\d.]+)" end="([\d.]+)"(.*?)</interval>', txt, flags=re.S):
+            if int(float(blk.group(1)) // 3600) == last_h and float(blk.group(2)) - float(blk.group(1)) >= 3599:
                 d = {m.group(1): dict(re.findall(r'(\w+)="([^"]*)"', m.group(2)))
-                     for m in re.finditer(r'<edge id="([^"]+)"([^>]*)/>', blk.group(2))}
+                     for m in re.finditer(r'<edge id="([^"]+)"([^>]*)/>', blk.group(3))}
+        if d is None:   # review 29: a missing or short scored hour used to score as zeros
+            print(f"{name:<14} FAILED: seed {k} has no full {last_h}:00 hour in ed.xml")
+            failed[name] = failed.get(name, 0) + 1
+            continue
         g, g_in, sm, sc = [], [], 0.0, 0.0
         fl, cs = [], []
         for s in sites:
@@ -306,6 +342,8 @@ def main() -> None:
         mean_geh = sum(geh(f_, c) for f_, c in zip(meanf, cs)) / len(cs)
         print(f"{'':<14} sites passing in every seed: {every}/{len(cs)}; on the seed-mean flow: {on_mean}/{len(cs)} "
               f"({100 * on_mean / len(cs):.0f}%); mean GEH {mean_geh:.2f}")
+        if a.rescore:
+            continue
         table = SIM / "runs" / "results.csv"
         new = not table.exists()
         with table.open("a", newline="", encoding="utf-8") as fh:
@@ -319,10 +357,17 @@ def main() -> None:
                         f"{m[1]:.1f}", f"{m[2]:.3f}", round(m[3]), round(m[4]), round(m[5]), opts,
                         (a.note + f" | sites={Path(a.sites).name} geh5_no_entrance={m[6]:.1f} failed={failed.get(name, 0)}"
                          f" every_seed={every} on_mean={on_mean} mean_geh={mean_geh:.2f}"
-                         f" seeds={a.seed_from}-{a.seed_from + a.seeds - 1} net={HASHES[name]['net']} routes={HASHES[name]['routes']}"
+                         f" seeds={a.seed_from}-{a.seed_from + a.seeds - 1} sites_sha={sites_sha} net={HASHES[name]['net']} routes={HASHES[name]['routes']}"
                          f" tls={HASHES[name]['tls']} lanes=free:{LANEMIX[name]['free']}/best:{LANEMIX[name]['best']}").strip(" |")])
     # Review 16 decision rule, against the first variant, seed by seed (same seeds = common random numbers)
     names = list(res)
+    first = a.variants[0].partition("=")[0]
+    if len(names) > 1 and (first not in res or failed.get(first)):
+        print(f"no verdicts: the reference arm {first} has failed seeds")   # review 29: never a silent new reference
+        names = []
+    if len(names) > 1 and len(res[first]) < 3:
+        print("no verdicts: the seed rule needs 3 or more seeds")
+        names = []
     if len(names) > 1:
         ref = names[0]
         g5 = lambda name_, k_: 100 * sum(geh(f_, c) < 5 for f_, c in zip(site_flows[name_][k_], counts[name_])) / len(counts[name_])
@@ -354,6 +399,23 @@ def main() -> None:
             v25 = ("better" if gain and not guards else "worse" if loss else
                    f"held by guards ({'; '.join(guards)})" if gain else "neutral")
             print(f"{'':<14} review 25 rule: GEH<5 {mean:+.1f}, mean GEH {dmg:+.2f}, not-in {dni:+.0f} -> {v25}")
+            # Review 29: which sites flipped, by how much, and whether the gain is all "on the line"
+            sid = [f"{s_.get('section', s_['edge'])} {s_.get('dir', '')}".strip() for s_ in sites]
+            mf = lambda name_, i_: sum(site_flows[name_][k_][i_] for k_ in ks) / len(ks)
+            flips, edge_only = [], True
+            for i_ in range(len(counts[ref])):
+                pr, pn = passes(ref, i_), passes(name, i_)
+                if pr == pn:
+                    continue
+                c_ = counts[ref][i_]
+                gr, gn = geh(mf(ref, i_), c_), geh(mf(name, i_), c_)
+                edge_only &= 4 <= gr <= 6 and 4 <= gn <= 6
+                unstable = 0 < pr < len(ks)
+                flips.append(f"{sid[i_]} {pr}->{pn}/{len(ks)} ({mf(ref, i_):.0f}->{mf(name, i_):.0f} vs {c_:.0f}, "
+                             f"GEH {gr:.1f}->{gn:.1f}{', unstable in the reference' if unstable else ''})")
+            if flips:
+                print(f"{'':<14} sites that changed: " + "; ".join(flips)
+                      + ("  -> all on the line (GEH 4-6)" if edge_only else ""))
 
 
 if __name__ == "__main__":
