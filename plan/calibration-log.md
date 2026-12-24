@@ -1130,3 +1130,27 @@ MACLEOD15 N fell from 1,635 to 1,414 (count 1,606) in r38. Tracing downstream on
   The total is right and the split is wrong.
 - **Why:** `tmc_turns.py` writes the left and through targets, but drops south_right. That ramp leaves at node 485359375, upstream of the signal cluster, so the fit has no target on it and over-fills the ramp.
 - **Next:** with the demand helper (item 7): match movements whose exit diverges just before the cluster, list other counts that lose a movement this way, and refit.
+
+## Review 38 item 7: turn targets for ramps that leave just before a junction (demand helper)
+
+- **What it does:** `tmc_turns.py` can now match a counted turn whose exit ramp leaves up to 150 m before the junction cluster, on a `_link` edge. It's off by default; `--tmc-diverge-targets 150` turns it on. Commit a407ccd, on the helper's branch.
+- **Counts that lose a movement this way:** 15 movements across 7 locations, including:
+  - Glenmore & Macleod: three rights, 723 / 220 / 463;
+  - Macleod & Heritage: all four rights;
+  - Macleod & Southland: two rights.
+- **Tested** on one sampler seed (42) of the main recipe, seeds 6–10, against r38_loopAB (68%):
+  - **with the targets:** 67% (66–68), −1.4 per seed, neutral;
+  - **the same seed without them:** 64%, −3.8, worse.
+
+  So the targets are worth +2.4, but this sampler seed starts below main's committed demand.
+- **At the SPUI:**
+  - NB right 617 → 189 (count 220);
+  - MACLEOD15 N 1,414 → 1,519, passing 5/5 (I checked this from the runs' site table);
+  - NB left overshoots: 445 against a count of 294.
+- **Sites lost with the targets:** GLENMORE8 A, MACLEOD14 S, 58AVS2A B, SOUTHL5 A, BLACKF5 A, SOUTHL6 A, 42AVS2A B and ELBOW4 B (plan 583 vs 1,105).
+- **Also from the helper:**
+  - the 890 ramp cap is off by default;
+  - `--source-targets` changes nothing, because no untargeted source has a counted site on its road;
+  - the three sites short in the plan (GLENMORE8 A, 58AVS2A B, SOUTHL5 B) are each held down by a neighbouring target that is already full;
+  - sampler seed 2's Blackfoot gridlock tips on the Blackfoot → 53 Ave SE WB left, which plans 160 against 56 and discharges about 35/h. `--turn-cap` is ready but untested.
+- **Verdict:** not adopted yet. The 3-seed check waits for the CPU limit to lift.
