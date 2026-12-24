@@ -41,6 +41,7 @@ INPUTS = {   # path -> what it is for and how to get it
     "data/raw/tmc.json": "CalTRACS turning counts for direction splits (fetch_tmc.py)",
 }
 DEMAND_SRC = SIM / "variants" / "demand_odtp.rou.xml"   # committed fitted demand
+GLENMORE_WB_TAIL = ["1389218070", "1389218070-AddedOffRampEdge", "276917739"]   # Glenmore WB past Macleod to the west edge
 OUTPUTS = ["sim/macleod/macleod.net.xml", "sim/macleod/demand.rou.xml", "sim/macleod/timings_estimated.add.xml"]
 
 
@@ -208,6 +209,20 @@ def main() -> None:
                     filled[mid[0]] += 1
             out.append(b)
         return f'edges="{" ".join(out)}"'
+    # Review 35 (adopted after r32/r33): the fitted demand ends some Glenmore WB through trips on
+    # the one-lane side exit 53655597, reachable only by leaving at Macleod and coming straight
+    # back on (the repair loop through both ramp lefts). Keep them on the mainline exit instead.
+    _ml = 0
+
+    def _mainline(m):
+        nonlocal _ml
+        e = m.group(1).split()
+        if e[-1] == "53655597" and "48238002" in e and "40253559" in e:
+            _ml += 1
+            return 'edges="' + " ".join(e[:e.index("48238002") + 1] + GLENMORE_WB_TAIL) + '"'
+        return m.group(0)
+    src_txt = _re.sub(r'edges="([^"]*)"', _mainline, src_txt)
+    print(f"   Glenmore WB through trips kept on the mainline: {_ml}")
     src_txt = _re.sub(r'edges="([^"]*)"', _keep, src_txt)
     if ends_gone:
         stop("a route's first or last edge is gone from the network (trips would change where they start or end): "

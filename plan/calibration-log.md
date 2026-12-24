@@ -993,3 +993,26 @@ Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90).
 - **The jam isn't one movement.** Unguarded builds jam with the Macleod left anywhere between 773 and 925. The first slowdown in arm0_base_s43 is the Glenmore WB weave on `217651089`.
 - **Side-exit rule** (from past `48238002`, ending on `53655597`): it touches 27–120 cars/h per build. It hasn't been run in a build yet.
 - **Not adopted.** Next, find out why the 7 lost sites fall; all are now under their counts.
+
+### r32_mainline, seeds 1–5, Dec 24
+
+- **The arm:** the 589 loop vehicles kept on the Glenmore WB mainline (`48238002` → `1389218070` → `276917739`), on the pre-wbramp model, against r29_base.
+- **Score:** 65% (64–67), per seed +1, −3, +0, −1, −3; mean GEH 6.82 (−0.07); not-in −4. Neutral by both rules.
+- **Targets hit** (set before the run):
+  - GLENMORE7 B 3,315 → 3,450, GEH 4.6 → 2.3;
+  - GLENMORE8 B 4,636 → 4,660 (6.9 → 6.6);
+  - BLACKF3 B 1,858 → 1,864 (2.6 → 2.5).
+- **Sites that changed:** MACLEOD17 N (unstable) and MACLEOD13A N 5 → 2/5 (GEH 4.5 → 4.9), the masked site review 34 described.
+- **Next step:** it's now a route rule in `rebuild.py` (trips past `48238002` ending on `53655597` get the mainline tail). With 16 flows rewritten, the signals re-estimate slightly at a few junctions, so it's being confirmed as built (r33, seeds 6–10, against r31_wbramp).
+
+### r33_mainline: confirmed as built on seeds 6–10, Dec 24. **Adopted**
+
+- **Built by `rebuild.py`** with the mainline route rule (16 flows). Demand `25248e45ca93`; signals re-estimated, `84041b0c1f95`, a few seconds' change at a few junctions; net `a77fec19351d`.
+- **Against r31_wbramp:** 65% (64–66), per seed +0, −3, −1, −1, −3; **mean GEH 6.85 (−0.16)**; not-in −28. Neutral by both rules.
+- **Targets hit:**
+  - GLENMORE7 B 3,307 → 3,461, GEH 4.8 → 2.1;
+  - GLENMORE8 B 4,625 → 4,655 (7.1 → 6.6);
+  - BLACKF3 B 1,856 → 1,862 (2.7 → 2.5).
+- **Sites that changed:** MACLEOD17 N (unstable) and MACLEOD13A N 5 → 0/5 (GEH 4.3 → 5.2).
+  - MACLEOD13A N is the masked site of review 34: it is over its count and passed only while the EB ramp left was starved. It's logged as uncovered, not a regression.
+- **Adopted:** the routes now match how drivers would actually go, and mean GEH is better. **The headline on seeds 6–10 is now 65% (64–66), mean GEH 6.85.** The pages get rebuilt from r33_mainline_s6.
