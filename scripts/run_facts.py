@@ -81,7 +81,7 @@ class Facts:
         from run_reader import short_sha
         self.sites_path = Path(sites or SIM / "count_sites.json")
         self.sites_sha = short_sha(self.sites_path)
-        self.seed_dirs = sorted(self.exp.glob(f"{self.arm}_s*"), key=lambda p: int(p.name.rsplit("_s", 1)[1]))
+        self.seed_dirs = self.seed_folders(self.arm)
         self.seeds = len(self.seed_dirs)
         self.sites = json.loads(self.sites_path.read_text(encoding="utf-8"))
         self.meta = json.loads((self.run / "run.json").read_text(encoding="utf-8"))
@@ -134,7 +134,7 @@ class Facts:
         """GEH<5 and <10 share per seed, their means, and the sites passing in every seed, on today's sites."""
         if arm in self._scores:
             return self._scores[arm]
-        dirs = sorted(self.exp.glob(f"{arm}_s*"), key=lambda p: int(p.name.rsplit("_s", 1)[1]))
+        dirs = self.seed_folders(arm)
         dirs = [d for d in dirs if (d / "ed.xml").exists()]
         if not dirs:
             row = self.results.get(arm)
@@ -179,7 +179,7 @@ class Facts:
     # ---- stats.xml ----
     def stats(self, arm: str) -> list[dict]:
         out = []
-        for d in sorted(self.exp.glob(f"{arm}_s*"), key=lambda p: int(p.name.rsplit("_s", 1)[1])):
+        for d in self.seed_folders(arm):
             p = d / "stats.xml"
             if not p.exists():
                 continue
@@ -197,7 +197,7 @@ class Facts:
     def _edge_attr(self, arm: str, edges: list[str], attr: str) -> float:
         """sum over the edges of one edgeData attribute in the scored hour, mean over the arm's seeds"""
         vals = []
-        for d in sorted(self.exp.glob(f"{arm}_s*"), key=lambda p: int(p.name.rsplit("_s", 1)[1])):
+        for d in self.seed_folders(arm):
             if not (d / "ed.xml").exists():
                 continue
             try:
@@ -225,9 +225,15 @@ class Facts:
     def piece_flow(self, arm: str, edges: list[str]) -> float:
         return self._edge_attr(arm, edges, "flow")
 
+    def seed_folders(self, arm: str) -> list[Path]:
+        """<arm>_s<N> folders, by seed. Not a bare glob: 'r34_jam43_s*' also matched r34_jam43_spui_s1..5."""
+        pat = re.compile(re.escape(arm) + r"_s(\d+)$")
+        return sorted((d for d in self.exp.glob(f"{arm}_s*") if pat.match(d.name)),
+                      key=lambda d: int(d.name.rsplit("_s", 1)[1]))
+
     def first_seed(self, arm: str) -> int:
         """the lowest seed number among the arm's run folders: its diag seed (1 for r1-r27, 6 for r28's fresh seeds)"""
-        ids = [int(d.name.rsplit("_s", 1)[1]) for d in self.exp.glob(f"{arm}_s*") if (d / "stats.xml").exists()]
+        ids = [int(d.name.rsplit("_s", 1)[1]) for d in self.seed_folders(arm) if (d / "stats.xml").exists()]
         if not ids:
             raise FactsError(f"no stats.xml for {arm}")
         return min(ids)
