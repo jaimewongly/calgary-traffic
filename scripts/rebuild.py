@@ -58,23 +58,28 @@ def best_lanes(txt: str, net) -> tuple[str, int, int]:
             return m.group(0)
         n[0] += 1
         return m.group(1) + 'departLane="best"' + m.group(2) + m.group(3)
-    txt = _r.sub(r'(<vehicle [^>]*?)departLane="free"([^>]*>\s*<route edges=")(\S+)', f, txt)
+    # vehicles (the repaired demand) and flows (what build_demand.py writes)
+    txt = _r.sub(r'(<(?:vehicle|flow) [^>]*?)departLane="free"([^>]*>\s*<route edges=")(\S+)', f, txt)
+    left = len(_r.findall(r'<(?:vehicle|flow) [^>]*departLane="free"', txt)) - n[1]
+    if left:   # review 25: every free element must have gone through the rule
+        raise SystemExit(f"best_lanes: {left} vehicles or flows with departLane=free were not matched")
     return txt, n[0], n[1]
 
 
 def sha(p: Path) -> str:
-    """Hash of the file; for SUMO outputs, without the 'generated on <date>' header comment."""
-    h = hashlib.sha256()
-    with p.open("rb") as f:
-        head = f.read(4096)
-        if p.suffix == ".xml" and b"<!-- generated on" in head:
-            i = head.find(b"<!-- generated on")
-            j = head.find(b"\n", i)
-            head = head[:i] + head[j + 1:]
-        h.update(head)
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    """Content hash (review 25): from the root element on, with CRLF turned to LF, so the
+    header comment (date, and this checkout's paths) and line endings don't count. The same
+    build hashes the same in any clone, worktree or machine."""
+    data = p.read_bytes().replace(b"\r\n", b"\n")
+    if p.suffix in (".xml", ".json") or p.name.endswith(".rou.xml"):
+        k = 0
+        while True:   # skip the <?xml?> line and any comments before the root element
+            k = data.find(b"<", k)
+            if k < 0 or data[k + 1:k + 2] not in (b"?", b"!"):
+                break
+            k = data.find(b"?>" if data[k + 1:k + 2] == b"?" else b"-->", k) + 2
+        data = data[max(k, 0):] if p.suffix == ".xml" else data
+    return hashlib.sha256(data).hexdigest()
 
 
 def stop(msg: str) -> None:
@@ -107,8 +112,25 @@ def main() -> None:
     ap.add_argument("--allow-loops", action="store_true", help="report signal-loop nodes but do not stop (known stubs)")
     ap.add_argument("--max-repair", type=float, default=0.25,
                     help="stop if duarouter --repair changes more than this share of routes (default 0.25)")
+    ap.add_argument("--check", action="store_true",
+                    help="build nothing: hash the inputs and the built files and compare them with the lock")
     a = ap.parse_args()
     lock = json.loads(LOCK.read_text(encoding="utf-8")) if LOCK.exists() else {"inputs": {}, "outputs": {}}
+    if a.check:   # review 25: does this checkout hold exactly the locked model?
+        bad = 0
+        for kind, rels in (("inputs", list(INPUTS)), ("outputs", OUTPUTS)):
+            for rel in rels:
+                p = ROOT / rel
+                h = sha(p) if p.exists() else None
+                want = lock[kind].get(rel)
+                ok = h is not None and h == want
+                bad += not ok
+                print(f"   {'ok ' if ok else 'BAD'} {kind[:-1]:6} {rel}  {(h or 'missing')[:12]}"
+                      + ("" if ok else f"  (lock {str(want)[:12]})"))
+        if bad:
+            stop(f"{bad} file(s) differ from the lock: run rebuild.py to build the locked model")
+        print("check ok: this checkout holds the locked model")
+        return
 
     print("1. inputs")
     for rel, why in INPUTS.items():

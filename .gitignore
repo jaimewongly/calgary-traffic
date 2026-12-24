@@ -1,7 +1,10 @@
 .venv/
 __pycache__/
-data/raw/
+data/raw/*
+# Rebuild inputs that can't be fetched again identically (review 25), published with Jaime's OK:
+!data/raw/speeds.geojson
 sim/**/*.osm.xml
+!sim/macleod/macleod.osm.xml
 sim/**/*.net.xml
 sim/**/smoke.*
 sim/**/*.pass1.xml

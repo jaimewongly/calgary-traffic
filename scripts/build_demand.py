@@ -1300,6 +1300,7 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     txt = re.sub(r"(<routes[^>]*>\n)", r"\1" + vtype, txt, count=1)
     from rebuild import best_lanes   # one rule for both (r25)
     txt, _nb, _nf = best_lanes(txt, net)
+    print(f"  departLane best on {_nb:,} flows, free on {_nf:,} that start on a motorway or trunk (r25)")
     # SUMO's generator header records absolute paths, which include the PC's
     # user folder; keep them repo-relative (review 13: the repo is public).
     txt = re.sub(r'[A-Za-z]:[\\/]+Users[\\/]+[^\\/"]+[\\/]+code[\\/]+calgary-traffic[\\/]+'
