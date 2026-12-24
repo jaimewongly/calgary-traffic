@@ -611,7 +611,7 @@ def right_on_red() -> None:
     MAJOR_T = ("highway.motorway", "highway.trunk", "highway.primary", "highway.secondary", "highway.tertiary")
     clear_off = [n for n in net.getNodes() if n.getType() not in ("traffic_light", "dead_end")
                  and any(e.getType().startswith(MAJOR_T) for e in n.getIncoming())]
-    if "keep39" in ARMS:
+    if True:   # keep39, adopted after r37 (collisions 66 -> 35, neutral)
         # 39 Ave SE: Burnsland Rd's right turn merges onto a 12 m piece inside the 39 Ave signal's
         # queue; with keep-clear off, cars overlap there once a cycle (r36: 32 of the collisions).
         clear_off = [n for n in clear_off if n.getID() != "370406686"]

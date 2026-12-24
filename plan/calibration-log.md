@@ -1051,3 +1051,12 @@ Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90).
   - The error logs put the growth on `-254096346#4`, the 39 Ave SE approach (8 → 32 logged).
   - That's where reviews 14 and 18 found cars crossing the red queue. The moved cars feed straight into it.
 - **Verdict:** the turn is wrong on the ground, but removing it first needs the 39 Ave SE approach fixed (the older open item "39 Ave SE crashes"). The switch `no38a` stays, for testing together with that fix.
+
+### r37: 39 Ave SE merge keep-clear, seeds 6–10, Dec 24. **keep39 adopted**
+
+- **The fault:** at node `370406686`, Burnsland Rd's right turn merges onto a 12 m piece of 39 Ave SE inside the 39 Ave signal's queue. With keep-clear off (pass 3 turns it off at every unsignalled junction on a main road), cars entered with no room. They overlapped by about 7.4 m once every 150 s cycle.
+- **keep39** (keep-clear back on at that one node; net `5139066d971a`, otherwise identical to the adopted net):
+  - 65% (64–67) against r35_spui, per seed +3, −1, −3, +0, +1; mean GEH 6.79 (−0.01); not-in +26. Neutral, no site changed.
+  - **Collisions 66 → 35** over the 5 seeds, and 8 → 0 on `-254096346#4`.
+  - **Adopted.** Lock updated; the rebuilt net hash matches the tested file.
+- **keep39 + no38a:** 65%, mean GEH 6.93 (+0.12), not-in +46, collisions 50. Fewer collisions than r35, but no better than keep39 alone, and mean GEH is worse. **no38a not adopted**; the switch stays.
