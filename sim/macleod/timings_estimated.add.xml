@@ -115,9 +115,9 @@
     <phase duration="4" state="rrrryyyrr"/>
   </tlLogic>
   <tlLogic id="GS_11938510075" type="static" programID="estimated" offset="0">
-    <phase duration="36" state="GGrrrGGg"/>
+    <phase duration="40" state="GGrrrGGg"/>
     <phase duration="3" state="yyrrryyy"/>
-    <phase duration="78" state="rrGGGrrr"/>
+    <phase duration="74" state="rrGGGrrr"/>
     <phase duration="3" state="rryyyrrr"/>
   </tlLogic>
   <tlLogic id="GS_11938510077" type="static" programID="estimated" offset="0">
@@ -304,11 +304,11 @@
     <phase duration="4" state="yyyysrrrryyyysrrr"/>
   </tlLogic>
   <tlLogic id="GS_cluster_2091587317_29399051" type="static" programID="estimated" offset="0">
-    <phase duration="78" state="GGGgrrrGGGgrrr"/>
+    <phase duration="77" state="GGGgrrrGGGgrrr"/>
     <phase duration="4" state="yyygsrryyygsrr"/>
     <phase duration="6" state="rrrGsrrrrrGsrr"/>
     <phase duration="4" state="srrysrrsrrysrr"/>
-    <phase duration="24" state="rrrrGGgrrrrGGg"/>
+    <phase duration="25" state="rrrrGGgrrrrGGg"/>
     <phase duration="4" state="srrryyysrrryyy"/>
   </tlLogic>
   <tlLogic id="GS_cluster_2125538143_2125538148_4614417297_667720377" type="static" programID="estimated" offset="130">
@@ -512,13 +512,13 @@
     <phase duration="3" state="srrsrryyyysrr"/>
   </tlLogic>
   <tlLogic id="joinedS_2103349249_485359384_cluster_2818419609_3205388415_3205388416_485359389_#1more" type="static" programID="estimated" offset="97">
-    <phase duration="53" state="GGGGGGrrGGGgrrGGGg"/>
+    <phase duration="55" state="GGGGGGrrGGGgrrGGGg"/>
     <phase duration="4" state="GGGGGGrryyygrryyyg"/>
     <phase duration="14" state="GGGGGGrrrrrGrrrrrG"/>
     <phase duration="4" state="GGGGGGrrrrryrrrrry"/>
-    <phase duration="30" state="GGGGGGGGrrrrrrrrrr"/>
+    <phase duration="26" state="GGGGGGGGrrrrrrrrrr"/>
     <phase duration="4" state="GGGGGGyyrrrrrrrrrr"/>
-    <phase duration="37" state="GGGGGGrrrrrrGGrrrr"/>
+    <phase duration="39" state="GGGGGGrrrrrrGGrrrr"/>
     <phase duration="4" state="GGGGGGrrrrrryyrrrr"/>
   </tlLogic>
   <tlLogic id="joinedS_2111078521_31364987" type="static" programID="estimated" offset="0">
