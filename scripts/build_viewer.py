@@ -30,7 +30,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run_facts import Facts, FactsError, commit_time, street  # noqa: E402
+from run_facts import HOUR, Facts, FactsError, commit_time, street  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SIM = ROOT / "sim" / "macleod"
@@ -57,6 +57,8 @@ MILESTONES = [
                                     "entrances, where they take any free lane"),
     ("Elbow lane", "r26_elbow49", "Elbow Dr northbound past 50 Ave: the middle through lane no longer dead-ends in "
                                   "the 49 Ave left-turn bay"),
+    ("42 Ave left arrow", "r28_lead", "Macleod & 42 Ave: westbound 42 Ave gets a protected left arrow. Scored on "
+                                      "fresh runs (seeds 6-10)"),
 ]
 # Review 30: every milestone is scored here on one count-site file, so the chart is one ruler. If that file
 # changes, the whole chart and every "up from" would shift without a word. The build stops until this hash is
@@ -77,6 +79,16 @@ OLD_TARGETS_VARIANT = "odtp8_main"
 #   {newpass:ARM} or {newpass:ARM/REF} count sites, in words, that pass in every seed of ARM and passed in at
 #   most one of REF's
 CHANGES = [
+    ("r28_lead", "At Macleod Tr and 42 Ave, drivers turning left from westbound 42 Ave now get their own arrow, "
+                 "taken from the shared green. Before, they could only turn in gaps behind the eastbound traffic. "
+                 "The target flows moved closer to the counts: on {site:42AVS2_B}, "
+                 "{flow:r28_lead/42AVS2_B} cars an hour, up from {flow:r28_base/42AVS2_B} (count {count:42AVS2_B}); "
+                 "on {site:42AVS2A_B}, {flow:r28_lead/42AVS2A_B}, up from {flow:r28_base/42AVS2A_B} (count "
+                 "{count:42AVS2A_B}). The overall score barely moved. It was checked on {seeds:r28_lead} fresh runs "
+                 "with new random traffic: {g5:r28_lead} of counted roads match, against {g5:r28_base} for the same "
+                 "model without the arrow on the same runs. Run by run the change is {gain:r28_lead/r28_base} points, "
+                 "within run-to-run noise. One count close to the line, {newpass:r28_lead/r28_base}, now passes in "
+                 "every run. The pictures on this page are redrawn from the new model."),
     ("r26_elbow49", "On Elbow Dr northbound, just past 50 Ave, the middle through lane led only into the 49 Ave "
                     "left-turn bay, so through cars had to squeeze over. It now carries on north. "
                     "{g5:r26_elbow49} of counted roads match, up from {g5:r25_bestlocal}. Run by run the change is "
@@ -277,6 +289,21 @@ def tokens(text: str, f: Facts, F: Fill) -> str:
             return F(f.stats_seed(v, f.first_seed(v))["braking"])
         if k == "wrong1":
             return F(f.stats_seed(v, f.first_seed(v))["wrongLane"])
+        if k in ("site", "count", "flow"):
+            # {site:SEC_DIR} the count site in words, {count:SEC_DIR} its 4-5 pm count, {flow:ARM/SEC_DIR} the
+            # arm's mean 4-5 pm flow there over its seeds (review 30 / r28: the target counts, from the runs)
+            key = ref if k == "flow" else v
+            sec, _, dr = key.rpartition("_")
+            site = next((x for x in f.sites if x["section"] == sec and x["dir"] == dr), None)
+            if site is None:
+                raise FactsError(f"{m.group(0)}: no count site {sec} {dr}")
+            if k == "site":
+                name = f.site_label(site)
+                F.made.update(re.findall(r"\d+", name))
+                return html.escape(name)
+            if k == "count":
+                return F(round(site["hourly"][str(HOUR)]))
+            return F(round(f.score(v)["mean_flow"][site["edge"]]))
         if k in ("gain", "newpass"):
             # review 30: pair the same seeds. {gain:ARM/REF} names the reference arm (for fresh seeds: the base arm
             # run on the same seeds); {gain:ARM} uses the milestone before ARM. Stop unless the seeds match.
