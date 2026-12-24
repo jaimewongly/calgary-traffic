@@ -576,6 +576,7 @@ PAGE = """<!DOCTYPE html>
         btn = document.getElementById("jampause");
   btn.addEventListener("click", () => {
     const pause = still.hidden;
+    if (pause && !(img.complete && img.naturalWidth)) return;   // not loaded yet: nothing to hold
     if (pause) {
       still.width = img.naturalWidth; still.height = img.naturalHeight;
       still.getContext("2d").drawImage(img, 0, 0);
