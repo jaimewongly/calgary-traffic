@@ -707,7 +707,8 @@ R28_LOOP_VIA = {"-4450423#11", "453229249"}   # dropped only if it also uses one
 # 720/h and gives the ramp's two counted turns (Nov 23 2026: 541 left, 266 right) as
 # turn targets.
 RAMP_GUARD = False
-RAMP_GUARD_CAP = {"464635539": 720.0, "40253559": 890.0}   # the ramp itself: its count (807) + 10%; never a 1,400 target
+RAMP_GUARD_CAP = {"464635539": 720.0}   # review 38: the 890 cap on the ramp itself is dropped (left-turn guard only)
+RAMP_CAP_890 = ("40253559", 890.0)       # --ramp-cap puts it back (review 36/37 variant)
 RAMP_GUARD_TURNS = [("40253559", "464635539", 541.0), ("40253559", "40253562", 266.0)]
 SIDE_EXIT = ("48238002", "53655597", "276917739")
 # Review 36 item 2 (--protect-sites): capacity thinning emptied Sifton Blvd (0 each way),
@@ -716,6 +717,7 @@ SIDE_EXIT = ("48238002", "53655597", "276917739")
 # has its own site (Sifton, Fairmount, 58 Ave SE), nor 39 Ave SE; and a build stops if a
 # site edge has no candidate route left.
 PROTECT = False
+SOURCE_TARGETS = False   # review 38: see same_road_site()
 CAP_SOURCES = 0.0   # review 37: map-edge sources with no target of their own start at most this many cars/h (0 = off)
 STRICT_GATES = False   # --strict-gates: a demand-gates FAIL stops the build
 PROTECT_EXTRA = {"39 Avenue SE"}
@@ -1309,6 +1311,26 @@ def interior_starts(routes: Path, fringe_src: set, net=None) -> dict:
     return res
 
 
+def same_road_site(net, sites: list[dict], src: str, max_m: float = 3000.0):
+    """Review 38: the nearest counted site downstream of map-edge source `src` on the
+    same named road (within `max_m`), or None."""
+    e0 = net.getEdge(src)
+    if not e0.getName():
+        return None
+    at = {s["edge"]: s for s in sites}
+    seen, fr = {src}, [(e0, 0.0)]
+    while fr:
+        fr.sort(key=lambda x: x[1])
+        x, d = fr.pop(0)
+        if x.getID() in at:
+            return at[x.getID()]
+        for o in x.getOutgoing():
+            if o.getID() not in seen and o.getName() == e0.getName() and d + x.getLength() < max_m:
+                seen.add(o.getID())
+                fr.append((o, d + x.getLength()))
+    return None
+
+
 def source_starts(routes: Path, srcs: set) -> dict:
     """{hour: {first edge: cars}} for trips starting on the given (map-edge) edges."""
     import xml.etree.ElementTree as ET
@@ -1520,6 +1542,7 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
     targets = write_targets(sites)
     ent: list = []
     ramp_caps: list = []    # (edge, pseudo-site) for one-lane ramps the sampler overloads
+    src_checked: set = set()   # review 38: map-edge sources already looked up by --source-targets
     ramp_thin: dict[str, int] = {}
     prefix, fringe_src, fringe_dst = write_weights(net)
     if entrance_targets:
@@ -1927,6 +1950,26 @@ def main(seed: int = 42, tt_from: str | None = None, reuse: bool = False,
                         new += 1
                         n_cs.append(f"{e_id} {n:.0f} (h{h})")
             print(f"  untargeted map-edge sources over {CAP_SOURCES:.0f}/h: " + (", ".join(n_cs[:8]) or "none"))
+        if SOURCE_TARGETS:
+            own_t = counted | {e_ for e_, _ in ent} | {e_ for e_, _ in ramp_caps}
+            over = {e_id: n for per in source_starts(out, fringe_src - own_t).values() for e_id, n in per.items() if n > 300}
+            added, alone = [], []
+            for e_id in sorted(over):
+                if e_id in src_checked:
+                    continue
+                src_checked.add(e_id)
+                s_ = same_road_site(net, sites, e_id)
+                if s_:
+                    ramp_caps.append((e_id, {"hourly": {int(h): v for h, v in s_["hourly"].items()}}))
+                    added.append(f"{e_id} <- {s_['section']} {s_['dir']}")
+                else:
+                    alone.append(f"{e_id} {net.getEdge(e_id).getName() or net.getEdge(e_id).getType()} {over[e_id]:.0f}")
+            if added:
+                targets = write_targets(sites, list(ent) + ramp_caps)
+                new += len(added)
+            if added or alone:
+                print("  review 38 source targets: " + (", ".join(added) or "none added")
+                      + ("; left alone (no counted site downstream on the same road): " + ", ".join(alone) if alone else ""))
         if trip_end_cap > 0:
             worst_o: dict[tuple[int, int], float] = {}
             worst_d: dict[tuple[int, int], float] = {}
@@ -2056,8 +2099,12 @@ if __name__ == "__main__":
     ap.add_argument("--glenmore-ramp-guard", action="store_true",
                     help="review 31: thin routes on 464635539 (Glenmore WB off-ramp left onto Macleod SB) to 720/h, "
                          "and target the ramp's two counted turns (541 left, 266 right)")
-    ap.add_argument("--no-ramp-cap", action="store_true",
-                    help="with --glenmore-ramp-guard: do not thin the ramp 40253559 itself to 890/h (review 37 paired variant)")
+    ap.add_argument("--no-ramp-cap", action="store_true", help="(default since review 38; kept so old commands still run)")
+    ap.add_argument("--ramp-cap", action="store_true",
+                    help="with --glenmore-ramp-guard: also thin the ramp 40253559 itself to 890/h (review 36/37 variant)")
+    ap.add_argument("--source-targets", action="store_true",
+                    help="review 38: an untargeted map-edge source over 300/h takes the count of the nearest counted site "
+                         "downstream on the same road (within 3 km) as its target, or is left alone")
     ap.add_argument("--cap-sources", type=float, default=0.0, metavar="N",
                     help="review 37: a map-edge source with no count target of its own starts at most N cars/h (thinned like --start-cap)")
     ap.add_argument("--protect-sites", action="store_true",
@@ -2083,12 +2130,13 @@ if __name__ == "__main__":
     REVIEW28 = a_.review28
     PROTECT = a_.protect_sites
     CAP_SOURCES = a_.cap_sources
+    SOURCE_TARGETS = a_.source_targets
     STRICT_GATES = a_.strict_gates
     FIT_SITES = a_.fit_sites.resolve() if a_.fit_sites else None
     if a_.glenmore_ramp_guard:
         RAMP_GUARD = True
-        if a_.no_ramp_cap:   # review 37 paired variant: guard the left turn only, not the ramp itself
-            RAMP_GUARD_CAP.pop("40253559", None)
+        if a_.ramp_cap:   # review 37 variant: also thin the ramp itself to 890/h
+            RAMP_GUARD_CAP[RAMP_CAP_890[0]] = RAMP_CAP_890[1]
         a_.turn_target += [[f_, t_, str(n_)] for f_, t_, n_ in RAMP_GUARD_TURNS]
     STREET_CAPS = a_.street_count_caps and not a_.no_street_count_caps
     TURN_TARGETS[:] = [(f_, t_, float(n_)) for f_, t_, n_ in a_.turn_target]
