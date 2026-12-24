@@ -695,10 +695,15 @@ def lead_splits(add_file: Path) -> None:
                           for i, c_ in enumerate(st))
         old = f'<phase duration="{d}" state="{st}"/>'
         ind = re.search(r'\n(\s*)' + re.escape(old), m.group(2)).group(1)
-        new = f'<phase duration="{secs}" state="{lead_st}"/>\n{ind}<phase duration="{int(d) - secs}" state="{st}"/>'
+        # The shared rest keeps at least an arrow's minimum, so a demand that shrinks the shared
+        # phase cannot leave a zero-length phase (a sampler-seed-7 build had 26 s -> 26 + 0).
+        rest = max(int(d) - secs, int(MIN_ARROW))
+        if int(d) - rest < MIN_ARROW:
+            raise SystemExit(f"lead_splits: {pre}: shared phase {d} s is too short to split")
+        new = f'<phase duration="{int(d) - rest}" state="{lead_st}"/>\n{ind}<phase duration="{rest}" state="{st}"/>'
         body = m.group(2).replace(old, new, 1)
         txt = txt[:m.start(2)] + body + txt[m.end(2):]
-        print(f"  lead phase: {m.group(1)[:30]} {lead} {secs} s of the {d} s shared phase")
+        print(f"  lead phase: {m.group(1)[:30]} {lead} {int(d) - rest} s of the {d} s shared phase")
     add_file.write_text(txt, encoding="utf-8")
 
 

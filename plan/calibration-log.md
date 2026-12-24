@@ -1096,3 +1096,20 @@ Against r29_base (main as adopted, r28_lead on seeds 1–5: 66%, mean GEH 6.90).
 - **Adopted** (net `2823f8db343a`, demand `6f2325b7aa0d`, signals `ab22e640ade4`; the rebuilt hashes match the tested files).
   - **Headline:** 68% (66–70) on seeds 6–10, mean GEH 6.06.
 - **Caveat:** part of the gain at GLENMORE8 B comes from the 371/h Elbow-to-Glenmore-WB detour trips review 37 flagged. They now get in. That detour is the demand helper's arm C.
+
+## Demand helper, review 37 package on fdf1c54: held
+
+Tested on seeds 6–10 against main rebuilt at fdf1c54 (r37ref, 65%), on the helper's branch (not merged).
+- **Source cap** (`--cap-sources 300`, map-edge sources with no target): works as a cap (no such source over 366/h after the build), but costs score: on sampler seed 5, 60% vs 67% with the ramp cap and 64% vs 67% without. Manchester Rd SE 4860535#0 still admits nobody at about 300–366/h, so a flat cap is the wrong tool; a target from a nearby count would be better.
+- **Robustness across sampler seeds:**
+  - no-cap s3 is the best package: 67%, +1.6 a seed, still held by guards (7 sites).
+  - s5 is neutral or worse.
+  - s2 gridlocks on Blackfoot, 39–42%.
+  - The demands that scored 70–72% on 07621b0 score 67% on fdf1c54. The package does not hold up.
+- **Ramp cap (890):** no-cap is as good or better on 2 of 3 paired seeds. The cap makes the planned 42 Ave left erratic (0 to 868). Recommendation: drop it and keep the left-turn guard.
+- **Guard sites:**
+  - short of demand in the plan: GLENMORE8 A, 58AVS2A B, SOUTHL5 B;
+  - planned at the count but simulating short under the packages: ELBOW3 A, ELBOW4 B, HERITAGE4 B. Main simulates these three close to the count.
+- **Arm C (the Elbow detour):** the 1.8× straight-line rule (`--od-sanity`) was already in every build and takes all 371/h of the 465120934#0 → 276917739 detour off. ELBOW5 B still simulates short (1,199–1,305 vs 1,568).
+- **Verdict:** not adopted. All of this was measured before loopAB (2f01192), which changes the Elbow area most.
+- **Bug found, fixed on main:** `lead_splits` cut the 26 s lead from a shared phase that one build had sized at 26 s, leaving a 0 s phase that SUMO rejects. The shared rest now keeps at least MIN_ARROW (6 s). Main's timings are unchanged (`--check` ok).
