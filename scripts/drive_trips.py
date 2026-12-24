@@ -1,7 +1,7 @@
 """Drive along: sample trips from a run, drawn on a street map.
 
 Picks a handful of simulated cars by route pattern (Heritage -> north on
-Macleod to Glenmore, Blackfoot northbound end to end, a 42 Ave crossing,
+Macleod past Glenmore, Blackfoot northbound end to end, a 42 Ave crossing,
 Glenmore westbound through, Southland -> Macleod) plus a few random trips, and
 writes one self-contained HTML page (Leaflet, data inlined). The panel lists
 each trip: from/to streets, depart time, travel time, free-flow time, time spent
@@ -295,7 +295,7 @@ def patterns(trips: list[dict], glenmore_lat: float) -> list[tuple[str, str, lis
             and metres_on(t, "Macleod Trail")[0] >= 600
 
     # review 13 and 21: "end to end" was wrong (the trip started on Heritage); say what the rule checks
-    return [("Heritage → north on Macleod → Glenmore", "her", [t for t in trips if her_mac_glen(t)]),
+    return [("Heritage → north on Macleod, past Glenmore", "her", [t for t in trips if her_mac_glen(t)]),
             ("North on Blackfoot for 3 km or more", "bf", [t for t in trips if blackfoot_nb(t)]),
             ("Across on 42 Ave", "42", [t for t in trips if ave42(t)]),
             ("Glenmore westbound, through", "gm", [t for t in trips if glenmore_wb(t)]),

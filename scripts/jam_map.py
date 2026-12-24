@@ -15,7 +15,7 @@ legend for the progress page (build_viewer.py).
 
 Cars that want to enter but find the road ahead full wait outside the map;
 each entrance with 20 or more waiting gets a white badge with the count
-(entrances within 400 m share one). A hollow triangle marks a place where the
+(entrances within 350 m share one). A hollow triangle marks a place where the
 model moved 3 or more cars on after they stood 5 minutes, and a thin dashed
 grey main road is one that got under half the cars planned for it (they were
 held up earlier). Those come from tripinfo.xml, the route file, and sumo.log,
@@ -108,12 +108,12 @@ SIDE_MIN_PRESENT, CUT_MIN_PER_H, CUT_MAX_ENDS = 1.5, 150.0, 0.2
 OCC_CRAWL = 15.0
 CUT = "#7b3fbf"
 # Review 17 (4d): badges for cars waiting outside, lifts, starved roads.
-BADGE_MIN, BADGE_MERGE_M = 20, 400.0
+BADGE_MIN, BADGE_MERGE_M = 20, 350.0   # review 35: the same 350 m as entrances_map.MERGE_M, so both say 953
 LIFT_MIN = 3
 STARVED_SHARE, STARVED_MIN_PER_H = 0.5, 120.0
 KEY_BADGE = ("cars waiting to get in: the road ahead is full, so the model holds them at the edge. "
              "In real life they would be queued further back, off this map.")
-KEY_LIFT = "3 or more cars stood here 5 minutes in that quarter-hour, and the model moved them on"
+KEY_LIFT = "3 or more cars stood here 5 minutes in that frame's time, and the model moved them on"   # review 35: frames are quarter-hours (GIF) or half-hours (PNG)
 KEY_STARVED = "few cars reached here (held up earlier)"
 SHORT = {"Trail": "Tr", "Drive": "Dr", "Avenue": "Ave", "Street": "St", "Road": "Rd", "Boulevard": "Blvd",
          "Crescent": "Cres"}
@@ -375,7 +375,7 @@ class Map:
         return ax_, ay_, (ax_ - bx) / L, (ay_ - by) / L
 
     def badges(self, waiting: dict[str, int]) -> list[tuple]:
-        """merge entrances within 400 m; keep groups with 20+ cars. -> [(x, y, ux, uy, n, label)]"""
+        """merge entrances within 350 m; keep groups with 20+ cars. -> [(x, y, ux, uy, n, label)]"""
         pts = []
         for eid, n in sorted(waiting.items(), key=lambda kv: -kv[1]):
             ep = self.entrance_point(eid)
