@@ -113,9 +113,14 @@ def speed_class(ratio: float) -> int:
     return 0 if ratio >= 0.7 else 1 if ratio >= 0.5 else 2 if ratio >= 0.3 else 3
 
 
-def analyse(vid: str, pts: list, net, end: float, info=None) -> dict | None:
-    """One sampled car. Kept even if it was still driving at the end, or the model moved it on (a gap in
-    its track): the line is cut there and the two ends joined by a thin dashed line."""
+def analyse(vid: str, pts: list, net, end: float, info=None, moves: list | None = None) -> dict | None:
+    """One sampled car. Kept even if it was still driving at the end, or the model moved it on.
+
+    Review 26 (finding 5): a move is taken from sumo.log (run_reader.moved_on, `moves` = this car's times),
+    not guessed from the track; SUMO usually puts a moved car down 11-46 m ahead in the same second, which
+    the old gap rule (over 1.5 s or 80 m) missed. At each move the line is cut and the two ends joined by a
+    thin dashed line. Any other break in the track (a gap over 1.5 s or a jump over 80 m) is only cut."""
+    moves = sorted(moves or [])
     driving = info.still_driving if info is not None else pts[-1][0] >= end - 1
     ff = wait = 0.0
     stops = []
@@ -138,11 +143,13 @@ def analyse(vid: str, pts: list, net, end: float, info=None) -> dict | None:
     for i, (t, x, y, v, lane) in enumerate(pts):
         dt = dts[i]
         jump = 0
-        if i and (t - pts[i - 1][0] > 1.5 or dist_m(pts[i - 1][1:3], (x, y)) > 80):
+        moved = bool(i) and any(pts[i - 1][0] < tm <= t for tm in moves)
+        if i and (moved or t - pts[i - 1][0] > 1.5 or dist_m(pts[i - 1][1:3], (x, y)) > 80):
             jump = 1
             close_bin()
-            gaps.append([round(pts[i - 1][2], 5), round(pts[i - 1][1], 5), round(y, 5), round(x, 5),
-                         round(t - pts[i - 1][0])])
+            if moved:
+                gaps.append([round(pts[i - 1][2], 5), round(pts[i - 1][1], 5), round(y, 5), round(x, 5),
+                             round(t - pts[i - 1][0])])
             if run is not None:
                 stops.append(run); run = None
         lim, edge = _limit(net, lane)
@@ -662,9 +669,16 @@ def main() -> None:
     net = sumolib.net.readNet(str(net_path), withInternal=True)
     print(f"reading {fcd}")
     cars = read_fcd(fcd)
-    trips = [t for vid, pts in cars.items() if len(pts) > 30 and (t := analyse(vid, pts, net, end, rr.cars.get(vid)))]
+    moves: dict[str, list[float]] = defaultdict(list)
+    for tm, _, vid in rr.moved_on():
+        moves[vid].append(tm)
+    trips = [t for vid, pts in cars.items()
+             if len(pts) > 30 and (t := analyse(vid, pts, net, end, rr.cars.get(vid), moves.get(vid)))]
     n_drv = sum(1 for t in trips if t["driving"]); n_gap = sum(1 for t in trips if t["gaps"])
-    print(f"{len(cars)} sampled cars, {len(trips)} trips kept ({n_drv} still driving at {END}, {n_gap} moved on by the model)")
+    sampled_moves = sum(len(moves[v]) for v in cars if v in moves)
+    marked = sum(len(t["gaps"]) for t in trips)
+    print(f"{len(cars)} sampled cars, {len(trips)} trips kept ({n_drv} still driving at {END}, {n_gap} moved on by the "
+          f"model: {marked} of the log's {sampled_moves} moves of sampled cars marked)")
     if rr.has_trips:
         smp = [c for c in rr.cars.values() if c.sampled]
         arrived = sum(1 for c in smp if c.arrival is not None)
