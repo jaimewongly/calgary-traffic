@@ -91,7 +91,7 @@
   [hidden] { display: none !important; }
 
   .soon-label { background: var(--chip); color: var(--muted); padding: 6px 12px; border-radius: 10px;
-    box-shadow: var(--shadow); white-space: nowrap; font-size: 14px; }
+    box-shadow: var(--shadow); white-space: nowrap; font-size: 14px; width: max-content; }
   .leaflet-tooltip { background: var(--chip); color: var(--ink); border: 0; box-shadow: var(--shadow); border-radius: 10px; }
   .leaflet-tooltip-top:before { border-top-color: var(--chip); }
 
@@ -120,10 +120,10 @@
     <button id="m-traffic" aria-pressed="true">Traffic</button>
     <button id="m-crash" aria-pressed="false">Crashes</button>
   </div>
-  <div class="head"><h2 id="title">Weekday traffic</h2><div class="clock" id="clock">5:00 pm</div></div>
+  <div class="head"><h2 id="title">Weekday traffic</h2><div class="clock" id="clock">4:30 pm</div></div>
   <div class="sub" id="sub">Counted cars per hour on each road</div>
   <svg class="spark" id="spark" viewBox="0 0 96 40" preserveAspectRatio="none" aria-hidden="true"></svg>
-  <input type="range" id="slider" min="0" max="95" value="68" aria-label="Time of day">
+  <input type="range" id="slider" min="0" max="95" value="66" aria-label="Time of day">
   <div class="ticks"><span>12 am</span><span>6 am</span><span>12 pm</span><span>6 pm</span><span>12 am</span></div>
 
   <div id="crash-filters" class="filters" hidden>
@@ -271,7 +271,8 @@
     hexLayer.addLayer(poly);
   }
   const soonMarker = L.marker([51.14, -114.09], {
-    icon: L.divIcon({ className: "", html: '<div class="soon-label" style="transform:translate(-50%,-50%)">Rest of Calgary · coming soon</div>', iconSize: [0, 0] }),
+    icon: L.divIcon({ className: "", // review 30: on a phone the label ran under the zoom buttons; there it sits left of its point
+    html: '<div class="soon-label" style="transform:translate(' + (innerWidth < 600 ? "-62%" : "-50%") + ',-50%)">Rest of Calgary · coming soon</div>', iconSize: [0, 0] }),
     interactive: false,
   });
 
