@@ -560,9 +560,9 @@ PAGE = """<!DOCTYPE html>
   leaving at an edge or stopping inside.</p>
   <p><b>How many cars go where.</b> The model first lists every reasonable trip: through trips (for example Glenmore end to end),
   trips coming in, trips going out, and local ones. Each gets a sensible route. A SUMO tool then chooses how many cars take each one,
-  so the totals on every counted road match the City's traffic counts (2019–2024). The City's turning counts at intersections are used to time the signals.
+  so the totals on every counted road match the City's traffic counts (2019–2024). Where a count is a two-way total, the City's turning counts at intersections decide how it splits between the two directions.
   Daily counts become 4–5 pm numbers using each road's own hour-by-hour shares, from the count audit.</p>
-  <p><b>When they leave.</b> The table is filled hour by hour, and within each hour departures are spread at random,
+  <p><b>When they leave.</b> The table is filled hour by hour, and within each hour departures are spaced evenly,
   about __P15LO__–__P15HI__ cars every 15 minutes, highest around __PEAK__. There's no rush of cars all at once at 3 pm.</p>
   <p><b>"Waiting to get in."</b> When a car's departure time comes, it appears on its first road. If that road is full of queued
   cars, it waits off the map until there's room. Those cars are real demand that can't get onto the map.</p>
