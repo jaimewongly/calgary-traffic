@@ -1113,3 +1113,20 @@ Tested on seeds 6–10 against main rebuilt at fdf1c54 (r37ref, 65%), on the hel
 - **Arm C (the Elbow detour):** the 1.8× straight-line rule (`--od-sanity`) was already in every build and takes all 371/h of the 465120934#0 → 276917739 detour off. ELBOW5 B still simulates short (1,199–1,305 vs 1,568).
 - **Verdict:** not adopted. All of this was measured before loopAB (2f01192), which changes the Elbow area most.
 - **Bug found, fixed on main:** `lead_splits` cut the 26 s lead from a shared phase that one build had sized at 26 s, leaving a 0 s phase that SUMO rejects. The shared rest now keeps at least MIN_ARROW (6 s). Main's timings are unchanged (`--check` ok).
+
+## MACLEOD15 N after loopAB: the Glenmore & Macleod northbound split
+
+MACLEOD15 N fell from 1,635 to 1,414 (count 1,606) in r38. Tracing downstream on seed 6:
+- **Where the queue starts:** at the Glenmore & Macleod SPUI. The northbound left lane (460544434#0 lane 3 → 314490064#0) overflows its pocket, and through lane 3 then stalls behind it (lane waits 2,196 s and 4,499 s on 464635537#2 lanes 3 and 4). The queue reaches the count site.
+- **The count disagrees with the split.** CalTRACS count 8586 (2026-11-23), 4–5 pm, northbound approach, against the model (r37 / r38):
+
+  | Movement | Count | Model |
+  |---|---|---|
+  | right (to the EB ramp 40253550) | 220 | 792 / 626 |
+  | through | 878 | about 616 / 522 |
+  | left | 294 | 252 / 204 |
+  | approach total | 1,392 | about 1,350–1,450 |
+
+  The total is right and the split is wrong.
+- **Why:** `tmc_turns.py` writes the left and through targets, but drops south_right. That ramp leaves at node 485359375, upstream of the signal cluster, so the fit has no target on it and over-fills the ramp.
+- **Next:** with the demand helper (item 7): match movements whose exit diverges just before the cluster, list other counts that lose a movement this way, and refit.
