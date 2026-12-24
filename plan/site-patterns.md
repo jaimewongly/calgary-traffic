@@ -1,5 +1,7 @@
 # What the 73 count sites have in common
 
+> **Old write-up.** This describes `r17_len` (Dec 23 morning), and so do `site_causes.png` and `site_table.csv` in this folder. For the adopted model, see the [progress page](https://jaimewongly.github.io/calgary-traffic/model/): its chart of misses and the table behind it are rebuilt from the adopted run each time the page is built.
+
 *From the current best model (`r17_len`), 4–5 pm, averaged over 5 runs. December 23, 2026.*
 
 ![Why count sites miss, by road](site_causes.png)
