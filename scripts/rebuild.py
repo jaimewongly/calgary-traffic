@@ -41,6 +41,7 @@ INPUTS = {   # path -> what it is for and how to get it
     "data/raw/tmc.json": "CalTRACS turning counts for direction splits (fetch_tmc.py)",
 }
 DEMAND_SRC = SIM / "variants" / "demand_odtp.rou.xml"   # committed fitted demand
+MAINLINE_FLOWS = 16   # flows in demand_odtp.rou.xml the rule rewrites (review 35)
 GLENMORE_WB_TAIL = ["1389218070", "1389218070-AddedOffRampEdge", "276917739"]   # Glenmore WB past Macleod to the west edge
 OUTPUTS = ["sim/macleod/macleod.net.xml", "sim/macleod/demand.rou.xml", "sim/macleod/timings_estimated.add.xml"]
 
@@ -111,8 +112,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--update-lock", action="store_true", help="write the current hashes to the lock")
     ap.add_argument("--allow-loops", action="store_true", help="report signal-loop nodes but do not stop (known stubs)")
-    ap.add_argument("--max-repair", type=float, default=0.25,
-                    help="stop if duarouter --repair changes more than this share of routes (default 0.25)")
+    ap.add_argument("--max-repair", type=float, default=0.15,
+                    help="stop if duarouter --repair changes more than this share of routes (default 0.15; review 36: 9.6%% since split fills stopped counting)")
     ap.add_argument("--check", action="store_true",
                     help="build nothing: hash the inputs and the built files and compare them with the lock")
     a = ap.parse_args()
@@ -184,6 +185,9 @@ def main() -> None:
 
     ends_gone = collections.Counter()
     filled = collections.Counter()
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from build_network import AERIAL_SPLITS   # only the pieces a split made may fill a gap
+    _split_ids = {new for _, new in AERIAL_SPLITS.values()}
     _succ: dict[str, set[str]] = collections.defaultdict(set)
     for a_, b_ in _re.findall(r'<connection from="([^":][^"]*)" to="([^":][^"]*)"', (SIM / "macleod.net.xml").read_text(encoding="utf-8")):
         _succ[a_].add(b_)
@@ -203,7 +207,7 @@ def main() -> None:
         for b in kept[1:]:
             a = out[-1]
             if b not in _succ.get(a, ()) and a in _succ:
-                mid = [m for m in _succ[a] if b in _succ.get(m, ())]
+                mid = [m for m in _succ[a] if m in _split_ids and b in _succ.get(m, ())]
                 if len(mid) == 1:
                     out.append(mid[0])
                     filled[mid[0]] += 1
@@ -223,6 +227,8 @@ def main() -> None:
         return m.group(0)
     src_txt = _re.sub(r'edges="([^"]*)"', _mainline, src_txt)
     print(f"   Glenmore WB through trips kept on the mainline: {_ml}")
+    if _ml != MAINLINE_FLOWS:   # review 36: a silent 0 or 60 would change the demand unseen
+        stop(f"mainline rule rewrote {_ml} routes, expected {MAINLINE_FLOWS}: check the fitted demand")
     src_txt = _re.sub(r'edges="([^"]*)"', _keep, src_txt)
     if ends_gone:
         stop("a route's first or last edge is gone from the network (trips would change where they start or end): "
