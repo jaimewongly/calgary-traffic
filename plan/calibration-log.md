@@ -1167,3 +1167,17 @@ MACLEOD15 N fell from 1,635 to 1,414 (count 1,606) in r38. Tracing downstream on
 - **Next, once the CPU limit lifts:**
   - p38t with the NB left (294) also targeted;
   - an arm that drops the excess NB-right trips instead of re-routing them.
+
+## Paused (2026-12-24 evening, Jaime's request: CPU needed elsewhere)
+
+Where things stand for the resume:
+- **Model:** main at r38_loopAB, 68% (66–70) on seeds 6–10, mean GEH 6.06.
+- **In flight:** p38drop, the committed demand with the excess Glenmore NB-right trips dropped rather than re-routed. The current simulation either finishes or is stopped; the helper's note is `resume_r38.md` in the scratchpad.
+- **Queued for after the pause:**
+  - p38t plus the NB-left target (294), on sampler seeds 42 and 2 more;
+  - `--turn-cap 460544411 -4450423#11 35` on sampler seed 2.
+- **Ideas still open:**
+  - review 33's rail gates;
+  - the other diverge-matched counts (Macleod & Heritage, Macleod & Southland);
+  - review 35's remaining guards;
+  - the long-detour repair list.
