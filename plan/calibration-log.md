@@ -1154,3 +1154,16 @@ MACLEOD15 N fell from 1,635 to 1,414 (count 1,606) in r38. Tracing downstream on
   - the three sites short in the plan (GLENMORE8 A, 58AVS2A B, SOUTHL5 B) are each held down by a neighbouring target that is already full;
   - sampler seed 2's Blackfoot gridlock tips on the Blackfoot → 53 Ave SE WB left, which plans 160 against 56 and discharges about 35/h. `--turn-cap` is ready but untested.
 - **Verdict:** not adopted yet. The 3-seed check waits for the CPU limit to lift.
+
+## Review 38: route patch for the Glenmore NB right, on main's committed demand: worse
+
+- **The committed demand at the SPUI:** it plans 766–805/h on the NB right (count 220), and the whole NB approach at about 1,655 (count 1,392). So the approach is about 260/h too high, as well as split wrongly.
+- **Two patches,** each keeping a share so the right lands on about 200 and re-routing the 587/h removed (4–5 pm) to the same destinations:
+  - **p38spui** (the ramp closed for them): they leave Macleod further south. 60% (58–62), −8.2 per seed.
+  - **p38spui2** (forced straight through the SPUI, then looping back): 59%, −9.3 per seed.
+  - **Both:** Macleod NB from MACLEOD17 northward loses 300–370/h, and MACLEOD15 N falls to about 1,040.
+- **What that shows:** the destinations of those trips are what's wrong, not their routes, so a route patch only moves the overload.
+- **NB left in p38t (445 vs 294):** the plan itself is over, 408. With no target on the left, the sampler refilled the approach through it, and 288 of the 408 end on the one-lane Glenmore WB side exit 53655597.
+- **Next, once the CPU limit lifts:**
+  - p38t with the NB left (294) also targeted;
+  - an arm that drops the excess NB-right trips instead of re-routing them.
