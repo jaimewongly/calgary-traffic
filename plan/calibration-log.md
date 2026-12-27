@@ -1181,3 +1181,28 @@ Where things stand for the resume:
   - the other diverge-matched counts (Macleod & Heritage, Macleod & Southland);
   - review 35's remaining guards;
   - the long-detour repair list.
+
+## p38drop: the excess Glenmore NB-right trips dropped, seeds 6–10, Dec 25: worse
+
+- **The arm:** main's built demand minus 1,727 NB-right trips (`464635537#2` → `40253550`, 3–6 pm), on main's network and signals. By hour 766 / 805 / 768 → 196 / 218 / 198 (count 249 / 220 / 247), with every route thinned by the same share. The old PC's file wasn't kept. This one is rebuilt to the logged total and the logged 587 at 4–5 pm; the split of the other two hours is inferred.
+- **Reference:** r38ref, run on the Beelink, gives the same headline as r38_loopAB: 68% (66–70), mean GEH 6.06.
+- **Score:** 58% (56–60), per seed −8, −8, −8, −12, −12. Mean GEH 6.92 (+0.85), not-in +36 (763 → 799), stuck 110 → 82. **Worse by both rules.**
+
+| 4–5 pm, mean of 5 seeds | Count | r38ref | p38drop |
+|---|---|---|---|
+| NB right (ramp `40253550`) | 220 | 617 | 190 |
+| MACLEOD15 N | 1,606 | 1,414 (3/5) | 1,037 (0/5) |
+| MACLEOD16 N | 1,510 | 1,397 (5/5) | 1,127 (0/5) |
+| MACLEOD17 N | 1,900 | 1,679 (2/5) | 1,318 (0/5) |
+| GLENMORE7 B | 3,587 | 3,636 (5/5) | 3,491 (5/5) |
+
+- **Other sites lost, 5/5 → 0/5:** GLENMORE8 A, GLENMORE8 B, GLENMORE10 A, HERITAGE2 A.
+- **What it shows:** the excess is mostly misplaced trips, not extra ones. Macleod NB needs those cars to meet its counts, but they shouldn't turn right at Glenmore. The left and through lanes (`460544434#0`) only go 716 → 758 against a count of 1,172, so clearing the right turn doesn't fill them: the demand has too few trips going through.
+- **Next:** p38t plus the NB-left target (294), which refits the destinations.
+
+## Is 85% out of reach? The 70–78% ceiling is an early estimate, not a limit (Dec 27)
+
+- **Where it came from:** the Dec 23 count audit, on the targets and network of that day. It assumed each count is only good to about GEH 3. It has not been redone since.
+- **What holds the score now** (`docs/model/site_table.csv`, r38_loopAB): the trip plan itself meets only 56 of 73 counts (77%), before any car is simulated. 85% needs 62 or more.
+- **The 17 the plan misses** are concentrated: 8 on Blackfoot, and two roads that get no cars at all in the plan (HERITAGE5 A, count 781; SIFTON1 B, count 653). A road with zero planned cars is a trip-list or matching fault until shown otherwise.
+- **So:** aim for 85% again. Fix the plan's misses first, then redo the ceiling estimate on today's targets. The homepage shows 85% as the goal; the lab notebook still shows the old 70–78% band until its next rebuild.

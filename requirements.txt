@@ -5,3 +5,5 @@ pyproj
 requests
 tzdata
 scipy
+matplotlib
+pillow

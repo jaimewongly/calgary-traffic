@@ -782,7 +782,7 @@ PAGE = """<!DOCTYPE html>
   of the adopted model; scores and the chart of misses from all __SEEDS__. Background maps: Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>
   contributors. Traffic counts and signals: City of Calgary Open Data and CalTRACS turning counts. Simulation:
   <a href="https://eclipse.dev/sumo/">Eclipse SUMO</a>. Code: <a href="__REPO__">calgary-traffic on GitHub</a>.
-  <a href="../">City traffic counts and crashes map</a>.
+  <a href="../">Home</a> · <a href="../counts.html">City traffic counts and crashes map</a>.
 </footer>
 </main>
 <script>

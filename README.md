@@ -2,11 +2,12 @@
 
 Find Calgary's traffic hotspots, then test traffic-light timing changes to see if they help. Light timing is much easier to propose to a city than new lanes.
 
-**Pages:** the map is at <https://jaimewongly.github.io/calgary-traffic/>, and the traffic model's progress, with its score and pictures, at <https://jaimewongly.github.io/calgary-traffic/model/>.
+**Pages:** the homepage, with the slowest spots, the latest changes and a map with layers to switch on and off, is at <https://jaimewongly.github.io/calgary-traffic/>. The lab notebook, with every change and the full score, is at <https://jaimewongly.github.io/calgary-traffic/model/>.
 
 **Where it stands.** The model covers south Calgary (Macleod Trail, Blackfoot, Glenmore, Elbow and Heritage), 3–5 pm on a weekday, and is being calibrated against the City's counts; the progress page has the current score. Delay, A–F grades and the "What if" panel come after calibration.
 
-- **Map:** `docs/index.html` (GitHub Pages). Zoomed out, hex cells; zoomed in, roads coloured by cars per hour; closest, the signals. A time slider walks through an average weekday. The rest of Calgary is greyed out as "coming soon".
+- **Homepage:** `docs/index.html` (GitHub Pages) reads `docs/data/home.json`, which `scripts/build_home.py <arm>` writes from an arm's runs. The "Latest" cards and the traced causes are written by hand at the top of that script.
+- **Counts and crashes map:** `docs/counts.html`. Zoomed out, hex cells; zoomed in, roads coloured by cars per hour; closest, the signals. A time slider walks through an average weekday. The rest of Calgary is greyed out as "coming soon".
 - **What the City publishes, and whether signal timings exist:** [plan/data-sources.md](plan/data-sources.md). Short answer: volumes and signal locations yes, timings no.
 - **Build plan:** [plan/build-plan.md](plan/build-plan.md), including later corridors (16 Ave N, Crowchild, Deerfoot, Stoney)
 - **Safety:** [plan/safety.md](plan/safety.md): collision data, an incident-hotspot layer and safety what-ifs

@@ -3,568 +3,315 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Calgary traffic counts and crashes</title>
-<meta name="description" content="City of Calgary traffic counts and reported crashes on a map, with a link to the south Calgary traffic model.">
+<title>Calgary traffic: where it's slow, and what might fix it</title>
+<meta name="description" content="The slowest spots in south Calgary's afternoon rush, from a traffic simulation checked against City counts.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <style>
   :root {
-    --bg: #eef0f3; --sheet: #ffffff; --ink: #1d2330; --muted: #687182; --line: #e3e6eb;
-    --chip: #ffffff; --tile: #f2f4f7; --soon: rgba(150,158,172,.30); --soon-edge: #ffffff;
-    --accent: #1d2330; --live: #1f9d55; --badge-bg: #e8f1fb; --badge-ink: #1f5b99;
-    --s0: #2c7fb8; --s1: #e3b40f; --s2: #e66101; --s3: #6b0f1a; --cut: #7b3fbf;
-    --shadow: 0 2px 12px rgba(20,24,36,.12);
+    --bg: #eef0f3; --card: #fff; --ink: #1d2330; --muted: #5d6677; --line: #dfe3e9; --tile: #f2f4f7;
+    --c0: #8fb3cc; --c1: #e3b40f; --c2: #e66101; --c3: #6b0f1a; --cut: #7b3fbf; --plain: #a3abb8;
+    --ok: #2c7fb8; --on-pin: #fff; --shadow: 0 2px 12px rgba(20,24,36,.14);
+    --fix-bg: #e4effa; --fix-ink: #1f5b99; --tried-bg: #eceef2; --tried-ink: #4b5363;
   }
   [data-theme="dark"] {
-    --bg: #1b1d22; --sheet: #22252c; --ink: #eef0f4; --muted: #9aa1ad; --line: #343843;
-    --chip: #2a2e36; --tile: #2a2e36; --soon: rgba(120,126,140,.22); --soon-edge: #1b1d22;
-    --accent: #8ab4f8; --live: #4ade80; --badge-bg: #1f2c3d; --badge-ink: #8ab4f8;
-    --s0: #5aa9e6; --s1: #f5d142; --s2: #f08a24; --s3: #e8384f; --cut: #a982e6;
-    --shadow: 0 2px 12px rgba(0,0,0,.4);
+    --bg: #1b1d22; --card: #22252c; --ink: #eef0f4; --muted: #a4abb7; --line: #383d48; --tile: #2c3038;
+    --c0: #4d6f88; --c1: #f5d142; --c2: #f08a24; --c3: #ff4d63; --cut: #b794f0; --plain: #69707d;
+    --ok: #5aa9e6; --on-pin: #1b1d22; --shadow: 0 2px 12px rgba(0,0,0,.45);
+    --fix-bg: #1f2c3d; --fix-ink: #9cc4f5; --tried-bg: #30343d; --tried-ink: #c3c8d2;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
-    font: 15px/1.4 Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
-  #map { position: fixed; inset: 0; background: var(--bg); }
-  .leaflet-container { background: var(--bg); font: inherit; }
-  .leaflet-control-attribution { font-size: 10px; }
-  .leaflet-top.leaflet-right { top: calc(max(14px, env(safe-area-inset-top)) + 58px); }
-  .leaflet-bar { border: 0 !important; box-shadow: var(--shadow) !important; border-radius: 14px !important; overflow: hidden; }
-  .leaflet-bar a { background: var(--chip) !important; color: var(--ink) !important; width: 40px !important; height: 40px !important; line-height: 40px !important; border-color: var(--line) !important; }
-  [data-theme="dark"] .leaflet-control-attribution { background: rgba(34,37,44,.8); color: #9aa1ad; }
-  [data-theme="dark"] .leaflet-control-attribution a { color: #c8cdd6; }
-
-  .top { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 14px; right: 14px; z-index: 1000;
-    display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
-  .row { display: flex; gap: 10px; align-items: center; }
-  .card { background: var(--chip); border-radius: 16px; box-shadow: var(--shadow); pointer-events: auto; }
-  .title { flex: 1; padding: 12px 16px; display: flex; gap: 10px; align-items: baseline; min-width: 0; }
-  .title b { font-size: 17px; white-space: nowrap; }
-  .title span { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .iconbtn { width: 48px; height: 48px; border: 0; color: var(--ink); font-size: 20px; cursor: pointer; }
-  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
-  .chip { padding: 7px 14px; border-radius: 999px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
-  a.chip.model { background: var(--accent); color: var(--sheet); font-weight: 700; text-decoration: none; }
-  .legend .lbl2 { margin-top: 8px; }
-
-  .sheet { position: fixed; z-index: 1000; left: 0; right: 0; bottom: 0; max-height: 46vh !important; background: var(--sheet);
-    border-radius: 22px 22px 0 0; box-shadow: 0 -4px 20px rgba(0,0,0,.12);
-    padding: 10px 20px calc(16px + env(safe-area-inset-bottom)); max-height: 56vh; overflow-y: auto; }
-  .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 10px; }
-  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-  .head h2 { margin: 0; font-size: 20px; }
-  .head .clock { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .sub { color: var(--muted); margin: 2px 0 10px; }
-  .spark { width: 100%; height: 44px; display: block; }
-  .spark path.area { fill: var(--tile); stroke: var(--muted); stroke-width: 1.2; }
-  input[type=range] { width: 100%; margin: 2px 0 0; accent-color: var(--accent); }
-  .ticks { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
-  .legend { margin-top: 12px; }
-  .legend .bar { height: 10px; border-radius: 5px; margin: 6px 0 4px;
-    background: linear-gradient(90deg, var(--s0) 0 25%, var(--s1) 25% 50%, var(--s2) 50% 75%, var(--s3) 75%); }
-  .legend .key2 { color: var(--muted); font-size: 12px; margin-top: 4px; }
-  .legend .key2 i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--cut); margin-right: 4px; }
-  .legend .lbl { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
-  .legend .row2 { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
-  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
-  .tile { background: var(--tile); border-radius: 14px; padding: 10px 12px; }
-  .tile b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
-  .tile span { color: var(--muted); font-size: 13px; }
-  .tile.later b { color: var(--muted); }
-  .badge { display: inline-block; background: var(--badge-bg); color: var(--badge-ink); font-weight: 600;
-    font-size: 11px; letter-spacing: .04em; padding: 3px 8px; border-radius: 6px; text-transform: uppercase; }
-  .note { color: var(--muted); font-size: 12.5px; margin-top: 12px; }
-  .note a { color: inherit; }
-  .seg { display: flex; background: var(--tile); border-radius: 12px; padding: 3px; margin-bottom: 12px; }
-  .seg button { flex: 1; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600;
-    padding: 8px 0; border-radius: 9px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { background: var(--sheet); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
-  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 2px; }
-  .pill { border: 1px solid var(--line); background: var(--sheet); color: var(--ink); font: inherit; font-size: 13px;
-    padding: 6px 12px; border-radius: 999px; cursor: pointer; }
-  .pill[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
-  .top5 { list-style: none; margin: 12px 0 0; padding: 0; }
-  .top5 li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--line);
-    cursor: pointer; font-size: 14px; }
-  .top5 li span:last-child { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .top5 h3 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 14px 0 4px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--ok); outline-offset: 2px; }
   [hidden] { display: none !important; }
+  header { padding: max(18px, env(safe-area-inset-top)) 18px 14px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+  .place { color: var(--muted); font-size: 14px; align-self: center; }
+  h1 { font-size: 23px; line-height: 1.25; margin: 0; grid-column: 1 / -1; text-wrap: balance; }
+  #theme { width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--card); font-size: 18px; }
 
-  .soon-label { background: var(--chip); color: var(--muted); padding: 6px 12px; border-radius: 10px;
-    box-shadow: var(--shadow); white-space: nowrap; font-size: 14px; width: max-content; }
-  .leaflet-tooltip { background: var(--chip); color: var(--ink); border: 0; box-shadow: var(--shadow); border-radius: 10px; }
-  .leaflet-tooltip-top:before { border-top-color: var(--chip); }
+  .mapbox { position: sticky; top: 0; height: 46vh; height: 46svh; min-height: 280px; z-index: 5; box-shadow: var(--shadow); }
+  #map { position: absolute; inset: 0; background: var(--bg); font: inherit; }
+  .layers { position: absolute; z-index: 500; top: 10px; left: 0; right: 0; display: flex; gap: 8px; overflow-x: auto; padding: 0 10px 8px; scrollbar-width: none; pointer-events: none; }
+  .layers::-webkit-scrollbar { display: none; }
+  .layers button { flex: none; pointer-events: auto; border: 0; border-radius: 999px; min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 600; background: var(--card); box-shadow: var(--shadow); }
+  .layers button[aria-pressed="true"] { background: var(--ink); color: var(--card); }
+  .legend { position: absolute; z-index: 500; left: 10px; bottom: 10px; background: var(--card); border-radius: 12px; box-shadow: var(--shadow); padding: 7px 11px; font-size: 12.5px; line-height: 1.35; max-width: calc(100% - 20px); display: grid; gap: 5px; }
+  .legend div { display: flex; flex-wrap: wrap; gap: 3px 11px; align-items: center; }
+  .legend span { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+  .legend button { border: 0; background: none; padding: 2px 0; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 2px; }
+  .legend i { display: inline-block; width: 16px; height: 5px; border-radius: 3px; }
+  .leaflet-container { font: inherit; }
+  .leaflet-control-attribution { font-size: 9px; }
+  #reset { position: absolute; z-index: 500; right: 10px; top: 60px; min-height: 40px; border: 0; border-radius: 12px; background: var(--card); box-shadow: var(--shadow); padding: 0 12px; font-size: 14px; font-weight: 600; }
+  .pin { width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--card); border: 2px solid var(--card); display: grid; place-items: center; font-weight: 700; font-size: 14px; box-shadow: 0 1px 5px rgba(0,0,0,.4); }
+  .pin.on { background: var(--c3); color: var(--on-pin); transform: scale(1.2); }
+  .site { width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid var(--card); display: grid; place-items: center; font-size: 11px; font-weight: 800; line-height: 1; }
+  .site.k0 { background: var(--ok); color: var(--on-pin); }
+  .site.k1 { background: var(--c1); color: #1d2330; border-radius: 4px; }
+  .site.k2 { background: var(--c3); color: var(--on-pin); border-radius: 4px; }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--card); color: var(--ink); }
+  .leaflet-popup-content { margin: 11px 14px; font-size: 14px; line-height: 1.4; }
+
+  main { padding: 20px 14px calc(40px + env(safe-area-inset-bottom)); display: grid; gap: 30px; }
+  h2 { font-size: 19px; margin: 0 4px 2px; }
+  .lead { color: var(--muted); font-size: 14.5px; margin: 0 4px 12px; }
+  .stack { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
+  .item { background: var(--card); border-radius: 16px; overflow: hidden; }
+  .spot > button { width: 100%; display: grid; grid-template-columns: 30px 1fr auto; gap: 12px; align-items: center; text-align: left; background: none; border: 0; padding: 14px 16px; }
+  .num { width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--card); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+  .spot.on .num { background: var(--c3); color: var(--on-pin); }
+  .spot b { display: block; line-height: 1.3; }
+  .spot small { color: var(--muted); font-size: 14px; }
+  .wait { text-align: right; font-weight: 700; font-size: 20px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .wait small { display: block; font-weight: 400; font-size: 12.5px; }
+  .more { padding: 0 16px 16px 58px; font-size: 15px; }
+  .more dl { margin: 0; display: grid; gap: 9px; }
+  .more dt { color: var(--muted); font-size: 13px; }
+  .more dd { margin: 0; }
+  .up { padding: 15px 16px 16px; }
+  .up .top { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 13.5px; }
+  .tag { font-size: 12.5px; font-weight: 700; border-radius: 7px; padding: 3px 9px; }
+  .tag.fix { background: var(--fix-bg); color: var(--fix-ink); }
+  .tag.tried { background: var(--tried-bg); color: var(--tried-ink); }
+  .up h3 { font-size: 17px; line-height: 1.3; margin: 9px 0 5px; }
+  .up p { margin: 0; color: var(--muted); font-size: 15px; }
+  .ba { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+  .ba s { text-decoration: none; color: var(--muted); font-size: 18px; } .ba b { font-size: 22px; }
+  .ba span { color: var(--muted); font-size: 14px; }
+  .link { background: none; border: 0; padding: 8px 0 0; font-weight: 600; font-size: 14.5px; text-decoration: underline; text-underline-offset: 3px; min-height: 36px; }
+  .empty { padding: 16px; } .empty p { margin: 0; color: var(--muted); font-size: 15px; } .empty b { display: block; margin-bottom: 3px; }
+  .meter { position: relative; height: 14px; border-radius: 7px; background: var(--tile); margin: 14px 0 6px; }
+  .meter i { position: absolute; inset: 0 auto 0 0; border-radius: 7px; background: var(--ok); }
+  .meter u { position: absolute; top: -4px; bottom: -4px; width: 3px; border-radius: 2px; background: var(--ink); }
+  .scale { position: relative; height: 20px; font-size: 13px; color: var(--muted); }
+  .scale span { position: absolute; white-space: nowrap; }
+  .links a { display: flex; justify-content: space-between; gap: 12px; padding: 13px 16px; text-decoration: none; border-top: 1px solid var(--line); }
+  .links a:first-child { border-top: 0; } .links small { color: var(--muted); display: block; font-size: 14px; }
+  footer { color: var(--muted); font-size: 13px; padding: 0 4px; }
 
   @media (min-width: 900px) {
-    .sheet { left: 16px; right: auto; bottom: 16px; width: 400px; border-radius: 20px; max-height: calc(100vh - 140px); }
-    .top { right: auto; width: 400px; }
+    body { display: grid; grid-template-columns: 430px 1fr; grid-template-rows: auto 1fr; }
+    header { grid-column: 1; padding: 24px 22px 6px; } main { grid-column: 1; padding: 20px 18px 40px; align-content: start; }
+    .mapbox { grid-column: 2; grid-row: 1 / 3; height: 100vh; }
+    .layers { flex-wrap: wrap; padding: 4px 14px; } .legend { left: 14px; bottom: 14px; }
   }
 </style>
 </head>
 <body>
-<div id="map" aria-label="Map of Calgary"></div>
+<header>
+  <div class="place">South Calgary, weekdays 4–5 pm · simulated</div>
+  <button id="theme" title="Light or dark" aria-label="Switch light or dark">◐</button>
+  <h1 id="headline">Where the afternoon rush gets stuck</h1>
+</header>
 
-<div class="top">
-  <div class="row">
-    <div class="card title"><span>Calgary</span><span>›</span><b>South Calgary</b></div>
-    <button class="card iconbtn" id="theme" title="Light or dark" aria-label="Switch light or dark">◐</button>
+<div class="mapbox">
+  <div id="map" aria-label="Map of south Calgary with the slowest spots numbered"></div>
+  <div class="layers" role="group" aria-label="What to show on the map">
+    <button data-l="slow" aria-pressed="true">Slow roads</button>
+    <button data-l="busy" aria-pressed="false">Busy roads</button>
+    <button data-l="cuts" aria-pressed="false">Shortcuts</button>
+    <button data-l="crash" aria-pressed="false">Crashes</button>
+    <button data-l="match" aria-pressed="false">Model vs. real counts</button>
   </div>
-  <div class="chips">
-    <a class="card chip model" href="model/">The traffic model →</a>
-  </div>
+  <div class="legend" id="legend"></div>
+  <button id="reset" hidden>Whole area</button>
 </div>
 
-<section class="sheet" aria-label="Time of day and numbers">
-  <div class="grab"></div>
-  <div class="seg" role="group" aria-label="What to show">
-    <button id="m-traffic" aria-pressed="true">Traffic</button>
-    <button id="m-crash" aria-pressed="false">Crashes</button>
-  </div>
-  <div class="head"><h2 id="title">Weekday traffic</h2><div class="clock" id="clock">4:30 pm</div></div>
-  <div class="sub" id="sub">Cars per hour on each counted road</div>
-  <svg class="spark" id="spark" viewBox="0 0 96 40" preserveAspectRatio="none" aria-hidden="true"></svg>
-  <input type="range" id="slider" min="0" max="95" value="66" aria-label="Time of day">
-  <div class="ticks"><span>12 am</span><span>6 am</span><span>12 pm</span><span>6 pm</span><span>12 am</span></div>
-
-  <div id="crash-filters" class="filters" hidden>
-    <button class="pill" id="f-allday" aria-pressed="true">All day</button>
-    <button class="pill" id="f-vuln" aria-pressed="false">Pedestrians &amp; cyclists</button>
-    <button class="pill" id="f-unspec" aria-pressed="false">+ unspecified incidents</button>
-  </div>
-
-  <div class="legend">
-    <div class="row2"><span id="legend-title">Cars per hour (both ways)</span><span id="zoomhint">zoom in for roads</span></div>
-    <div class="bar"></div>
-    <div class="lbl" id="legend-lbl"><span>0</span><span>1,500</span><span>3,000</span><span>4,500+</span><span></span></div>
-    <div id="legend-circ" hidden><div class="row2 lbl2"><span>Circles: crashes a year at one signal</span></div>
-      <div class="bar"></div><div class="lbl"><span>0</span><span>2</span><span>4</span><span>6+</span><span></span></div>
-      <div class="key2"><i></i>dots: a crash with a pedestrian or cyclist</div></div>
-  </div>
-
-  <div class="tiles" id="traffic-tiles">
-    <div class="tile"><b id="t-flow">–</b><span id="t-flow-l">cars/h, busiest Macleod section</span></div>
-    <div class="tile"><b id="t-sig">–</b><span>signals in the model</span></div>
-    <a class="tile" href="model/" style="text-decoration:none;color:inherit"><b>→</b><span>the model's score and its pictures</span></a>
-  </div>
-  <div class="tiles" id="crash-tiles" hidden>
-    <div class="tile"><b id="c-total">–</b><span>a year, citywide</span></div>
-    <div class="tile"><b id="c-sig">–</b><span>at signals</span></div>
-    <div class="tile"><b id="c-vuln">–</b><span>with a pedestrian or cyclist</span></div>
-  </div>
-  <div id="crash-top" class="top5" hidden><h3>Signals with the most crashes</h3><ul class="top5" id="top-list"></ul></div>
-
-  <p class="note" id="traffic-note"><span class="badge">Real counts</span> Volumes are the City's newest average weekday counts (2019–2024; each road shows its year). Each
-    road's daily count is spread across the day using the 2019 15-minute counts on Macleod Trail. On the model's
-    counted roads that shape is scaled so each hour from 3 to 7 pm averages the model's own target for that road,
-    and the hours before and after are scaled to meet it without a jump. Delay and A–F grades come once the SUMO model passes its
-    GEH check. Data: <a href="https://data.calgary.ca" target="_blank" rel="noopener">City of Calgary Open Data</a>,
-    <span id="fetched-counts">fetched –</span>.</p>
-  <p class="note" id="crash-note" hidden><span class="badge">Reported incidents</span> From the City's traffic-report feed
-    (<a href="https://data.calgary.ca/d/35ra-9556" target="_blank" rel="noopener">Traffic Incidents</a>), last 5 years:
-    what cameras and operators reported, mostly on major roads. Not police collision records, so not every crash, and no severity.
-    “Per million cars” uses the counted volumes of the roads meeting there (approximate).
-    <span id="fetched-crashes"></span></p>
-</section>
+<main>
+  <section aria-labelledby="h-spots">
+    <h2 id="h-spots">Slowest spots</h2>
+    <p class="lead">Ranked by the total time drivers lose there. Tap one to see it on the map.</p>
+    <ol class="stack" id="spots"></ol>
+  </section>
+  <section aria-labelledby="h-ups">
+    <h2 id="h-ups">Latest</h2>
+    <p class="lead">What changed, and whether it helped.</p>
+    <ul class="stack" id="ups"></ul>
+  </section>
+  <section aria-labelledby="h-ideas">
+    <h2 id="h-ideas">Ideas for Calgary</h2>
+    <p class="lead">Changes that could help real drivers.</p>
+    <div class="item empty"><b>None tested yet</b><p>So far the work has gone into making the model behave like the real roads. The best idea found for each slow spot will show up here.</p></div>
+  </section>
+  <section aria-labelledby="h-trust">
+    <h2 id="h-trust">How far to trust it</h2>
+    <p class="lead">This is a simulation, checked against the City's own car counts.</p>
+    <div class="item up">
+      <b id="score"></b>
+      <div class="meter" aria-hidden="true"><i id="m-now"></i><u id="m-goal"></u></div>
+      <div class="scale"><span id="s-now"></span><span id="s-goal"></span></div>
+      <p>The light timings are estimates too, so use this for exploring ideas, not as engineering advice.</p>
+    </div>
+  </section>
+  <section aria-labelledby="h-behind">
+    <h2 id="h-behind">Behind the scenes</h2>
+    <nav class="item links" style="margin-top:10px">
+      <a href="model/"><span>Lab notebook<small>Every change, the full score, and questions for Jaime</small></span><span>→</span></a>
+      <a href="model/drive.html"><span>Drive along<small>Follow single cars through the model</small></span><span>→</span></a>
+      <a href="model/drivers.html"><span>How the drivers behave<small>What the model assumes about them</small></span><span>→</span></a>
+      <a href="counts.html"><span>Counts and crashes by time of day<small>The City's data, midnight to midnight</small></span><span>→</span></a>
+    </nav>
+  </section>
+  <footer>Roads © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors. Contains information licensed under the
+    <a href="https://data.calgary.ca/d/Open-Data-Terms/u45n-7awa">Open Government Licence – City of Calgary</a>. Simulated with Eclipse SUMO.</footer>
+</main>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
 (async function () {
-  const $ = (id) => document.getElementById(id);
-  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const $ = (id) => document.getElementById(id), root = document.documentElement;
+  const css = (v) => getComputedStyle(root).getPropertyValue(v).trim();
+  const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const fmt = (n) => Math.round(n).toLocaleString("en-CA");
+  let theme = store.get("cts-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  root.dataset.theme = theme;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const wide = () => innerWidth >= 900;
 
-  // ---------- theme ----------
-  const saved = localStorage.getItem("cts-theme");
-  const prefersDark = matchMedia("(prefers-color-scheme: dark)").matches;
-  let theme = saved || (prefersDark ? "dark" : "light");
-  document.documentElement.dataset.theme = theme;
+  let D;
+  try { const r = await fetch("data/home.json"); if (!r.ok) throw 0; D = await r.json(); }
+  catch (e) { $("headline").textContent = "The map data didn't load. Try refreshing the page."; return; }
+
+  // ---------- words ----------
+  const mins = (s) => s < 90 ? "about " + Math.round(s / 10) * 10 + " sec" : (Math.round(s / 30) / 2) + " min";
+  const metres = (m) => m >= 1000 ? (m / 1000).toFixed(1) + " km" : fmt(Math.round(m / 50) * 50) + " m";
+  const top = D.spots[0];
+  $("headline").textContent = `The slowest spot is ${top.road} ${top.way}bound at ${top.cross}, where drivers lose about ${mins(top.delay).replace("about ", "").replace("min", "minutes")}`;
+  function trust(c) {
+    if (!c) return "Unknown. The City has no count close by on this road.";
+    if (c.k === 0) return "Good. The model matches the nearest City count on this road.";
+    const less = c.sim < c.count;
+    return `${c.k === 1 ? "Fair" : "Low"}. At the nearest City count, the model has ${fmt(c.sim)} cars an hour and the City counted ${fmt(c.count)}. ` +
+      (less ? "So this jam is probably worse in the model than on the real road." : "So the model is sending too many cars this way.");
+  }
+  $("spots").innerHTML = D.spots.map((s, i) => `<li class="item spot" data-i="${i}">
+    <button aria-expanded="false"><span class="num">${i + 1}</span><span><b>${esc(s.road)} at ${esc(s.cross)}</b><small>Heading ${s.way}</small></span>
+      <span class="wait">${mins(s.delay)}<small>lost per car</small></span></button>
+    <div class="more" hidden><dl>
+      <div><dt>Backed up</dt><dd>${metres(s.queue)}, with about ${fmt(Math.round(s.cars / 50) * 50)} cars an hour going through</dd></div>
+      <div><dt>Why</dt><dd>${s.why ? esc(s.why) : "Not worked out yet."}</dd></div>
+      <div><dt>How far to trust this one</dt><dd>${trust(s.check)}</dd></div>
+      <div><dt>Best fix so far</dt><dd>None tested yet.</dd></div></dl></div></li>`).join("");
+  const TAG = { fix: "Model fix", tried: "Tried, not kept", idea: "Idea for Calgary" };
+  $("ups").innerHTML = D.updates.map((u, i) => `<li class="item up"><div class="top"><span class="tag ${u.kind}">${TAG[u.kind]}</span>
+    <span>${new Date(u.date + "T12:00").toLocaleDateString("en-CA", { month: "short", day: "numeric" })}</span></div>
+    <h3>${esc(u.title)}</h3><p>${esc(u.text)}</p>
+    <div class="ba"><s>${esc(u.before)}</s><span aria-label="to">→</span><b>${esc(u.after)}</b><span>${esc(u.what)}</span></div>
+    ${u.at ? `<button class="link" data-u="${i}">Show on the map</button>` : ""}</li>`).join("");
+  const S = D.score;
+  $("score").textContent = `${S.pct}% of ${S.sites} counted roads match closely`;
+  $("m-now").style.width = S.pct + "%"; $("m-goal").style.left = `calc(${S.goal}% - 1px)`;
+  $("s-now").textContent = `Now ${S.pct}%`; $("s-now").style.right = 100 - S.pct + "%";
+  $("s-goal").textContent = `Goal ${S.goal}%`; $("s-goal").style.left = S.goal + "%"; $("s-goal").style.transform = "translateX(-50%)";
 
   // ---------- map ----------
-  const map = L.map("map", { preferCanvas: true, zoomControl: false, attributionControl: true, minZoom: 10, maxZoom: 18 })
-    .setView([51.03, -114.06], 11);
-  // review 35: Leaflet's own buttons zoom about the middle of the window, half of which is under the sheet on a
-  // phone, so three taps on "+" left the lit area. These zoom about the middle of the part you can see.
-  const ZoomFree = L.Control.extend({
-    options: { position: "topright" },
-    onAdd() {
-      const box = L.DomUtil.create("div", "leaflet-control-zoom leaflet-bar");
-      for (const [txt, cls, d, lbl] of [["+", "in", 1, "Zoom in"], ["−", "out", -1, "Zoom out"]]) {
-        const a = L.DomUtil.create("a", "leaflet-control-zoom-" + cls, box);
-        a.href = "#"; a.textContent = txt; a.title = lbl; a.setAttribute("role", "button"); a.setAttribute("aria-label", lbl);
-        L.DomEvent.on(a, "click", (e) => { L.DomEvent.preventDefault(e); L.DomEvent.stopPropagation(e); zoomFree(d); });
-      }
-      L.DomEvent.disableClickPropagation(box);
-      return box;
-    },
-  });
-  new ZoomFree().addTo(map);
-  function freeCentre() {
-    const sheet = document.querySelector(".sheet").getBoundingClientRect();
-    return innerWidth >= 900 ? L.point((sheet.right + innerWidth) / 2, innerHeight / 2)
-      : L.point(innerWidth / 2, Math.max(60, sheet.top / 2 + 40));
-  }
-  function zoomFree(d) {
-    const z = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), map.getZoom() + d));
-    map.setZoomAround(freeCentre(), z);
-  }
-  const tiles = {
-    light: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-    dark: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-    lightLabels: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-    darkLabels: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-  };
-  const attrib = 'Esri, HERE, Garmin, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · City of Calgary';
+  const map = L.map("map", { zoomControl: false, zoomSnap: 0.25, minZoom: 10, maxZoom: 18, renderer: L.canvas({ padding: 0.4, tolerance: 7 }) });
+  const [W, So, E, N] = D.bbox, home = L.latLngBounds([So, W], [N, E]);
+  // leave room for the layer buttons above and the key below
+  const fit = (anim) => map.fitBounds(home, { paddingTopLeft: [10, 58], paddingBottomRight: [10, 44], animate: anim && !calm });
+  fit(false);
+  const T = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_";
+  const tile = (k) => L.tileLayer(`${T}${theme === "dark" ? "Dark" : "Light"}_Gray_${k}/MapServer/tile/{z}/{y}/{x}`,
+    { maxZoom: 19, maxNativeZoom: 16, attribution: "Esri, HERE, Garmin, © OpenStreetMap · City of Calgary", ...(k === "Reference" ? { pane: "labels" } : {}) });
   map.createPane("labels"); map.getPane("labels").style.zIndex = 450; map.getPane("labels").style.pointerEvents = "none";
-  let base = L.tileLayer(tiles[theme], { attribution: attrib, maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
-  let labels = L.tileLayer(tiles[theme + "Labels"], { pane: "labels", maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
+  let base = tile("Base").addTo(map), names = tile("Reference").addTo(map);
 
-  // ---------- data ----------
-  const [signals, volumes, profiles, model] = await Promise.all(
-    ["data/signals.geojson", "data/volumes.geojson", "data/profiles.json", "data/model.json"].map((u) => fetch(u).then((r) => r.json())));
-  let incidents = null; // loaded the first time Crashes is opened
-  // review 26: say when the data were fetched, from the files themselves
-  const day = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
-  if (volumes.fetched) $("fetched-counts").textContent = "fetched " + day(volumes.fetched);
-
-  // Shape of an average weekday: share of the daily total in each 15-minute bin.
-  const shape = new Array(96).fill(0);
-  let shapeCount = 0;
-  for (const st of Object.values(profiles)) for (const d of Object.values(st.directions)) {
-    const total = d.per_15min.reduce((a, b) => a + b, 0);
-    d.per_15min.forEach((v, i) => (shape[i] += v / total));
-    shapeCount++;
+  const on = { slow: true, busy: false, cuts: false, crash: false, match: false };
+  const pairs = (a) => { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; };
+  // each direction sits on its own right-hand side, moved over by half its drawn width
+  function beside(pts, px) {
+    const z = map.getZoom(), p = pts.map((q) => map.project(q, z)), out = [];
+    for (let i = 0; i < p.length; i++) {
+      const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+      out.push(map.unproject([p[i].x - dy / l * px, p[i].y + dx / l * px], z));
+    }
+    return out;
   }
-  for (let i = 0; i < 96; i++) shape[i] /= shapeCount;
-  const perHour = (adwt, i) => adwt * shape[i] * 4;   // 15-min share × 4 = hourly rate
-  // review 35: on the model's counted roads, use the road's own hourly target (both directions) where there is one;
-  // the one Macleod day shape was 15-18% under the targets on Blackfoot and Heritage.
-  // review 36: the target hours handed over to the day shape with a step at 3 pm and 7 pm (median +18% and -25%).
-  // Now the day shape itself is scaled for each road: in each target hour so its hourly mean is the target, and
-  // before and after by the nearest target hour's factor, so the line has no step and keeps its 15-minute shape.
-  const shapeHour = (h) => shape[4 * h] + shape[4 * h + 1] + shape[4 * h + 2] + shape[4 * h + 3];
-  const hours = (t) => Object.keys(t).map(Number).sort((a, b) => a - b);
-  const factor = (p, h) => {
-    const t = model.sections[p.name];
-    if (!t || !p.adwt) return null;
-    const hs = hours(t), hh = Math.min(hs[hs.length - 1], Math.max(hs[0], h));
-    return t[String(hh)] / (p.adwt * shapeHour(hh));
-  };
-  const target = (p, i) => { const t = model.sections[p.name]; const v = t && t[String(Math.floor(i / 4))]; return v == null ? null : v; };
-  const flowOf = (p, i) => { const k = factor(p, Math.floor(i / 4)); return perHour(p.adwt, i) * (k == null ? 1 : k); };
-
-  // What the model covers: its network's box, built with the pages (data/model.json, from the adopted run).
-  // review 35: this was the first download box, so 13 of the 37 counted sections showed "coming soon".
-  const [BW, BS, BE, BN] = model.bbox;
-  const inBox = ([lon, lat]) => lon >= BW && lon <= BE && lat >= BS && lat <= BN;
-  // review 36: lit = a road the model has (its counted sections, and City roads that lie on its network),
-  // listed at build time in model.json; the box only frames the map
-  const LIT = new Set(model.lit);
-  const isLive = (f) => LIT.has(f.properties.name);
-
-  // ---------- colour scale: the jam map's four steps, blue → yellow → orange → dark red (review 26: the old
-  // green-to-red blend was hard to read with colour blindness). Steps, not a blend, so each colour means one band.
-  function ramp(frac) {
-    const stops = [css("--s0"), css("--s1"), css("--s2"), css("--s3")];
-    return stops[Math.min(3, Math.floor(Math.max(0, Math.min(1, frac)) * 4))];
-  }
-  const colour = (vph) => ramp(vph / 6000);
-
-  // ---------- roads (volume lines) ----------
-  const roadLayer = L.geoJSON(volumes, {
-    style: () => ({ weight: 4, opacity: 0.9, lineCap: "round" }),
-    onEachFeature: (f, layer) => layer.bindTooltip("", { sticky: true }),
+  const HOW = ["Moving well", "Slow", "Queued", "Jammed"];
+  const roads = D.roads.map(([g, k, cars, pct, name]) => {
+    const l = L.polyline([], { lineCap: "round", interactive: true }); l.pts = pairs(g); l.k = k; l.cars = cars;
+    l.bindPopup(`<b>${esc(name || "Ramp")}</b><br>${HOW[k]}<br>${fmt(cars)} cars an hour, at ${pct}% of the speed limit`);
+    return l.addTo(map);
   });
+  const cuts = L.layerGroup(D.cuts.map(([g, cars, name]) => L.polyline(pairs(g), { weight: 5, lineCap: "round", dashArray: "2 8" })
+    .bindPopup(`<b>${esc(name)}</b><br>Used as a shortcut: ${fmt(cars)} cars an hour, and almost none of them start or end here`)));
+  const years = `${D.crash_from.slice(0, 4)}–${D.crash_to.slice(0, 4)}`;
+  const crash = L.layerGroup(D.crashes.map(([la, lo, n, name]) => L.circleMarker([la, lo], { radius: 5 + 3.2 * Math.sqrt(n), weight: 2, fillOpacity: 0.28 })
+    .bindPopup(`<b>${esc(name)}</b><br>About ${n} reported crashes a year (${years})`)));
+  const MARK = ["✓", "~", "✕"], SAYS = ["Close match", "Fair match", "Miss"];
+  const match = L.layerGroup(D.sites.map((s) => L.marker(s.at, { alt: SAYS[s.k], icon: L.divIcon({ className: "", iconSize: [17, 17], html: `<div class="site k${s.k}">${MARK[s.k]}</div>` }) })
+    .bindPopup(`<b>${esc(s.road)}</b><br>${SAYS[s.k]}: the model has ${fmt(s.sim)} cars an hour, the City counted ${fmt(s.count)} (${s.year})`)));
 
-  // ---------- hex grid (zoomed out) ----------
-  // Pointy-top hexes about 1.2 km across, laid out in local metres.
-  const R = 700, lat0 = 51.04, mPerDegLat = 110540, mPerDegLon = 111320 * Math.cos(lat0 * Math.PI / 180);
-  const toXY = ([lon, lat]) => [(lon + 114.06) * mPerDegLon, (lat - lat0) * mPerDegLat];
-  const toLL = ([x, y]) => [lat0 + y / mPerDegLat, -114.06 + x / mPerDegLon];
-  const metres = (a, b) => Math.hypot((a[0] - b[0]) * mPerDegLon, (a[1] - b[1]) * mPerDegLat);
-  function hexKey([x, y]) {
-    const q = (Math.sqrt(3) / 3 * x - y / 3) / R, r = (2 / 3 * y) / R;
-    let rx = Math.round(q), rz = Math.round(r), ry = Math.round(-q - r);
-    const dx = Math.abs(rx - q), dz = Math.abs(rz - r), dy = Math.abs(ry + q + r);
-    if (dx > dy && dx > dz) rx = -ry - rz; else if (dy <= dz) rz = -rx - ry;
-    return rx + "," + rz;
-  }
-  function hexPoly(key) {
-    const [q, r] = key.split(",").map(Number);
-    const cx = R * Math.sqrt(3) * (q + r / 2), cy = R * 1.5 * r;
-    return Array.from({ length: 6 }, (_, i) => {
-      const a = Math.PI / 180 * (60 * i - 30);
-      return toLL([cx + R * Math.cos(a), cy + R * Math.sin(a)]);
-    });
-  }
-  // City footprint = every hex that holds a signal or a counted road.
-  const hexes = new Map(); // key -> {key, live, segs, crashes}
-  const touch = (k) => hexes.get(k) || hexes.set(k, { key: k, live: false, segs: new Set(), crashes: 0 }).get(k);
-  for (const f of signals.features) touch(hexKey(toXY(f.geometry.coordinates)));
-  volumes.features.forEach((f, idx) => {
-    const live = isLive(f);
-    for (const line of f.geometry.coordinates) for (const p of line) {
-      const h = touch(hexKey(toXY(p)));
-      h.segs.add(idx);
-      if (live) h.live = true;
+  let sel = -1, last = "slow", allKeys = false;   // on a phone the key shows the layer switched on last, so it never covers the map
+  const pins = D.spots.map((s, i) => L.marker(s.at, { zIndexOffset: 1000, alt: `Slow spot ${i + 1}: ${s.road} at ${s.cross}`,
+    icon: L.divIcon({ className: "", iconSize: [28, 28], html: `<div class="pin">${i + 1}</div>` }) }).on("click", () => pick(i, true)).addTo(map));
+  // three of the spots meet at Southland Dr: nudge pins apart until they no longer cover each other
+  function placePins() {
+    const z = map.getZoom(), p = D.spots.map((s) => map.project(s.at, z)), GAP = 31;
+    for (let r = 0; r < 40; r++) for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length; j++) {
+      let dx = p[j].x - p[i].x, dy = p[j].y - p[i].y, d = Math.hypot(dx, dy);
+      if (d >= GAP) continue;
+      if (d < 0.01) { dx = 1; dy = 0; d = 1; }
+      const m = (GAP - Math.min(d, GAP)) / 2 + 0.2, ux = dx / d * m, uy = dy / d * m;
+      p[i].x -= ux; p[i].y -= uy; p[j].x += ux; p[j].y += uy;
     }
-  });
-  const hexLayer = L.layerGroup();
-  const hexShapes = [];
-  for (const [key, h] of hexes) {
-    const poly = L.polygon(hexPoly(key), { weight: 1.2, fillOpacity: 1 });
-    poly.hex = h;
-    poly.bindTooltip("", { sticky: true });
-    hexShapes.push(poly);
-    hexLayer.addLayer(poly);
+    pins.forEach((m, i) => m.setLatLng(map.unproject(p[i], z)));
   }
-  const soonMarker = L.marker([51.14, -114.09], {
-    icon: L.divIcon({ className: "", // review 30: on a phone the label ran under the zoom buttons; there it sits left of its point
-    html: '<div class="soon-label" style="transform:translate(' + (innerWidth < 600 ? "-62%" : "-50%") + ',-50%)">Rest of Calgary · coming soon</div>', iconSize: [0, 0] }),
-    interactive: false,
-  });
-
-  // ---------- signals (zoomed in) ----------
-  const FULL = ["Traffic signal", "Traffic signal T intersection", "1/2 signal", "1/4 signal"];
-  // review 35: the tile counts the model's own signals; a City signal is drawn as the model's when it is within
-  // 60 m of a junction the model controls with a light
-  const nearModel = (f) => { const [lon, lat] = f.geometry.coordinates;
-    return model.signal_nodes.some(([x, y]) => metres([x, y], [lon, lat]) < 60); };
-  for (const f of signals.features) f.properties.corridor = nearModel(f);
-  $("t-sig").textContent = model.signals;
-  const sigLayer = L.geoJSON(signals, {
-    filter: (f) => FULL.includes(f.properties.type),
-    pointToLayer: (f, ll) => L.circleMarker(ll, { radius: f.properties.corridor ? 6 : 3.5 }),
-    onEachFeature: (f, layer) => layer.bindTooltip(
-      `<b>${f.properties.name}</b><br>${f.properties.type}` +
-      (f.properties.corridor ? "<br>Grade: after calibration" : "<br>Coming soon")),
-  });
-
-  // ---------- crash layers ----------
-  const crashSigLayer = L.layerGroup();   // signals sized by crashes
-  const crashDotLayer = L.layerGroup();   // individual crashes away from signals (close zoom)
-  let crashBySignal = new Map();          // signal index -> {n, vuln, hours[24]}
-
-  // Cars entering an intersection a day ≈ sum of the counted two-way volumes of the roads that meet there.
-  function enteringVolume(f) {
-    const c = f.geometry.coordinates, byRoad = new Map();
-    for (const v of volumes.features) {
-      if (!v.properties.adwt) continue;
-      const near = v.geometry.coordinates.some((ln) => ln.some((p) => metres(p, c) < 60));
-      if (!near) continue;
-      const road = v.properties.name.replace(/[0-9_]+[A-Z]?$/, "");
-      byRoad.set(road, Math.max(byRoad.get(road) || 0, v.properties.adwt));
+  function draw() {
+    const z = map.getZoom(), grow = Math.max(0.75, Math.min(2.2, 1 + (z - 13) * 0.35));
+    const C = [0, 1, 2, 3].map((k) => css("--c" + k)), plain = css("--plain");
+    for (const l of roads) {
+      let w = on.busy ? 1 + 7 * Math.min(1, l.cars / 5000) : on.slow ? [1.8, 2.8, 3.8, 5][l.k] : 1.4;
+      w *= grow;
+      l.setStyle({ color: on.slow ? C[l.k] : plain, weight: w, opacity: 1 });
+      l.setLatLngs(beside(l.pts, w / 2 + 0.4));
     }
-    return byRoad.size ? [...byRoad.values()].reduce((a, b) => a + b, 0) : 0;
+    cuts.eachLayer((l) => l.setStyle({ color: css("--cut") }));
+    crash.eachLayer((l) => l.setStyle({ color: css("--ink"), fillColor: css("--ink") }));
+    for (const [k, g] of [["cuts", cuts], ["crash", crash], ["match", match]]) on[k] ? g.addTo(map) : g.remove();
+    const dot = (c, h) => `<i style="background:${c}${h ? ";height:" + h + "px" : ""}"></i>`, rows = [];
+    if (on.slow) rows.push("slow", HOW.map((t, k) => `<span>${dot(C[k])}${t}</span>`).join(""));
+    if (on.busy) rows.push("busy", `<span>${dot(plain, 2)}Quiet</span><span>${dot(plain, 9)}Busy: thicker means more cars</span>`);
+    if (on.cuts) rows.push("cuts", `<span><i style="height:0;background:none;border-top:4px dotted var(--cut);border-radius:0"></i>Side street used as a shortcut</span>`);
+    if (on.crash) rows.push("crash", `<span><i style="width:13px;height:13px;border-radius:50%;background:none;border:2px solid var(--ink)"></i>Bigger means more reported crashes</span>`);
+    if (on.match) rows.push("match", SAYS.map((t, k) => `<span><b class="site k${k}">${MARK[k]}</b>${t}</span>`).join(""));
+    const n = rows.length / 2, few = !wide() && n > 1 && !allKeys, keep = Math.max(0, rows.indexOf(last));
+    $("legend").innerHTML = rows.filter((_, i) => i % 2 && (!few || i === keep + 1)).map((r) => `<div>${r}</div>`).join("")
+      + (!wide() && n > 1 ? `<button>${few ? "Key for all " + n + " layers" : "Show less"}</button>` : "");
+    $("legend").hidden = !n;
   }
+  map.on("zoomend", () => { draw(); placePins(); });
+  map.on("moveend", () => { $("reset").hidden = map.getZoom() < map.getBoundsZoom(home) + 0.8; });
+  draw(); placePins();
 
-  // ---------- state ----------
-  let mode = "traffic";
-  const filt = { allDay: true, vuln: false, unspec: false };
-  const fmt = (n) => Math.round(n).toLocaleString("en-CA");
-  const fmt1 = (n) => (n >= 10 ? fmt(n) : n.toFixed(1));
-  function timeLabel(i) {
-    const h = Math.floor(i / 4), m = (i % 4) * 15, ap = h < 12 ? "am" : "pm", hh = ((h + 11) % 12) + 1;
-    return `${hh}:${String(m).padStart(2, "0")} ${ap}`;
+  const go = (at, z) => calm ? map.setView(at, z) : map.flyTo(at, z, { duration: 0.8 });
+  function pick(i, fromMap) {
+    sel = sel === i && !fromMap ? -1 : i;
+    document.querySelectorAll(".spot").forEach((el, k) => { const o = k === sel; el.classList.toggle("on", o);
+      el.querySelector("button").setAttribute("aria-expanded", o); el.querySelector(".more").hidden = !o; });
+    pins.forEach((m, k) => m.getElement().firstChild.classList.toggle("on", k === sel));
+    map.closePopup();
+    if (sel < 0) return fit(true);
+    go(D.spots[i].at, 15.25);
+    const el = document.querySelector(`.spot[data-i="${i}"]`), r = el.getBoundingClientRect();
+    const top = wide() ? 20 : document.querySelector(".mapbox").offsetHeight + 12;
+    if (fromMap || r.bottom > innerHeight || r.top < top) scrollBy({ top: r.top - top, behavior: calm ? "auto" : "smooth" });
   }
-  const hourLabel = (h) => `${((h + 11) % 12) + 1} ${h % 24 < 12 ? "am" : "pm"}`;
-
-  // Which incident kinds to show, and whether an hour is inside the ±1 h window.
-  const kindOk = () => { const want = filt.vuln ? [2] : filt.unspec ? [0, 1, 2] : [1, 2]; return (k) => want.includes(k); };
-  function crashFilter() {
-    const hour = Math.floor(+$("slider").value / 4), kOk = kindOk();
-    return (k, h) => kOk(k) && (filt.allDay || Math.abs(((h - hour + 36) % 24) - 12) <= 1);
-  }
-
-  // ---------- redraw ----------
-  function drawTraffic() {
-    const i = +$("slider").value;
-    $("clock").textContent = timeLabel(i);
-    const soon = css("--soon"), edge = css("--soon-edge");
-    roadLayer.eachLayer((l) => {
-      const p = l.feature.properties, live = isLive(l.feature);
-      const v = flowOf(p, i), est = target(p, i) == null;
-      l.setStyle(live ? { color: colour(v), weight: 5, opacity: 1 } : { color: css("--muted"), weight: 2, opacity: 0.35 });
-      l.setTooltipContent(live
-        ? `<b>${p.name}</b><br>${fmt(v)} cars/h now${est ? (factor(p, Math.floor(i / 4)) == null ? " (estimated from the daily count)" : " (estimated: the day's shape, scaled to the model's 3–7 pm targets)") : " (the model's target for this hour)"} · ${fmt(p.adwt)} a day<br><span style="opacity:.7">counted ${p.year}</span>`
-        : `<b>${p.name}</b><br>Coming soon`);
-    });
-    for (const poly of hexShapes) {
-      const h = poly.hex;
-      if (!h.live) { poly.setStyle({ color: edge, fillColor: soon }); poly.setTooltipContent("Coming soon"); continue; }
-      let v = 0;
-      for (const idx of h.segs) if (isLive(volumes.features[idx])) v = Math.max(v, flowOf(volumes.features[idx].properties, i));
-      poly.setStyle({ color: edge, fillColor: colour(v) });
-      poly.setTooltipContent(`Busiest counted road: ${fmt(v)} cars/h`);
-    }
-    sigLayer.eachLayer((l) => l.setStyle(l.feature.properties.corridor
-      ? { color: css("--sheet"), weight: 2, fillColor: css("--ink"), fillOpacity: 1 }
-      : { color: css("--muted"), weight: 1, fillColor: css("--muted"), fillOpacity: 0.4 }));
-    const mac = volumes.features.filter((f) => isLive(f) && /MACLEOD/.test(f.properties.name));
-    $("t-flow").textContent = fmt(Math.max(...mac.map((f) => flowOf(f.properties, i))));
-  }
-
-  function drawCrashes() {
-    const i = +$("slider").value, hour = Math.floor(i / 4);
-    $("clock").textContent = filt.allDay ? "All day" : `${hourLabel(hour - 1 + 24)}–${hourLabel(hour + 2)}`;
-    const years = incidents.years, P = incidents.points, ok = crashFilter();
-    for (const h of hexes.values()) h.crashes = 0;
-    crashBySignal = new Map();
-    let total = 0, atSig = 0, vuln = 0;
-    const dots = [];
-    for (let k = 0; k < P.length; k += 6) {
-      const kind = P[k + 4], hr = P[k + 2];
-      if (!ok(kind, hr)) continue;
-      const ll = [(P[k] + incidents.lon0) / 1e4, (P[k + 1] + incidents.lat0) / 1e4];
-      total++; if (kind === 2) vuln++;
-      touch(hexKey(toXY(ll))).crashes++;
-      const s = P[k + 5];
-      if (s >= 0) {
-        atSig++;
-        const c = crashBySignal.get(s) || crashBySignal.set(s, { n: 0, vuln: 0, hours: new Array(24).fill(0) }).get(s);
-        c.n++; if (kind === 2) c.vuln++; c.hours[hr]++;
-      } else dots.push([ll[1], ll[0], kind]);
-    }
-    // Hexes: crashes per year in the cell
-    const edge = css("--soon-edge");
-    for (const poly of hexShapes) {
-      const n = poly.hex.crashes / years;
-      poly.setStyle({ color: edge, fillColor: n > 0 ? ramp(n / 20) : css("--soon") });
-      poly.setTooltipContent(`${fmt1(n)} reported crashes a year in this cell`);
-    }
-    // Signals: circles sized and coloured by crashes per year
-    crashSigLayer.clearLayers();
-    const ranked = [...crashBySignal.entries()].sort((a, b) => b[1].n - a[1].n);
-    for (const [idx, c] of ranked) {
-      const f = signals.features[idx], perYr = c.n / years;
-      const ll = [f.geometry.coordinates[1], f.geometry.coordinates[0]];
-      const m = L.circleMarker(ll, { radius: 4 + Math.min(10, Math.sqrt(perYr) * 3), color: css("--sheet"), weight: 1.5,
-        fillColor: ramp(perYr / 8), fillOpacity: 0.95 });
-      m.bindTooltip(() => signalTip(idx, c), { direction: "top", offset: [0, -6] });
-      m.on("click", () => flyAbove(ll, 17));
-      crashSigLayer.addLayer(m);
-    }
-    crashDotLayer.clearLayers();
-    for (const [lat, lon, kind] of dots) crashDotLayer.addLayer(L.circleMarker([lat, lon],
-      { radius: 2.5, weight: 0, fillColor: kind === 2 ? css("--cut") : css("--muted"), fillOpacity: 0.7, interactive: false }));
-    $("c-total").textContent = fmt(total / years);
-    $("c-sig").textContent = total ? Math.round(100 * atSig / total) + "%" : "–";
-    $("c-vuln").textContent = fmt(vuln / years);
-    $("top-list").innerHTML = ranked.slice(0, 6).map(([idx, c]) =>
-      `<li data-i="${idx}"><span>${signals.features[idx].properties.name}</span><span>${fmt1(c.n / years)} / yr</span></li>`).join("");
-    for (const li of $("top-list").children) li.onclick = () => {
-      const f = signals.features[+li.dataset.i];
-      flyAbove([f.geometry.coordinates[1], f.geometry.coordinates[0]], 16);
-    };
-  }
-
-  function signalTip(idx, c) {
-    const f = signals.features[idx], years = incidents.years, perYr = c.n / years;
-    const enter = enteringVolume(f);
-    const rate = enter ? perYr / (enter * 365 / 1e6) : null;
-    const peak = c.hours.indexOf(Math.max(...c.hours));
-    return `<b>${f.properties.name}</b><br>${fmt1(perYr)} reported crashes a year` +
-      (c.vuln ? `<br>${fmt1(c.vuln / years)} a year with a pedestrian or cyclist` : "") +
-      (rate ? `<br>≈ ${rate.toFixed(2)} per million cars entering` : "") +
-      `<br><span style="opacity:.7">busiest hour: ${hourLabel(peak)}</span>`;
-  }
-
-  function draw() { mode === "traffic" ? drawTraffic() : drawCrashes(); }
-
-  function setZoomLayers() {
-    const z = map.getZoom(), showHex = z < 13;
-    for (const l of [hexLayer, soonMarker, roadLayer, sigLayer, crashSigLayer, crashDotLayer]) l.remove();
-    if (showHex) { hexLayer.addTo(map); if (mode === "traffic") soonMarker.addTo(map); }
-    else if (mode === "traffic") { roadLayer.addTo(map); if (z >= 14) sigLayer.addTo(map); }
-    else { if (z >= 15) crashDotLayer.addTo(map); crashSigLayer.addTo(map); }
-    $("zoomhint").textContent = mode === "traffic"
-      ? (showHex ? "tap the coloured cells, or zoom in" : z >= 14 ? "dots are signals" : "zoom in for signals")
-      : (showHex ? "zoom in for intersections" : z >= 15 ? "small dots: crashes away from signals" : "circles are signals");
-  }
-  map.on("zoomend", setZoomLayers);
-
-  // Zoom to a point, centred in the part of the map the sheet doesn't cover.
-  function flyAbove(latlng, z) {
-    const sheet = document.querySelector(".sheet").getBoundingClientRect();
-    const wide = innerWidth >= 900;
-    const pt = map.project(latlng, z).add(wide ? [-(sheet.right) / 2, 0] : [0, (innerHeight - sheet.top) / 2]);
-    map.flyTo(map.unproject(pt, z), z);
-  }
-  hexLayer.eachLayer((p) => p.on("click", () => (mode === "crash" || p.hex.live) && flyAbove(p.getBounds().getCenter(), 14)));
-
-  // ---------- sparkline: traffic shape, or crashes by hour ----------
-  function drawSpark() {
-    let series;
-    if (mode === "traffic") series = shape;
-    else {
-      const byHour = new Array(24).fill(0), P = incidents.points, ok = kindOk();
-      for (let k = 0; k < P.length; k += 6) if (ok(P[k + 4])) byHour[P[k + 2]]++;
-      series = Array.from({ length: 96 }, (_, i) => byHour[Math.floor(i / 4)]);
-    }
-    const max = Math.max(...series) || 1;
-    const pts = series.map((v, i) => `${i},${40 - (v / max) * 36}`).join(" L");
-    $("spark").innerHTML = `<path class="area" d="M0,40 L${pts} L95,40 Z"/>`;
-  }
-
-  // ---------- modes ----------
-  async function setMode(m) {
-    if (m === "crash" && !incidents) {
-      $("title").textContent = "Loading crashes…";
-      incidents = await fetch("data/incidents.json").then((r) => r.json());
-      incidents.years = (new Date(incidents.to) - new Date(incidents.from)) / 3.156e10;
-      $("fetched-crashes").textContent = "Feed from " + day(incidents.from) + " to " + day(incidents.to) + ", as fetched.";
-    }
-    mode = m;
-    $("m-traffic").setAttribute("aria-pressed", m === "traffic");
-    $("m-crash").setAttribute("aria-pressed", m === "crash");
-    const crash = m === "crash";
-    for (const id of ["crash-filters", "crash-tiles", "crash-top", "crash-note"]) $(id).hidden = !crash;
-    for (const id of ["traffic-tiles", "traffic-note"]) $(id).hidden = crash;
-    $("title").textContent = crash ? "Reported crashes" : "Weekday traffic";
-    $("sub").textContent = crash ? "Last 5 years, by time of day" : "Cars per hour on each counted road";
-    $("legend-title").textContent = crash ? "Cells: crashes a year in the cell" : "Cars per hour (both ways)";
-    $("legend-lbl").innerHTML = crash ? "<span>0</span><span>5</span><span>10</span><span>15+</span><span></span>"
-                                      : "<span>0</span><span>1,500</span><span>3,000</span><span>4,500+</span><span></span>";
-    $("legend-circ").hidden = !crash;
-    setZoomLayers(); drawSpark(); draw();
-  }
-  $("m-traffic").onclick = () => setMode("traffic");
-  $("m-crash").onclick = () => setMode("crash");
-  for (const [id, key] of [["f-allday", "allDay"], ["f-vuln", "vuln"], ["f-unspec", "unspec"]]) {
-    $(id).onclick = () => {
-      filt[key] = !filt[key];
-      if (key === "vuln" && filt.vuln) filt.unspec = false;
-      if (key === "unspec" && filt.unspec) filt.vuln = false;
-      for (const [i2, k2] of [["f-allday", "allDay"], ["f-vuln", "vuln"], ["f-unspec", "unspec"]]) $(i2).setAttribute("aria-pressed", filt[k2]);
-      drawSpark(); draw();
-    };
-  }
-
-  // ---------- wire up ----------
-  $("slider").addEventListener("input", () => {
-    if (mode === "crash" && filt.allDay) { filt.allDay = false; $("f-allday").setAttribute("aria-pressed", false); }
-    draw();
-  });
-  $("theme").addEventListener("click", () => {
-    theme = theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem("cts-theme", theme);
-    base.setUrl(tiles[theme]); labels.setUrl(tiles[theme + "Labels"]);
-    draw();
-  });
-  // Open on the model's area (review 35: it opened on all of Calgary with 11 small cells), framed in the space
-  // the sheet leaves free.
-  function frameCity() {
-    const sheet = document.querySelector(".sheet").getBoundingClientRect();
-    const wide = innerWidth >= 900;
-    map.fitBounds([[BS, BW], [BN, BE]], {
-      paddingTopLeft: [wide ? sheet.right + 16 : 10, 120],
-      paddingBottomRight: [10, wide ? 16 : innerHeight - sheet.top + 10],
-    });
-  }
-  frameCity();
-  setZoomLayers();
-  drawSpark();
-  draw();
+  $("spots").addEventListener("click", (e) => { const b = e.target.closest(".spot > button"); if (b) pick(+b.parentNode.dataset.i, false); });
+  $("ups").addEventListener("click", (e) => { const b = e.target.closest("[data-u]"); if (!b) return;
+    const u = D.updates[+b.dataset.u]; go(u.at, 15.5); L.popup().setLatLng(u.at).setContent(esc(u.title)).openOn(map); });
+  document.querySelector(".layers").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return;
+    on[b.dataset.l] = !on[b.dataset.l]; if (on[b.dataset.l]) last = b.dataset.l; allKeys = false; b.setAttribute("aria-pressed", on[b.dataset.l]); draw(); });
+  $("legend").addEventListener("click", (e) => { if (e.target.closest("button")) { allKeys = !allKeys; draw(); } });
+  $("reset").onclick = () => { map.closePopup(); sel < 0 ? fit(true) : pick(sel, false); };
+  $("theme").onclick = () => { theme = theme === "dark" ? "light" : "dark"; root.dataset.theme = theme; store.set("cts-theme", theme);
+    base.remove(); names.remove(); base = tile("Base").addTo(map); names = tile("Reference").addTo(map); draw(); };
+  let was = innerWidth;
+  addEventListener("resize", () => { map.invalidateSize(); if (innerWidth !== was) { was = innerWidth; fit(false); draw(); } });
 })();
 </script>
 </body>
