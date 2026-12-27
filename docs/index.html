@@ -55,7 +55,7 @@
   .leaflet-popup-content { margin: 11px 14px; font-size: 14px; line-height: 1.4; }
 
   main { padding: 20px 14px calc(40px + env(safe-area-inset-bottom)); display: grid; gap: 30px; }
-  h2 { font-size: 19px; margin: 0 4px 2px; }
+  h2 { scroll-margin-top: calc(46svh + 14px); font-size: 19px; margin: 0 4px 2px; }
   .lead { color: var(--muted); font-size: 14.5px; margin: 0 4px 12px; }
   .stack { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
   .item { background: var(--card); border-radius: 16px; overflow: hidden; }
@@ -94,7 +94,7 @@
   @media (min-width: 900px) {
     body { display: grid; grid-template-columns: 430px 1fr; grid-template-rows: auto 1fr; }
     header { grid-column: 1; padding: 24px 22px 6px; } main { grid-column: 1; padding: 20px 18px 40px; align-content: start; }
-    .mapbox { grid-column: 2; grid-row: 1 / 3; height: 100vh; }
+    .mapbox { grid-column: 2; grid-row: 1 / 3; height: 100vh; } h2 { scroll-margin-top: 20px; }
     .layers { flex-wrap: wrap; padding: 4px 14px; } .legend { left: 14px; bottom: 14px; }
   }
 </style>
@@ -132,7 +132,7 @@
   </section>
   <section aria-labelledby="h-ideas">
     <h2 id="h-ideas">Ideas for Calgary</h2>
-    <p class="lead">Changes that could help real drivers.</p>
+    <p class="lead">Changes that could help real drivers, one for each slow spot above.</p>
     <div class="item empty"><b>None tested yet</b><p>So far the work has gone into making the model behave like the real roads. The best idea found for each slow spot will show up here.</p></div>
   </section>
   <section aria-labelledby="h-trust">
@@ -195,7 +195,7 @@
       <div><dt>Backed up</dt><dd>${metres(s.queue)}, with about ${fmt(Math.round(s.cars / 50) * 50)} cars an hour going through</dd></div>
       <div><dt>Why</dt><dd>${s.why ? esc(s.why) : "Not worked out yet."}</dd></div>
       <div><dt>How far to trust this one</dt><dd>${trust(s.check)}</dd></div>
-      <div><dt>Best fix so far</dt><dd>None tested yet.</dd></div></dl></div></li>`).join("");
+      <div><dt>Ideas to fix it</dt><dd>None tested yet. When one is, it will show up here and under <a href="#h-ideas">Ideas for Calgary</a>.</dd></div></dl></div></li>`).join("");
   const TAG = { fix: "Model fix", tried: "Tried, not kept", idea: "Idea for Calgary" };
   $("ups").innerHTML = D.updates.map((u, i) => `<li class="item up"><div class="top"><span class="tag ${u.kind}">${TAG[u.kind]}</span>
     <span>${new Date(u.date + "T12:00").toLocaleDateString("en-CA", { month: "short", day: "numeric" })}</span></div>
