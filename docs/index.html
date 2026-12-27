@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-512.png">
+<meta name="apple-mobile-web-app-title" content="YYC Traffic">
 <title>Calgary traffic: where it's slow, and what might fix it</title>
 <meta name="description" content="The slowest spots in south Calgary's afternoon rush, from a traffic simulation checked against City counts.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -109,8 +112,8 @@
 <div class="mapbox">
   <div id="map" aria-label="Map of south Calgary with the slowest spots numbered"></div>
   <div class="layers" role="group" aria-label="What to show on the map">
-    <button data-l="slow" aria-pressed="true">Slow roads</button>
-    <button data-l="busy" aria-pressed="false">Busy roads</button>
+    <button data-l="slow" aria-pressed="true">Road speeds</button>
+    <button data-l="busy" aria-pressed="false">Traffic volume</button>
     <button data-l="cuts" aria-pressed="false">Shortcuts</button>
     <button data-l="crash" aria-pressed="false">Crashes</button>
     <button data-l="match" aria-pressed="false">Model vs. real counts</button>
@@ -231,7 +234,7 @@
     }
     return out;
   }
-  const HOW = ["Moving well", "Slow", "Queued", "Jammed"];
+  const HOW = ["Moving well", "A bit slow", "Queued", "Jammed"];
   const roads = D.roads.map(([g, k, cars, pct, name]) => {
     const l = L.polyline([], { lineCap: "round", interactive: true }); l.pts = pairs(g); l.k = k; l.cars = cars;
     l.bindPopup(`<b>${esc(name || "Ramp")}</b><br>${HOW[k]}<br>${fmt(cars)} cars an hour, at ${pct}% of the speed limit`);
@@ -275,7 +278,7 @@
     for (const [k, g] of [["cuts", cuts], ["crash", crash], ["match", match]]) on[k] ? g.addTo(map) : g.remove();
     const dot = (c, h) => `<i style="background:${c}${h ? ";height:" + h + "px" : ""}"></i>`, rows = [];
     if (on.slow) rows.push("slow", HOW.map((t, k) => `<span>${dot(C[k])}${t}</span>`).join(""));
-    if (on.busy) rows.push("busy", `<span>${dot(plain, 2)}Quiet</span><span>${dot(plain, 9)}Busy: thicker means more cars</span>`);
+    if (on.busy) rows.push("busy", `<span>${dot(plain, 2)}Fewer cars</span><span>${dot(plain, 9)}Thicker means more cars</span>`);
     if (on.cuts) rows.push("cuts", `<span><i style="height:0;background:none;border-top:4px dotted var(--cut);border-radius:0"></i>Side street used as a shortcut</span>`);
     if (on.crash) rows.push("crash", `<span><i style="width:13px;height:13px;border-radius:50%;background:none;border:2px solid var(--ink)"></i>Bigger means more reported crashes</span>`);
     if (on.match) rows.push("match", SAYS.map((t, k) => `<span><b class="site k${k}">${MARK[k]}</b>${t}</span>`).join(""));
