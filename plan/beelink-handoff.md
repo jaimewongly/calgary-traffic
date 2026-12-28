@@ -39,6 +39,7 @@ The Beelink (Windows 11, set up 2026-12-25) is now the home of this project, so 
 
 Read `plan/calibration-log.md` (the end section "Paused") first. In short:
 
+- **Update, Dec 27:** the main model is now p40both, 96% (95–99). See the p40 entry in the calibration log. The rest of this section is from Dec 24.
 - **Model:** main at r38_loopAB, scoring 68% (66–70) on seeds 6–10, with a mean GEH of 6.06. The pages at https://jaimewongly.github.io/calgary-traffic/model/ show it.
 - **Unmerged code:** branch **`review-38-wip`** (pushed for this move) has the review 38 `build_demand` and `tmc_turns` work: `--turn-cap`, `--source-targets`, `--tmc-diverge-targets` and the Glenmore ramp-cap default.
 - **The run outputs from the old PC are not carried over** (git-ignored, about 75 MB each). Rebuild them on the Beelink.

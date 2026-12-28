@@ -51,6 +51,14 @@ def load_locs(shares_ok: bool = False) -> list[dict]:
     return [l for l in locs if not excluded(l, shares_ok)]
 MATCH_M = 45          # junction cluster: nodes this close to the count point
 MAX_GAP = 3           # edges allowed inside the cluster between approach and exit
+# Review 38 item 7: a movement whose exit leaves the approach before the cluster
+# (Glenmore & Macleod: the NB right to the EB Glenmore ramp diverges at node
+# 485359375, upstream of the SPUI) found no pair and was dropped, so the fit had
+# no target on it (count 220, model 626-792). With DIVERGE_M > 0 such a movement
+# is matched at a diverge up to DIVERGE_M upstream of the approach edge.
+# Off by default; TMC_DIVERGE_M=150 switches it on (also inside rebuild.py).
+import os as _os
+DIVERGE_M = float(_os.environ.get("TMC_DIVERGE_M", "0") or 0)
 LEGS = ("north", "east", "south", "west")
 # from leg -> {movement: exit leg}
 TURN_TO = {"north": {"left": "east", "straight": "south", "right": "west"},
@@ -152,7 +160,64 @@ def match(net, loc: dict) -> tuple[dict, list[str]]:
                         rel[(leg, mv)] = (up, rel[(leg, mv)][1])
             rel[(leg, "right")] = (up, right_to)
             notes.append(f"{leg}_right: slip from {up}")
+    if DIVERGE_M > 0:
+        for leg, moves in TURN_TO.items():
+            known = [rel[(leg, m)][0] for m in moves if (leg, m) in rel]
+            if not known:
+                continue
+            for mv in ("left", "right"):
+                if (leg, mv) in rel:
+                    continue
+                hit = upstream_diverge(net, net.getEdge(known[0]), mv, inside)
+                if hit:
+                    rel[(leg, mv)] = hit
+                    notes.append(f"{leg}_{mv}: diverges upstream, {hit[0]} -> {hit[1]} (review 38)")
     return rel, notes
+
+
+def upstream_diverge(net, a, mv: str, inside: set):
+    """Walk upstream from approach edge `a` along a single-predecessor chain for up
+    to DIVERGE_M; the first edge leaving the chain that makes movement `mv` gives
+    (edge before the diverge, diverging edge)."""
+    e, dist = a, 0.0
+    while dist <= DIVERGE_M:
+        ins_ = [x for x in e.getFromNode().getIncoming() if drivable(x)]
+        if len(ins_) != 1:
+            return None
+        up = ins_[0]
+        for b in up.getOutgoing():
+            if b is e or not drivable(b) or b.getToNode().getID() in inside or "_link" not in b.getType():
+                continue
+            d = (heading(b) - heading(up) + 180) % 360 - 180
+            # a ramp diverge bends off gently: 15-150 degrees on the movement's side
+            if (mv == "right" and 15 <= d <= 150) or (mv == "left" and -150 <= d <= -15):
+                return up.getID(), b.getID()
+        dist += up.getLength()
+        e = up
+    return None
+
+
+def diverge_targets(net, diverge_m: float = 150.0, min_total: int = 100) -> list[tuple[str, str, int, str]]:
+    """Review 38: (from, to, 4-5 pm count, label) for every counted movement that only
+    matches at an upstream diverge (see DIVERGE_M)."""
+    global DIVERGE_M
+    old, DIVERGE_M = DIVERGE_M, diverge_m
+    try:
+        out = []
+        for loc in load_locs():
+            if sum(loc["h16"].values()) < min_total:
+                continue
+            rel, notes = match(net, loc)
+            for n in notes:
+                if "review 38" in n:
+                    key = n.split(":")[0]
+                    leg, mv = key.split("_")
+                    c = loc["h16"].get(key)
+                    if c:
+                        out.append((*rel[(leg, mv)], int(c), f"{loc['name'].title()} {loc['date'][:10]} {key}"))
+        return out
+    finally:
+        DIVERGE_M = old
 
 
 SLIP_RIGHTS = {
@@ -283,10 +348,14 @@ def straight_shares(net, demand_flows: list, roads=("MACLEOD", "BLACKFOOT", "HER
     return rows
 
 
-def direction_splits(net, sites: list[dict], hour: int = 16, max_m: float = 900) -> dict:
+def direction_splits(net, sites: list[dict], hour: int = 16, max_m: float = 900,
+                     one_site: bool = False) -> dict:
     """{section: {dir: share of the two-way flow}} from the turning counts on either
     side of each section (review 4, finding 1): the counted approach flow at the
-    next counted junction downstream and the departing flow at the one upstream."""
+    next counted junction downstream and the departing flow at the one upstream.
+    With one_site (review 28, finding 3), a section with one site also gets a
+    split: the other direction is read off the same junctions (its departing flow
+    at the junction downstream of the site, its arriving flow at the one upstream)."""
     locs = [l for l in load_locs(shares_ok=True) if l.get("h16")]
     for l in locs:
         l["_xy"] = net.convertLonLat2XY(l["lon"], l["lat"])
@@ -326,17 +395,24 @@ def direction_splits(net, sites: list[dict], hour: int = 16, max_m: float = 900)
         return None
 
     flow: dict[str, dict] = {}
+    n_sec: dict[str, int] = {}
+    for s in sites:
+        n_sec[s["section"]] = n_sec.get(s["section"], 0) + 1
     for s in sites:
         e = net.getEdge(s["edge"])
         tr = travel(e)
-        vals = []
+        vals, back = [], []
         dn, up = walk(e, True), walk(e, False)
         if dn:
             vals.append(dn["_in"][opp[tr]])
+            back.append(dn["_out"][opp[tr]])
         if up:
             vals.append(up["_out"][tr])
+            back.append(up["_in"][tr])
         if vals and sum(vals) > 0:
             flow.setdefault(s["section"], {})[s["dir"]] = sum(vals) / len(vals)
+            if one_site and n_sec[s["section"]] == 1 and sum(back) > 0:
+                flow[s["section"]]["_other"] = sum(back) / len(back)
     return {sec: {d: v / sum(dd.values()) for d, v in dd.items()} for sec, dd in flow.items()
             if len(dd) == 2 and sum(dd.values()) > 0}
 

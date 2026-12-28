@@ -80,6 +80,7 @@
   .tag.tried { background: var(--tried-bg); color: var(--tried-ink); }
   .up h3 { font-size: 17px; line-height: 1.3; margin: 9px 0 5px; }
   .up p { margin: 0; color: var(--muted); font-size: 15px; }
+  .up p + p:not([hidden]) { margin-top: 10px; }
   .ba { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
   .ba s { text-decoration: none; color: var(--muted); font-size: 18px; } .ba b { font-size: 22px; }
   .ba span { color: var(--muted); font-size: 14px; }
@@ -145,14 +146,15 @@
       <b id="score"></b>
       <div class="meter" aria-hidden="true"><i id="m-now"></i><u id="m-goal"></u></div>
       <div class="scale"><span id="s-now"></span><span id="s-goal"></span></div>
+      <p id="hidden" hidden></p>
       <p>The light timings are estimates too, so use this for exploring ideas, not as engineering advice.</p>
     </div>
   </section>
   <section aria-labelledby="h-behind">
     <h2 id="h-behind">Behind the scenes</h2>
     <nav class="item links" style="margin-top:10px">
-      <a href="model/"><span>Lab notebook<small>Every change, the full score, and questions for Jaime</small></span><span>→</span></a>
-      <a href="model/drive.html"><span>Drive along<small>Follow single cars through the model</small></span><span>→</span></a>
+      <a href="model/"><span>Lab notebook<small>How the model was built, up to the Dec 24 version (68%)</small></span><span>→</span></a>
+      <a href="model/drive.html"><span>Drive along<small>Follow single cars through the Dec 24 version</small></span><span>→</span></a>
       <a href="model/drivers.html"><span>How the drivers behave<small>What the model assumes about them</small></span><span>→</span></a>
       <a href="counts.html"><span>Counts and crashes by time of day<small>The City's data, midnight to midnight</small></span><span>→</span></a>
     </nav>
@@ -186,7 +188,7 @@
   $("headline").textContent = `The slowest spot is ${top.road} ${top.way}bound at ${top.cross}, where drivers lose about ${mins(top.delay).replace("about ", "").replace("min", "minutes")}`;
   function trust(c) {
     if (!c) return "Unknown. The City has no count close by on this road.";
-    if (c.k === 0) return "Good. The model matches the nearest City count on this road.";
+    if (c.k === 0) return "Fairly good. The model matches the nearest City count on this road, though it was tuned to that count.";
     const less = c.sim < c.count;
     return `${c.k === 1 ? "Fair" : "Low"}. At the nearest City count, the model has ${fmt(c.sim)} cars an hour and the City counted ${fmt(c.count)}. ` +
       (less ? "So this jam is probably worse in the model than on the real road." : "So the model is sending too many cars this way.");
@@ -208,8 +210,13 @@
   const S = D.score;
   $("score").textContent = `${S.pct}% of ${S.sites} counted roads match closely`;
   $("m-now").style.width = S.pct + "%"; $("m-goal").style.left = `calc(${S.goal}% - 1px)`;
+  if (S.hidden) {
+    $("hidden").hidden = false;
+    $("hidden").innerHTML = `<b>Is that a fair test?</b> Only partly. The model was tuned to these same counts, like a student who has seen the answers. So we also hid some counts, let it guess, and compared its guesses with the City's numbers. It got <b>${S.hidden}%</b> of the hidden ones right. Expect roads the City hasn't counted to be closer to that.`;
+  }
   $("s-now").textContent = `Now ${S.pct}%`; $("s-now").style.right = 100 - S.pct + "%";
-  $("s-goal").textContent = `Goal ${S.goal}%`; $("s-goal").style.left = S.goal + "%"; $("s-goal").style.transform = "translateX(-50%)";
+  if (Math.abs(S.pct - S.goal) < 25) $("s-now").textContent = "";   // the two labels would overlap; the score is in the heading
+  $("s-goal").textContent = S.pct >= S.goal ? `Goal ${S.goal}%, passed` : `Goal ${S.goal}%`; $("s-goal").style.left = S.goal + "%"; $("s-goal").style.transform = "translateX(-50%)";
 
   // ---------- map ----------
   const map = L.map("map", { zoomControl: false, zoomSnap: 0.25, minZoom: 10, maxZoom: 18, renderer: L.canvas({ padding: 0.4, tolerance: 7 }) });

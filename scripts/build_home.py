@@ -1,6 +1,6 @@
 """Data for the homepage (docs/index.html): the map layers, the slowest spots and the score.
 
-    .venv/Scripts/python scripts/build_home.py r38ref        # an arm under sim/macleod/runs/exp, all its seeds
+    .venv/Scripts/python scripts/build_home.py p40both       # an arm under sim/macleod/runs/exp, all its seeds
 
 Writes docs/data/home.json. Everything is 4-5 pm, averaged over the arm's seeds (ed.xml), so one odd run
 can't make a spot look bad. Road colours use jam_map.py's rules. The stories on the page are UPDATES below,
@@ -23,15 +23,27 @@ from jam_map import SIM, Map, along, merge, read_intervals, street  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs" / "data" / "home.json"
 HOUR = 16
+# Hold-out test (patch_demand.py --hide 0 to 4, Dec 27): counts the trip plan got right when they were hidden from it.
+# It belongs to one trip plan: run it again when the plan changes.
+HIDDEN = {"arm": "p40both", "right": 41, "of": 73}
 SPOT_MIN_VEH_H = 15.0      # car-hours lost in the hour before a queue counts as a slow spot
 TRUST_M = 1300.0           # how far to look along the road for a City count to check a spot against
 
 # Plain names and causes for spots, by the edge the queue ends at. Only write a cause that has been traced.
-SPOT_CROSS = {"460544434#0": "Glenmore Tr", "-1421629491": "Riverdale Ave", "460895709#0": "Macleod Tr"}
-SPOT_WHY = {"460544434#0": "The left-turn lane onto Glenmore fills up, and then the cars waiting to turn block "
-                           "the lane beside it."}
+SPOT_CROSS = {"460544434#0": "Glenmore Tr", "-1421629491": "Riverdale Ave", "460895709#0": "Macleod Tr",
+              "51312144#4": "71 Ave"}   # queue from the 71 Ave light, about 220 m on
+SPOT_WHY = {}   # none traced since the p40 trip plan (the Dec 24 cause at 460544434#0 needs checking again)
 # kind: "fix" (the model was corrected), "tried" (tested and not kept), "idea" (a change for the real city)
 UPDATES = [
+    {"kind": "fix", "date": "2026-12-27", "title": "A left turn on Elbow Drive gets enough green",
+     "text": "The City counted 632 cars an hour turning left from Elbow onto Sifton, but the model's light only let "
+             "about half of them through, and the queue blocked Elbow. The light now gives that turn more time. The new "
+             "timing is an estimate from the counts, not the City's real one.",
+     "before": "88%", "after": "96%", "what": "of counted roads match", "at": None},
+    {"kind": "fix", "date": "2026-12-27", "title": "Missing trips added, unrealistic U-turns removed",
+     "text": "Two roads had no cars at all in the model, and parts of Blackfoot had far too few. Trips were added and "
+             "moved until every counted road had about the right number, and hundreds of U-turns an hour at 53 Ave were taken out.",
+     "before": "68%", "after": "88%", "what": "of counted roads match", "at": None},
     {"kind": "tried", "date": "2026-12-25", "title": "Taking out extra right-turning cars made things worse",
      "text": "Too many of the model's cars turn right from northbound Macleod onto Glenmore. Removing them fixed the "
              "turn but left Macleod short of cars. So they are mostly real trips heading to the wrong place, and "
@@ -46,7 +58,7 @@ UPDATES = [
              "a gap.",
      "before": "66", "after": "35", "what": "crash glitches over five runs", "at": None},
 ]
-UPDATE_NODE = {2: "370406686"}   # update index -> network node to point at
+UPDATE_NODE = {0: "29546224", 1: "@460544411", 4: "370406686"}   # update index -> network node to point at (@edge: its end)
 
 
 def main() -> None:
@@ -174,9 +186,10 @@ def main() -> None:
 
     ups = [dict(u) for u in UPDATES]
     for i, nid in UPDATE_NODE.items():
-        ups[i]["at"] = ll(net.getNode(nid).getCoord())
+        ups[i]["at"] = ll((E[nid[1:]].getToNode() if nid[0] == "@" else net.getNode(nid)).getCoord())
     out = {"arm": a.arm, "net": rj["hashes"]["net"], "runs": n, "bbox": [W, S, Ea, N],
-           "score": {"pct": round(sum(score) / n), "lo": round(min(score)), "hi": round(max(score)), "sites": len(sites), "goal": 85},
+           "score": {"pct": round(sum(score) / n), "lo": round(min(score)), "hi": round(max(score)), "sites": len(sites), "goal": 85,
+                     "hidden": round(100 * HIDDEN["right"] / HIDDEN["of"]) if a.arm == HIDDEN["arm"] else None},
            "spots": spots, "updates": ups, "roads": roads, "cuts": cuts, "crashes": crashes,
            "crash_from": inc["from"], "crash_to": inc["to"],
            "sites": [{k: v for k, v in s.items() if k not in ("xy", "h")} for s in sites]}

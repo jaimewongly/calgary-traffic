@@ -1206,3 +1206,41 @@ Where things stand for the resume:
 - **What holds the score now** (`docs/model/site_table.csv`, r38_loopAB): the trip plan itself meets only 56 of 73 counts (77%), before any car is simulated. 85% needs 62 or more.
 - **The 17 the plan misses** are concentrated: 8 on Blackfoot, and two roads that get no cars at all in the plan (HERITAGE5 A, count 781; SIFTON1 B, count 653). A road with zero planned cars is a trip-list or matching fault until shown otherwise.
 - **So:** aim for 85% again. Fix the plan's misses first, then redo the ceiling estimate on today's targets. The homepage shows 85% as the goal; the lab notebook still shows the old 70–78% band until its next rebuild.
+
+## p39: the trip plan patched instead of refitted, seeds 6–10, Dec 27: better, held by guards
+
+- **Causes of the empty roads:** HERITAGE5 A's exit (`480642837`) was not recognised as a way off the map (`WAYOUT_OWN`). SIFTON1 B was thinned to nothing by the 350/h side-street cap against a count of 653. The plan had almost no Glenmore → Blackfoot southbound trips.
+- **Method:** `scripts/patch_demand.py` keeps main's plan and solves a linear programme for the trips to add and remove, hour by hour, within road and turn capacities. **p39links** fits the 73 counts. **p39turns** also pulls 904 counted turns (`tmc_turns.py` from `review-38-wip`) towards their counts. Each has its own signal timings; the same signal step reproduces main's file exactly (ab22e640ade4).
+- **On paper, 4–5 pm:** both plans meet 73 of 73 counts (main 55). Turns within GEH 5: 352 → 745 of 904 (p39turns), 358 (p39links).
+
+| 4–5 pm | r38ref | p39links | p39turns |
+|---|---|---|---|
+| GEH<5 (range) | 68% (66–70) | 72% (70–74) | **79%** (70–88) |
+| mean GEH | 6.06 | 3.96 | 3.56 |
+| not in | 763 | 1,205 | 86 |
+| stuck | 110 | 221 | 223 |
+
+- **Verdict:** p39turns is better by review 16 (+12, +21, +4, +14, +7). Review 25 holds it: ELBOW5 A, ELBOW3 A and BLACKF4 A go 5/5 → 0/5. Not adopted.
+- **Caution:** the plan is fitted to the counts it is scored on, so the score alone is not independent evidence. See the permanent stations (`validate.py`), of which the Blackfoot one shares a road section with BLACKF2A.
+- **What holds it back:** two jams. Blackfoot NB before 53 Ave SE (`460544411`: 25 → 8 km/h, planned 1,676, ran 1,187 over seeds 6–8) and Elbow NB before Lansdowne (`254243189#10`: planned 1,007, ran 490). Stuck cars doubled. The seed range is wide, so the result is not stable yet.
+- **Permanent stations, volume within GEH 5, seeds 6–10:** 18 of 40 station-direction checks → 29 of 40. Better: Blackfoot NB and SB, Fairmount NB, Macleod NB at 53 Ave. Worse: Macleod NB at Heritage (5/5 → 1/5, mean 1,481 → 1,328, station 1,597) and Fairmount SB (4/5 → 0/5).
+- **A likely cause at 53 Ave:** 335 planned cars/h turn left off Blackfoot NB and straight back south (`460544411` → `-4450423#11` → `460544407#1`), a U-turn made of two lefts; main plans 468. `review-38-wip` already has the ban (`uturn53`, reviews 28 and 31). Not tested with p39.
+- **Next (p40):** ban that U-turn, re-solve p39turns without it, and trace the Elbow queue before the next batch.
+
+## p40: U-turns out, Sifton left turn given its green, seeds 6–10, Dec 27: better, passes every rule
+
+- **Trips:** `patch_demand.py --turns --no-uturns`. Every trip making the 53 Ave or 42 Ave U-turn is removed. On paper it still meets 73 of 73 counts at 4–5 pm, and 744 of 904 turns.
+- **Signal:** `scripts/patch_signals.py`, Elbow & Sifton only. The City counted 632 NB lefts/h from one lane; the estimated plan gave that left 21 s of protected green in 150. Now 56 s, together with NB through and the Sifton EB right. This is an estimate from the counts, not the City's timing.
+
+| 4–5 pm | r38ref | p39turns | p40trips (U-turns only) | p40both |
+|---|---|---|---|---|
+| GEH<5 (range) | 68% (66–70) | 79% (70–88) | 88% (82–92) | **96%** (95–99) |
+| mean GEH | 6.06 | 3.56 | 3.13 | 2.34 |
+| not in | 763 | 86 | 53 | 9 |
+| stuck | 110 | 223 | 244 | 46 |
+| permanent stations within GEH 5 (of 40) | 18 | 29 | 32 | 33 |
+
+- **Verdict:** p40both is better by reviews 16 and 25, no guard trips. No site goes from every seed to none. **Adopted Dec 27** (Jaime's go-ahead). `rebuild.py` applies the trips (`variants/demand_patch.json.gz`) and the Sifton plan, and stops unless it gets the tested files.
+- **Still short:** 42AVS2B B (0/5), MACLEOD15 N (1/5), 42AVS2A B and FAIRMOUNT2 A (3/5). Stations: Fairmount SB fails in all five seeds (about 515 against 715).
+- **96% is a fit, not a prediction.** Hold-out test on paper, 4–5 pm (`--hide 0` to `4`, a fifth of the counts hidden each time): the hidden counts land within GEH 5 in 41 of 73 cases (56%). Of the 18 that main's plan misses, 5 are met unseen and 15 get closer. Of the 55 it meets, 36 stay met. The start plan had itself been fitted to all 73, so even this is not fully blind.
+- **Speeds change:** Macleod SB end to end 13.9–17.3 min → 9.4–9.5 min. The homepage's top spot (Macleod SB at Southland) would drop off the list; Macleod NB leads instead. There is no measured travel time here to say which is right.

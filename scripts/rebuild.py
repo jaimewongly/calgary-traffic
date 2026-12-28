@@ -14,7 +14,8 @@ Steps:
   3. Re-route the committed demand onto the new network (duarouter --repair,
      with warnings on) and report how many vehicles' routes it had to change.
      A large share means the demand needs refitting on this network, not repair.
-  4. estimate_timings.py, then SUMO's own check for signal conflicts.
+     Then the adopted trip patch (patch_demand.py, p40).
+  4. estimate_timings.py, the Elbow & Sifton plan (patch_signals.py), then SUMO's own check for signal conflicts.
   5. Hash the network, demand and signal plan and compare with the lock.
 """
 from __future__ import annotations
@@ -116,6 +117,8 @@ def main() -> None:
                     help="stop if duarouter --repair changes more than this share of routes (default 0.15; review 36: 9.6%% since split fills stopped counting)")
     ap.add_argument("--check", action="store_true",
                     help="build nothing: hash the inputs and the built files and compare them with the lock")
+    ap.add_argument("--no-patch", action="store_true",
+                    help="stop after step 3 with the unpatched trip plan, the starting point for patch_demand.py")
     a = ap.parse_args()
     lock = json.loads(LOCK.read_text(encoding="utf-8")) if LOCK.exists() else {"inputs": {}, "outputs": {}}
     if a.check:   # review 25: does this checkout hold exactly the locked model?
@@ -273,10 +276,19 @@ def main() -> None:
     if share > a.max_repair:
         stop(f"repair changed {100 * share:.0f}% of routes: refit the demand on this network")
 
+    if a.no_patch:
+        print("stopped before the trip patch: demand.rou.xml is the unpatched plan, not the scored model")
+        return
+    from patch_demand import patched
+    out.write_text(patched(out.read_text(encoding="utf-8")), encoding="utf-8")
+    print("   trip patch applied (variants/demand_patch.json.gz)")
+
     print("4. signal plans")
     tlog = run([PY, "scripts/estimate_timings.py"], "estimate_timings.py")
     if any(ln.lstrip().startswith("!") for ln in tlog.splitlines()):
         stop("estimate_timings.py reported problems:\n" + tlog[-2000:])
+    from patch_signals import apply
+    apply(SIM / "timings_estimated.add.xml", SIM / "timings_estimated.add.xml")
     chk = run([str(BIN / "sumo"), "-n", str(SIM / "macleod.net.xml"), "-a", str(SIM / "timings_estimated.add.xml"),
                "-e", "1", "--no-step-log"], "sumo check")
     if "'estimated'" in chk:
